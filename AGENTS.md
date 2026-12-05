@@ -1,5 +1,9 @@
 # Repository instructions
 
+## Documentation map (2026-12-05)
+
+- `docs/README.md` explains the find/build/check workflow; `docs/INDEX.md` is generated from every `docs/**/*.md`, groups documents by area and gives each its date and opening summary. `python -m src.research.docs_index find <terms>` searches full text; add `--repo` to include `README.md`, `AGENTS.md`, `reports/`, `experiments/` and `src/`. After adding, renaming or editing a document, run `python -m src.research.docs_index build`; `check` is enforced by the public suite. Never hand-edit the index, move a hash-bound historical document, or rewrite an old version to satisfy a link checker.
+
 ## Source Custody V001 and Quarry SUPPLY V002 (2026-10-26)
 
 - `docs/source_custody_v001.md`; code `src/research/source_custody_v1/` (`python -m src.research.source_custody_v1 preflight|import|status`) and `QUARRY_SUPPLY_V002` in `src/research/quarry_v1/contracts.py`. One verified Source Retrieval target receipt becomes one Quarry package via Quarry's unchanged import/export; V001 supplies validate unchanged and are never reinterpreted. Offline: no network, retrieval, extraction, OCR or interpretation.

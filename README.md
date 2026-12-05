@@ -125,6 +125,7 @@ From a clean public clone, use Python 3.11+ (verified: CPython 3.13). These comm
 python -m pip install -r requirements-research.txt
 python -m pip install -r requirements-docs.txt
 python -m src.research.public_checks
+python -m src.research.docs_index check
 python -m src.research.discovery demo --check
 python -m src.research.graph demo --check
 python -m src.research demo EXP999 --dry-run
@@ -132,6 +133,8 @@ python -m src.presentation.exp001 --check
 ```
 
 Public checks deny external network/private-data reads; EXP999 uses temporary fake transports. Rebuild this README, tables and figures with `python -m src.presentation.exp001` after editing [the template](src/presentation/README.template.md). Metrics remain generated from canonical records.
+
+The [documentation index](docs/INDEX.md) is generated from every `docs/**/*.md`; [docs/README.md](docs/README.md) explains full-text search, rebuilds and the local-link check. The public suite fails if the index is stale or a local link is broken.
 
 The [Research OS operator](docs/research_operator_v001.md) runs the offline Forge → Quarry → Jev → Anvil → Armoury profile on one Forge archive and stops at each human or evidence gate (`python -m src.research.operator plan|run|continue|report`). `python -m src.research.operator demo` shows the whole chain on synthetic fixtures. It automates workflow only: no model calls, acquisition or approvals.
 
@@ -154,6 +157,7 @@ The full suite (`python -m unittest discover -s tests -v`) requires ignored orig
 | [Research controls](src/research/) / [contracts and ledger](src/research/phase3d/) | Specifications, gates, statistical feasibility and synthetic execution |
 | [Metrics](src/metrics/) / [legacy processing](src/nexus/) | Frozen definitions and EXP001 processing |
 | [Experiments](experiments/) / [reports](reports/) / [results](data/processed/) | Frozen artifacts, findings and public data |
+| [Documentation](docs/README.md) / [index](docs/INDEX.md) | Search every document, browse by area, rebuild the index, or verify local links |
 | [Strategy](docs/strategy/) / [programme records](docs/acceleration/) | Designs, source findings, owner decisions and governing roadmap |
 | [Presentation](src/presentation/) / [tests](tests/) | Generated README/figures and verification |
 

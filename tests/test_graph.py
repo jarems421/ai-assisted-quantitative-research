@@ -1449,6 +1449,14 @@ class GraphAIReviewTests(unittest.TestCase):
            'cross':{'run_started_utc':'2026-11-01T13:00:00+00:00','run_finished_utc':'2026-11-01T14:00:00+00:00'}}
     BUNDLED={'primary':'2026-11-01T09:00:00+00:00','cross':'2026-11-01T12:30:00+00:00'};SEALED={'primary':'2026-11-01T12:00:00+00:00','cross':'2026-11-01T15:00:00+00:00'}
     OPERATOR='Synthetic operator (fixture)';QUOTE='Quay One handled 265 kt in March'
+    CLOCK='2026-11-01T09:00:00+00:00'  # inside this class's synthetic run window, before the 10:00 primary run
+
+    def setUp(self):
+        # Every fixture here describes one synthetic 2026-11-01 run. Pin implicit clock reads to that window so a
+        # record written without an explicit time cannot drift past its run start and turn this test red with age.
+        # test_cli_builds_records_and_checks_without_network asserts the pinned value.
+        pinned=patch.object(P,'utc',side_effect=lambda value=None:P.parse_time(self.CLOCK) if value is None else P.parse_time(value))
+        pinned.start();self.addCleanup(pinned.stop)
 
     @classmethod
     def setUpClass(cls):
@@ -1955,6 +1963,8 @@ class GraphAIReviewTests(unittest.TestCase):
         with contextlib.redirect_stdout(buf):run('ai-package',self.export,'--evidence-dir',self.ev,'--out',out,'--own-from',self.own)
         self.assertEqual(json.loads(buf.getvalue())['missing_evidence'],[])
         with contextlib.redirect_stdout(io.StringIO()):run('ai-bundle',out,'--stage','primary','--slot','A','--dir',self.tmp/f'cli-b{self.n}','--by',self.OPERATOR,'--write')
+        bundle=json.loads(self.AI.files(out,'primary','A')['bundle'].read_text(encoding='utf-8'))
+        self.assertEqual(bundle['recorded_at_utc'],self.CLOCK)  # the test clock is pinned, never the wall clock
         review=self.answer(out);raw=self.tmp/f'cli-raw{self.n}.txt';raw.write_bytes(self.raw(review))
         with contextlib.redirect_stdout(io.StringIO()):run('ai-raw-record',out,'--stage','primary','--slot','A','--raw',raw,'--raw-store',self.store,'--by',self.OPERATOR)
         rec=self.AI.raw_records(out,'primary','A')[0]

@@ -144,3 +144,7 @@ python -m src.presentation.exp001 --check
 The EXP999 demonstration writes only to a temporary directory and submits to in-process fake transports. Existing EXP001 tests still require the private raw files; public clones can run `python -m unittest discover -s tests -p test_research_os.py -v` and the synthetic demo. Completed future reports update `experiments/registry.json`, and README generation consumes those cards without altering EXP001 metrics or its final report.
 
 Legacy command examples use historical identifiers to document the interface. EXP002/EXP003 remain closed, EXP004 paused, and no EXP005 draft is authorized. Follow the active roadmap for the next separately approved milestone.
+
+## Documentation map
+
+[INDEX.md](INDEX.md) lists every document by area with its date and opening summary; `python -m src.research.docs_index find <terms>` searches the full text. The index is generated from the documents and checked by the public suite.

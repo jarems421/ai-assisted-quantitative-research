@@ -2260,5 +2260,18 @@
       "CustodyTests.test_source_changed_after_preflight_imports_nothing",
       "CustodyTests.test_verified_target_becomes_quarry_package_export_and_jev_input"
     ]
+  },
+  "tests/test_docs_index.py": {
+    "baseline_ci": true,
+    "runner": "public",
+    "reason": "Generated documentation index, local-link check and Markdown search over a temporary corpus and the tracked docs; no network, process, private data or human judgment.",
+    "declared_tests": [
+      "DocsIndexTests.test_catalogue_extracts_title_date_summary_and_version",
+      "DocsIndexTests.test_check_accepts_a_current_index_and_rejects_staleness",
+      "DocsIndexTests.test_check_reports_a_broken_local_link",
+      "DocsIndexTests.test_render_lists_every_document_once_and_groups_older_versions",
+      "DocsIndexTests.test_repository_index_is_current_and_complete",
+      "DocsIndexTests.test_search_ranks_title_matches_and_finds_body_text"
+    ]
   }
 }
