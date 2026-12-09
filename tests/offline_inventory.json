@@ -2337,6 +2337,7 @@
     "reason": "Research Loop V001 on synthetic fixtures only: one owner approval, an automatic Whetstone-to-Temper prediction handoff, a Temper-to-PBO return matrix, training-only tuning, a child experiment selected from a real stage failure, Armoury memory, an offline Jev navigation report and live-input refusal. No real data, provider, model call, capital or order.",
     "declared_tests": [
       "LoopTests.test_changed_dataset_is_refused_by_check",
+      "LoopTests.test_changed_stage_result_is_not_reported_complete",
       "LoopTests.test_closed_loop_handoff_hpo_and_adaptive_failure",
       "LoopTests.test_live_is_refused_before_approval",
       "LoopTests.test_one_approval_is_required",
@@ -2370,6 +2371,7 @@
       "WhetstoneTests.test_dataset_tamper_is_refused",
       "WhetstoneTests.test_embargo_violation_is_refused",
       "WhetstoneTests.test_noise_has_no_supported_skill",
+      "WhetstoneTests.test_per_fold_parameters_are_applied_by_fold",
       "WhetstoneTests.test_signal_detected_and_reproduced",
       "WhetstoneTests.test_test_overlap_is_refused"
     ]

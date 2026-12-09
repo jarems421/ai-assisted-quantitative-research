@@ -108,6 +108,21 @@ class WhetstoneTests(unittest.TestCase):
         with self.assertRaisesRegex(C.WhetstoneError, "DATASET_CHANGED"):
             R.run_plan(self.root / "out" / "plan.json", self.root / "out")
 
+    def test_per_fold_parameters_are_applied_by_fold(self):
+        self.spec["model"]["per_fold"] = [{"alpha": 0.1} for _ in range(4)]
+        self.write()
+        R.plan(self.spec_path, self.root / "first", "SYNTHETIC_FIXTURE")
+        first, _ = R.run_plan(self.root / "first" / "plan.json", self.root / "first")
+        self.spec["model"]["per_fold"][3] = {"alpha": 100.0}
+        self.write()
+        R.plan(self.spec_path, self.root / "second", "SYNTHETIC_FIXTURE")
+        second, _ = R.run_plan(self.root / "second" / "plan.json", self.root / "second")
+        cutoff = self.spec["validation"]["folds"][0]["test_end"]
+        first_predictions = [x for x in first["analysis"]["predictions"] if x["date"] <= cutoff]
+        second_predictions = [x for x in second["analysis"]["predictions"] if x["date"] <= cutoff]
+        self.assertTrue(first_predictions)
+        self.assertEqual(first_predictions, second_predictions)
+
     def test_cli_demo_is_synthetic_only(self):
         out = self.root / "demo"
         self.assertEqual(main(["demo", "--out", str(out)]), 0)

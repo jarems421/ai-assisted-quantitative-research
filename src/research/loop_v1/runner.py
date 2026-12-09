@@ -163,6 +163,8 @@ def _whetstone_spec(manifest, exp_id, template, model):
     spec["evaluation_id"] = _ident("WHT-", exp_id)
     spec["question"] = manifest["question"]
     spec["model"] = {"primary": model["primary"], "params": dict(model["params"])}
+    if model.get("per_fold"):
+        spec["model"]["per_fold"] = [dict(value) for value in model["per_fold"]]
     WHC.validate_spec(spec)
     return spec
 
@@ -339,7 +341,6 @@ def run(manifest_path, out, owner, confirm):
                "SUMMARY_IDENTITY_MISMATCH")
         return _verify_summary(out)
     C.need(not (out / "events.jsonl").exists(), "INTERRUPTED_LOOP: retain evidence; do not rerun")
-    C.need(manifest["fixture"] != "LIVE", "LIVE_INPUT_NOT_AUTHORISED_IN_LOOP_V001")
     out.mkdir(parents=True, exist_ok=True)
     manifest["_out"] = str(out)
     write_json_once(out / "manifest.json", C.clean(manifest))
@@ -424,7 +425,8 @@ def run(manifest_path, out, owner, confirm):
                                        minimum_periods=manifest["rules"]["min_inner_periods"])
                     trials += len(tuning["candidates"])
                     whetstone_spec = _whetstone_spec(manifest, exp_id, templates["whetstone"],
-                                                     {"primary": variant["primary"], "params": tuning["chosen"]})
+                                                     {"primary": variant["primary"], "params": tuning["chosen"],
+                                                      "per_fold": tuning["chosen_by_fold"]})
                     (exp_root / "whetstone").mkdir(parents=True, exist_ok=True)
                     write_json_once(exp_root / "whetstone" / "tuning.json", tuning)
                 else:
@@ -581,6 +583,16 @@ def run(manifest_path, out, owner, confirm):
     return summary
 
 
+def _verify_stage_result(path, expected, label):
+    path = Path(path)
+    C.need(path.is_file(), f"{label}_RESULT_MISSING")
+    value = read_json(path)
+    C.need(value.get("result_sha256") == expected, f"{label}_RESULT_CHANGED")
+    body = {key: item for key, item in value.items() if key not in {"result_sha256", "derived_at_utc"}}
+    C.need(digest(body) == expected, f"{label}_RESULT_CHANGED")
+    C.need(value.get("authorises") == [], f"{label}_AUTHORISES")
+
+
 def _verify_summary(out):
     manifest = read_json(out / "manifest.json")
     source = read_json(out / "source.json")
@@ -591,6 +603,29 @@ def _verify_summary(out):
     C.need(summary.get("plan_sha256") == plan_value["plan_sha256"], "SUMMARY_PLAN_CHANGED")
     C.need(summary.get("owner") == approval["owner"], "SUMMARY_OWNER_CHANGED")
     C.need(read_json(out / "pbo" / "result.json") == summary.get("pbo"), "PBO_ARTIFACT_CHANGED")
+    for record in summary.get("experiments", []):
+        experiment_id = record.get("id")
+        for stage, label in (("crucible", "CRUCIBLE"), ("whetstone", "WHETSTONE"), ("temper", "TEMPER")):
+            if stage in record:
+                _verify_stage_result(out / "experiments" / experiment_id / stage / "result.json",
+                                     record[stage].get("result_sha256"), label)
+        if record.get("tuning") is not None:
+            tuning_path = out / "experiments" / experiment_id / "whetstone" / "tuning.json"
+            C.need(tuning_path.is_file(), "TUNING_ARTIFACT_MISSING")
+            C.need(read_json(tuning_path) == record["tuning"], "TUNING_ARTIFACT_CHANGED")
+        if "temper" in record:
+            handoff_path = out / "experiments" / experiment_id / "temper" / "handoff.csv"
+            C.need(handoff_path.is_file(), "HANDOFF_ARTIFACT_MISSING")
+            raw = handoff_path.read_bytes()
+            C.need(_sha(raw) == record["temper"].get("handoff_sha256"), "HANDOFF_ARTIFACT_CHANGED")
+            C.need(len(raw.splitlines()) - 1 == record["temper"].get("handoff_rows"), "HANDOFF_ROWS_CHANGED")
+    if summary.get("jev"):
+        report_path = out / summary["jev"].get("report", "")
+        C.need(report_path.is_file(), "JEV_REPORT_MISSING")
+        C.need(digest(read_json(report_path)) == summary["jev"].get("report_sha256"), "JEV_REPORT_CHANGED")
+    pbo = summary.get("pbo") or {}
+    if pbo.get("matrix_sha256"):
+        C.need(hash_file(out / "pbo" / "returns.csv") == pbo["matrix_sha256"], "PBO_MATRIX_CHANGED")
     rows = Events(out / "events.jsonl").load()
     finished = [row for row in rows if row["type"] == "LOOP_FINISHED"]
     C.need(len(finished) == 1, "LOOP_FINISHED_MISSING")

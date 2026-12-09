@@ -16,7 +16,7 @@ python -m src.research.loop_v1 run --manifest loop.json --out .research/loop-001
 ## What is automatic
 
 1. **Scientific handoff.** Whetstone writes its out-of-sample predictions. The loop applies each prediction to the next market date, builds a Temper dataset with an `available_at` timestamp, and runs Temper. Temper writes daily net returns. The loop aligns completed Temper returns and builds the PBO matrix.
-2. **Training-only tuning.** Each model variant may declare a bounded grid. Tuning uses only an inner time split inside every outer training window. The outer test window is never inspected. The chosen parameters are recorded with `outer_test_used: false`.
+2. **Training-only tuning.** Each model variant may declare a bounded grid. Each outer fold selects its own configuration from an inner time split of that fold's training rows. The outer test window is never inspected. A later fold therefore cannot choose parameters for an earlier fold, even when the later training window overlaps the earlier test period. The chosen parameters are recorded per fold with `outer_test_used: false`.
 3. **Adaptive failure.** A Whetstone failure moves to the next declared model family. A Temper failure moves to the next cost, portfolio or model variant. The next hypothesis is a child of the failed one and records the parent, generation, failure stage and selection rule. The loop never invents an unlisted feature or model.
 4. **PBO selection diagnostic.** Once at least two Temper return series exist, the loop writes `pbo/returns.csv` and runs the existing CSCV diagnostic. `PASS`, `FAIL`, `NOT_COMPUTED` and `NOT_APPLICABLE` keep their old meaning.
 5. **Armoury memory.** Every completed stage is appended to the existing hash-chained Armoury. A child records the prior failure count before it runs.
@@ -52,7 +52,7 @@ All paths are relative to the manifest. The dataset hash is checked before appro
 
 ## Output
 
-`manifest.json`, `source.json`, `approval.json`, `events.jsonl`, `summary.json`, `report.md`, `armoury.jsonl`, `experiments/**/result.json`, `pbo/returns.csv`, `pbo/result.json` and `jev/input`. The summary records the plan hash, every experiment, the parent chain, tuning diagnostics, handoff hashes, PBO result and screen, Jev status and `human_gates_after_approval: 0`. The final event binds the summary hash. `status` re-hashes the dataset, revalidates the approval and manifest, checks the PBO artifact and the event chain, and returns `ARTIFACT_CHANGED` instead of a tampered summary.
+`manifest.json`, `source.json`, `approval.json`, `events.jsonl`, `summary.json`, `report.md`, `armoury.jsonl`, `experiments/**/result.json`, `pbo/returns.csv`, `pbo/result.json` and `jev/input`. The summary records the plan hash, every experiment, the parent chain, tuning diagnostics, handoff hashes, PBO result and screen, Jev status and `human_gates_after_approval: 0`. The final event binds the summary hash. `status` re-hashes the dataset, revalidates the approval and manifest, re-hashes every recorded Crucible, Whetstone and Temper result, checks every tuning and handoff file, checks the PBO matrix and Jev report, verifies the event chain, and returns `ARTIFACT_CHANGED` instead of a tampered summary.
 
 ## What stays open
 

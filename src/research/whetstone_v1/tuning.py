@@ -1,8 +1,10 @@
 """Bounded, training-only hyperparameter selection.
 
 The outer test window is never inspected. For each outer fold, the training
-rows are split again in time. A candidate is scored only on that inner holdout.
-The winning configuration is then used for the ordinary outer evaluation.
+rows are split again in time. A candidate is scored only on that inner holdout,
+and each outer fold selects its own configuration. A later training window can
+overlap an earlier test window, so a single global selection could contaminate
+the earlier evaluation.
 """
 from __future__ import annotations
 
@@ -50,14 +52,17 @@ def _allowed(primary):
 def _spec_with(spec, params):
     value = copy.deepcopy(spec)
     value["model"]["params"] = dict(params)
+    value["model"].pop("per_fold", None)
     validate_spec(value)
     return value
 
 
-def _score(spec, rows, minimum_periods):
+def _score(spec, rows, minimum_periods, only_index=None):
     from src.research.crucible_v1.data import as_moment
     scores, periods = [], 0
     for index, fold in enumerate(spec["validation"]["folds"]):
+        if only_index is not None and index != only_index:
+            continue
         train = [r for r in rows if fold["train_start"] <= r.when.isoformat() <= fold["train_end"]]
         if spec["point_in_time"]["mode"] == "ENFORCED":
             decision = as_moment(fold["test_start"] + "T00:00:00+00:00", f"TUNING_FOLD_{index}_DECISION")
@@ -80,7 +85,7 @@ def _score(spec, rows, minimum_periods):
         x_train = np.asarray([r.features for r in inner_train], dtype=float)
         y_train = np.asarray([r.target for r in inner_train], dtype=float)
         x_test = np.asarray([r.features for r in inner_test], dtype=float)
-        model = E._model(spec)
+        model = E._model(spec, index)
         model.fit(x_train, y_train)
         predictions = np.asarray(model.predict(x_test), dtype=float)
         need(np.all(np.isfinite(predictions)), f"TUNING_FOLD_{index}_NONFINITE")
@@ -93,27 +98,46 @@ def _score(spec, rows, minimum_periods):
 
 
 def tune(spec, dataset, grid, *, minimum_periods=2):
-    """Choose one configuration using only each outer fold's training rows."""
+    """Choose one configuration for each outer fold from that fold's training rows.
+
+    A later training window can overlap an earlier test window. Choosing one
+    global configuration would let that later data influence the earlier
+    evaluation. Each fold therefore gets its own selection.
+    """
     validate_spec(spec)
     table = load_table(dataset, spec["dataset"]["format"])
     need(table.source["sha256"] == spec["dataset"]["sha256"], "DATASET_HASH_MISMATCH")
     rows = E._rows(table, spec)
     parameter_sets = candidates(spec["model"], grid)
-    scored = []
-    for index, params in enumerate(parameter_sets):
-        candidate_spec = _spec_with(spec, params)
-        score, periods = _score(candidate_spec, rows, minimum_periods)
-        scored.append({"index": index, "params": params, "mean_inner_rank_ic": score,
-                       "inner_periods": periods})
-    usable = [x for x in scored if x["mean_inner_rank_ic"] is not None]
-    need(usable, "TUNING_NO_USABLE_CANDIDATE")
-    best = max(usable, key=lambda x: (x["mean_inner_rank_ic"], -x["index"]))
+    fold_count = len(spec["validation"]["folds"])
+    scored = [{"index": index, "params": params, "fold_scores": [],
+               "mean_inner_rank_ic": None, "inner_periods": 0}
+              for index, params in enumerate(parameter_sets)]
+    chosen_by_fold, chosen_index_by_fold = [], []
+    for fold_index in range(fold_count):
+        fold_scores = []
+        for candidate in scored:
+            candidate_spec = _spec_with(spec, candidate["params"])
+            score, periods = _score(candidate_spec, rows, minimum_periods, only_index=fold_index)
+            candidate["fold_scores"].append(score)
+            candidate["inner_periods"] += periods
+            fold_scores.append(score)
+        usable = [index for index, score in enumerate(fold_scores) if score is not None]
+        need(usable, f"TUNING_FOLD_{fold_index}_NO_USABLE_CANDIDATE")
+        best_index = max(usable, key=lambda index: (fold_scores[index], -index))
+        chosen_by_fold.append(dict(parameter_sets[best_index]))
+        chosen_index_by_fold.append(best_index)
+    for candidate in scored:
+        usable_scores = [x for x in candidate["fold_scores"] if x is not None]
+        candidate["mean_inner_rank_ic"] = float(np.mean(usable_scores)) if usable_scores else None
     return {
         "schema": "WHETSTONE_TUNING_V001",
-        "basis": "OUTER_TRAIN_ONLY_INNER_TIME_SPLIT",
+        "basis": "PER_OUTER_FOLD_TRAIN_ONLY_INNER_TIME_SPLIT",
         "outer_test_used": False,
         "candidates": scored,
-        "chosen": best["params"],
+        "chosen": chosen_by_fold[0],
+        "chosen_by_fold": chosen_by_fold,
+        "chosen_index_by_fold": chosen_index_by_fold,
         "maximum_candidates": MAX_CANDIDATES,
         "authorises": [],
     }

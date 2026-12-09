@@ -1,6 +1,7 @@
 """Strict contract for one walk-forward predictive evaluation."""
 from __future__ import annotations
 
+import copy
 import math
 import re
 from datetime import date, datetime
@@ -122,7 +123,10 @@ def validate_spec(spec):
         need(previous_end is None or test_start > previous_end, f"FOLD_{i}_TEST_OVERLAP")
         previous_start, previous_end = test_start, test_end
 
-    m = exact(spec["model"], {"primary", "params"}, "MODEL")
+    need(isinstance(spec["model"], dict), "MODEL: object required")
+    need({"primary", "params"} <= set(spec["model"]) <= {"primary", "params", "per_fold"},
+         "MODEL: unknown fields")
+    m = {"primary": spec["model"]["primary"], "params": spec["model"]["params"]}
     need(m["primary"] in {"RIDGE", "ELASTIC_NET", "RANDOM_FOREST", "EXTRA_TREES", "GRADIENT_BOOSTING", "OLS"}, "MODEL")
     allowed = {
         "RIDGE": {"alpha"},
@@ -155,6 +159,15 @@ def validate_spec(spec):
             number(m["params"]["learning_rate"], "GB_RATE", low=0.001, high=1.0)
         if "max_leaf_nodes" in m["params"]:
             integer(m["params"]["max_leaf_nodes"], "GB_LEAVES", low=2, high=255)
+
+    if "per_fold" in spec["model"]:
+        per_fold = spec["model"]["per_fold"]
+        need(isinstance(per_fold, list) and len(per_fold) == len(val["folds"]), "MODEL_PER_FOLD")
+        for index, params in enumerate(per_fold):
+            need(isinstance(params, dict), f"MODEL_PER_FOLD_{index}")
+            child = copy.deepcopy(spec)
+            child["model"] = {"primary": m["primary"], "params": params}
+            validate_spec(child)
 
     metrics = exact(spec["metrics"], {"primary", "minimum_ic", "minimum_skill"}, "METRICS")
     need(metrics["primary"] == "RANK_IC", "PRIMARY_METRIC")

@@ -12,6 +12,7 @@ import platform
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src.research.artifact_v1.runtime import platform_label
 from src.research.spec import canonical, digest
 from . import BANNER, PLAN_SCHEMA, RESULT_SCHEMA, SPEC_SCHEMA
 from . import contract as C
@@ -150,7 +151,7 @@ def _software():
     import scipy
     import statsmodels
     return {"python": platform.python_version(), "numpy": _version(numpy), "scipy": _version(scipy),
-            "statsmodels": _version(statsmodels), "platform": platform.platform()}
+            "statsmodels": _version(statsmodels), "platform": platform_label()}
 
 
 def run_plan(plan_path, out=None):

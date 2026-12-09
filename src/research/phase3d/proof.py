@@ -10,6 +10,7 @@ from pathlib import Path
 
 from jsonschema import Draft202012Validator
 from src.research.spec import canonical, digest
+from src.research.artifact_v1.runtime import platform_label
 from src.research.phase3c.sources import put
 from src.research.inference_feasibility import require_inference_design
 
@@ -31,7 +32,7 @@ def contained(root, name):
 
 def environment():
     return {'python': platform.python_version(), 'implementation': platform.python_implementation(),
-            'platform': platform.platform(), 'packages': {p: importlib.metadata.version(p) for p in ('numpy', 'jsonschema')}}
+            'platform': platform_label(), 'packages': {p: importlib.metadata.version(p) for p in ('numpy', 'jsonschema')}}
 
 
 def code_state():

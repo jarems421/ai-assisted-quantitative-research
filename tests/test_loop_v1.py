@@ -152,6 +152,8 @@ class LoopTests(unittest.TestCase):
         self.assertTrue(all(e.get("temper") for e in result["experiments"]))
         self.assertTrue(all(e.get("tuning") for e in result["experiments"]))
         self.assertTrue(all(e["tuning"]["outer_test_used"] is False for e in result["experiments"]))
+        self.assertTrue(all(len(e["tuning"]["chosen_by_fold"]) == 4 for e in result["experiments"]))
+        self.assertTrue(all(len(e["whetstone"]["model"]["per_fold"]) == 4 for e in result["experiments"]))
         self.assertIn(result["pbo_screen"]["status"], {"PASS", "FAIL"})
         self.assertIsInstance(result["pbo"].get("pbo"), float)
         self.assertEqual(result["candidates"], ["HYP-FAIL-E01"])
@@ -186,6 +188,17 @@ class LoopTests(unittest.TestCase):
         self.addCleanup((self.root / "panel.csv").write_bytes, raw)
         with self.assertRaisesRegex(C.LoopError, "DATASET_HASH_MISMATCH"):
             R.check(self.manifest_path)
+
+    def test_changed_stage_result_is_not_reported_complete(self):
+        result = self.run_it()
+        self.assertEqual(result["status"], "COMPLETE")
+        path = self.root / "out" / "experiments" / "HYP-FAIL" / "crucible" / "result.json"
+        value = json.loads(path.read_text())
+        value["classification"] = "NO_SUPPORTED_ASSOCIATION"
+        path.write_text(json.dumps(value) + "\n", encoding="utf-8")
+        changed = R.status(self.root / "out")
+        self.assertEqual(changed["status"], "ARTIFACT_CHANGED")
+        self.assertIn("CRUCIBLE_RESULT_CHANGED", changed["reason"])
 
     def test_tampered_summary_is_not_reported_complete(self):
         result = self.run_it()

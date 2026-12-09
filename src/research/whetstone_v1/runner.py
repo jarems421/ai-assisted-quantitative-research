@@ -7,6 +7,7 @@ import platform
 from datetime import datetime, timezone
 from pathlib import Path
 
+from src.research.artifact_v1.runtime import platform_label
 from src.research.spec import canonical, digest
 from . import BANNER, PLAN_SCHEMA, RESULT_SCHEMA
 from . import contract as C
@@ -107,7 +108,7 @@ def _software():
     import statsmodels
     return {"python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,
             "statsmodels": statsmodels.__version__, "scikit_learn": sklearn.__version__,
-            "platform": platform.platform()}
+            "platform": platform_label()}
 
 
 def _limitations(spec, analysis):

@@ -31,7 +31,7 @@ The plan binds the exact specification and dataset bytes. A result is written on
 | `variables` | Date, entity, target and features |
 | `sample` | Minimum train and test rows per fold |
 | `validation` | Explicit folds and an embargo in days |
-| `model` | `RIDGE`, `RANDOM_FOREST`, `GRADIENT_BOOSTING` or `OLS`; fixed parameters |
+| `model` | `RIDGE`, `ELASTIC_NET`, `RANDOM_FOREST`, `EXTRA_TREES`, `GRADIENT_BOOSTING` or `OLS`; fixed parameters |
 | `metrics` | `RANK_IC`; minimum IC and minimum skill |
 | `point_in_time` | `RETROSPECTIVE`, or `ENFORCED` with an availability column |
 
@@ -42,7 +42,7 @@ Each fold declares `train_start`, `train_end`, `test_start` and `test_end`. The 
 - A `StandardScaler` and the declared estimator are fitted on each fold's training rows only.
 - The baseline is the training-row mean, applied to the test rows.
 - Tree models use `random_state=0` and one job for deterministic output.
-- No hyperparameter is tuned on test data. Parameters are fixed in the specification.
+- No hyperparameter is tuned on test data. Parameters are fixed in the specification for a direct Whetstone run. The loop may add an optional per-fold parameter list after training-only tuning; each fold's list entry is used only for that fold.
 
 If the `point_in_time` mode is `ENFORCED`, a row must be available by the test start of its fold. It is excluded otherwise. The runner does not infer publication time from a date column.
 

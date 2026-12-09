@@ -24,13 +24,18 @@ class Row:
     available: object
 
 
-def _model(spec):
+def _model(spec, fold_index=0):
     from sklearn.ensemble import ExtraTreesRegressor, HistGradientBoostingRegressor, RandomForestRegressor
     from sklearn.linear_model import ElasticNet, LinearRegression, Ridge
     from sklearn.pipeline import make_pipeline
     from sklearn.preprocessing import StandardScaler
 
-    name, params = spec["model"]["primary"], spec["model"]["params"]
+    name = spec["model"]["primary"]
+    params = spec["model"]["params"]
+    per_fold = spec["model"].get("per_fold")
+    if per_fold is not None:
+        need(fold_index < len(per_fold), "MODEL_PER_FOLD_INDEX")
+        params = per_fold[fold_index]
     if name == "RIDGE":
         estimator = Ridge(alpha=params.get("alpha", 1.0), random_state=0)
     elif name == "ELASTIC_NET":
@@ -167,7 +172,7 @@ def evaluate(spec, dataset):
         y_test = np.asarray([r.target for r in test], dtype=float)
         need(np.all(np.isfinite(x_train)) and np.all(np.isfinite(y_train)), f"FOLD_{index}_NONFINITE_TRAIN")
         need(np.all(np.isfinite(x_test)) and np.all(np.isfinite(y_test)), f"FOLD_{index}_NONFINITE_TEST")
-        model = _model(spec)
+        model = _model(spec, index)
         model.fit(x_train, y_train)
         if index == 0:
             importance = _importance(model, names)
@@ -227,6 +232,7 @@ def evaluate(spec, dataset):
     classification = _classification(metrics, spec)
     return {
         "model": {"name": spec["model"]["primary"], "params": spec["model"]["params"],
+                  "per_fold": spec["model"].get("per_fold"),
                   "fit_on": "TRAIN_ROWS_ONLY", "scaler": "STANDARD_SCALER_TRAIN_ONLY"},
         "rows": len(rows), "folds": fold_results,
         "predictions": [{"date": row.when.isoformat(), "entity": row.entity,
