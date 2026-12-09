@@ -2327,7 +2327,20 @@
       "SearchTests.test_changed_manifest_and_lock_safety",
       "SearchTests.test_cli_refuses_bad_manifest",
       "SearchTests.test_deleted_summary_recomputes_candidate_count",
+      "SearchTests.test_stage_budget_is_enforced_inside_a_hypothesis",
       "SearchTests.test_status_and_unknown_field"
+    ]
+  },
+  "tests/test_loop_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Research Loop V001 on synthetic fixtures only: one owner approval, an automatic Whetstone-to-Temper prediction handoff, a Temper-to-PBO return matrix, training-only tuning, a child experiment selected from a real stage failure, Armoury memory, an offline Jev navigation report and live-input refusal. No real data, provider, model call, capital or order.",
+    "declared_tests": [
+      "LoopTests.test_changed_dataset_is_refused_by_check",
+      "LoopTests.test_closed_loop_handoff_hpo_and_adaptive_failure",
+      "LoopTests.test_live_is_refused_before_approval",
+      "LoopTests.test_one_approval_is_required",
+      "LoopTests.test_tampered_summary_is_not_reported_complete"
     ]
   },
   "tests/test_crucible_v1.py": {

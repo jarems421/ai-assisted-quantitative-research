@@ -153,6 +153,11 @@ def run(manifest_path, out, owner, armoury_path=None):
                 key = (hyp["id"], index)
                 if key in results:
                     continue
+                if runs >= manifest["rules"]["max_stage_runs"]:
+                    events.append("HYPOTHESIS_FINISHED", {"hypothesis_id": hyp["id"], "status": "BUDGET_EXHAUSTED",
+                                                          "reason": "MAX_STAGE_RUNS_REACHED", "authorises": []})
+                    failed = True
+                    break
                 kind = stage["stage"]
                 module, pass_class = STAGES[kind]
                 root = out / hyp["id"] / f"{index:02d}-{kind.lower()}"

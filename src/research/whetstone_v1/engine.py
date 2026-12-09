@@ -229,6 +229,9 @@ def evaluate(spec, dataset):
         "model": {"name": spec["model"]["primary"], "params": spec["model"]["params"],
                   "fit_on": "TRAIN_ROWS_ONLY", "scaler": "STANDARD_SCALER_TRAIN_ONLY"},
         "rows": len(rows), "folds": fold_results,
+        "predictions": [{"date": row.when.isoformat(), "entity": row.entity,
+                         "prediction": float(prediction)}
+                        for row, prediction in zip(pooled_rows, pooled_pred)],
         "metrics": metrics,
         "feature_importance": importance,
         "classification": classification,

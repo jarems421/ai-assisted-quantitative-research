@@ -96,6 +96,19 @@ class SearchTests(unittest.TestCase):
         with self.assertRaisesRegex(C.SearchError, "unknown fields"):
             S.run(self.manifest_path, self.root / "out2", "SYNTHETIC_FIXTURE")
 
+    def test_stage_budget_is_enforced_inside_a_hypothesis(self):
+        self.manifest["hypotheses"] = [
+            {"id": "HYP-BUDGET", "rationale": "Two stages with one allowed run.",
+             "tags": ["synthetic"],
+             "stages": [{"stage": "CRUCIBLE", "spec": "pass.json"},
+                        {"stage": "CRUCIBLE", "spec": "pass.json"}]},
+        ]
+        self.manifest["rules"]["max_stage_runs"] = 1
+        self.manifest_path.write_text(json.dumps(self.manifest) + "\n", encoding="utf-8")
+        summary = S.run(self.manifest_path, self.root / "out", "SYNTHETIC_FIXTURE")
+        self.assertEqual(summary["stage_runs"], 1)
+        self.assertEqual(summary["hypotheses"][0]["status"], "BUDGET_EXHAUSTED")
+
     def test_cli_refuses_bad_manifest(self):
         self.manifest["rules"]["max_stage_runs"] = 0
         self.manifest_path.write_text(json.dumps(self.manifest) + "\n", encoding="utf-8")

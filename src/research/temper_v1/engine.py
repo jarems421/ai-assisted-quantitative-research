@@ -291,6 +291,8 @@ def backtest(spec, dataset):
         "rows": len(rows), "dates": len(dates), "warmup_dates": warmup_dates,
         "rebalances": len(turnover),
         "holdings": holdings,
+        "daily_returns": [{"date": when.isoformat(), "return": float(value)}
+                          for when, value in zip(dates, daily)],
         "metrics": metrics, "classification": classification,
         "costs": spec["costs"], "portfolio": spec["portfolio"],
         "accounting_note": "Fixed weights between rebalances; no drift, borrow-locate or capacity model." if spec["portfolio"]["weighting"] == "EQUAL" else "Fixed trailing-risk weights between rebalances; no drift, borrow-locate or capacity model. The warmup dates are excluded from the reported sample.",
