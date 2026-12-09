@@ -1,5 +1,36 @@
 # Repository instructions
 
+## Crucible V001: frozen investigation runner (2026-12-09)
+
+- `docs/crucible_v001.md`; code `src/research/crucible_v1/` (`python -m src.research.crucible_v1 plan|run|verify|demo`). One strict `CRUCIBLE_INVESTIGATION_SPEC_V001`, one hashed dataset, one of OLS / LOGIT / DIFF_IN_MEANS, and one write-once result. The plan binds the exact spec and dataset bytes; `run` refuses a changed dataset or an existing result. `verify --rerun` recomputes the frozen plan and compares the result hash.
+- The `--owner` value is an attestation, not authentication or a human signature. Never draft or complete an owner review, Study packet, M/H decision or campaign authorisation for it. The runner does not retrieve data, call a model or provider, place an order, change a campaign, approve a study or promote a result; it returns an association only, with `authorises: []` and no causal claim.
+- The point-in-time check trusts supplied timestamps and only excludes clearly future rows. It does not certify publication time, population completeness or economic meaning. Synthetic and retrospective results stay labelled and cannot become live evidence by renaming. The tests use synthetic fixtures only.
+
+## Whetstone V001: walk-forward predictive evaluation (2026-12-09)
+
+- `docs/whetstone_v001.md`; code `src/research/whetstone_v1/` (`plan|run|verify|demo`). Explicit folds, a calendar embargo, train-only scaling and fitting, a train-mean baseline, per-period rank IC and a fixed model. No test row is used to fit a scaler, model or hyperparameter. A fold that misses its minimum refuses; it is never dropped.
+- The rank-IC t-statistic is descriptive and does not correct for every model or specification inspected. The campaign ledger must count those trials. A result is predictive association only; it does not build a portfolio or apply costs. Never relabel synthetic or retrospective output as live evidence.
+
+## Temper V001: cost-aware cross-sectional backtest (2026-12-09)
+
+- `docs/temper_v001.md`; code `src/research/temper_v1/` (`plan|run|verify|demo`). Equal-weight, inverse-volatility or long-only risk-parity quantile portfolios, fixed weights between rebalances, one-way turnover costs and daily short borrow. Trailing-risk weights use only prior returns and drop the early warmup dates; risk parity needs a non-singular covariance. A held entity without a next price refuses; the engine never fills, interpolates or silently drops it.
+- The deflated Sharpe uses the declared trial count. The separate PBO tool (`python -m src.research.temper_v1.pbo`) computes CSCV only when the caller supplies a true `T x N` matrix of compared configurations; a single backtest still reports `PBO` as `NOT_COMPUTED`. Do not describe a result as an edge, a forecast or an investable strategy. Never understate trials after inspecting results. Close-to-close prices, simple costs and supplied data do not certify execution, borrow, capacity or survivorship.
+
+## PBO V001: selection-overfitting diagnostic (2026-12-09)
+
+- `docs/pbo_v001.md`; code `src/research/temper_v1/pbo.py`. CSCV over a declared return matrix, all `C(S, S/2)` splits, no random seed. It refuses a short, ragged, non-finite or non-divisible matrix. PBO near 0.5 means selection is close to noise; it does not prove an edge and never authorises a result. A single backtest has no PBO.
+
+## Pipeline V001: one-command offline chain (2026-12-09)
+
+- `docs/pipeline_v001.md`; code `src/research/pipeline_v1/` (`run|status`). One manifest runs Search (Crucible/Whetstone/Temper), optional PBO and an optional Battle forecast freeze. It orchestrates the existing owners and writes one summary and report. It never generates a hypothesis, acquires data, observes a market outcome, calls a model, trains on live data, places an order or approves a result.
+- `rules.require_full_chain: true` requires Crucible, Whetstone and Temper in order for every hypothesis, plus PBO and forward. A false value is a deliberately partial run. `rules.maximum_pbo` is required; the pipeline marks `pbo_screen` as PASS, FAIL, NOT_COMPUTED or NOT_APPLICABLE and never edits the Search candidate. `check` runs the same preflight without output. Preflight validates stage specs, dataset hashes, the PBO matrix and the forecast before output. `pbo` and `forward` each declare a `hypothesis_id` from the Search manifest, plus the exact `matrix_sha256` or `forecast_sha256`; both IDs must match when both are present, and an unknown ID or changed input hash is refused. A missing PBO matrix is reported as `NOT_COMPUTED`, never invented. A frozen forecast is not evidence until its horizon closes. The pipeline is create-once, resumable and refuses a changed manifest, source dataset, stage spec, PBO input or forecast. A missing report is regenerated; a missing or changed evidence artifact is refused. `status` is read-only, re-validates the frozen `source.json` root against the source datasets, checks the summary binding hashes and the bound hypothesis's PBO screen, and returns `STALE_INPUT` when an input changed or `ARTIFACT_MISSING` when evidence is gone. A crash lock is never removed blindly. Shared create-once writes, hashing and strict JSON reads live in `src/research/artifact_v1/`; Search, PBO and the pipeline must use that owner.
+
+## Search, Armoury and Battle V001 (2026-12-09)
+
+- `docs/search_v001.md`, `docs/armoury_v001.md`, `docs/battle_v001.md`; code `src/research/search_v1/`, `src/research/armoury_v1/`, `src/research/battle_v1/`. Search runs only predeclared Crucible/Whetstone/Temper specs in order, records a hash-chained event journal and writes a summary. It never generates a hypothesis, calls a model, acquires data or approves a result. A `CANDIDATE` passed the declared offline stages; it is not an edge or a strategy.
+- Armoury is append-only retrieval, not a finding or human record. `actor_class` is limited to `AGENT_SUMMARY` or `SYSTEM_DERIVED`; never write a human judgment, approval or model opinion as fact. Battle freezes one forecast, accepts one observation only after the declared horizon and never fills, edits or deletes. A lock left by a crash refuses a write; reconcile it by hand, never remove it blindly. The caller supplies Battle's observed timestamp and source hash; the ledger does not authenticate them.
+- The Whetstone registry now includes Elastic Net and Extra Trees alongside OLS, Ridge, Random Forest and Gradient Boosting. No model is tuned on a test fold. The open-source review is `docs/open_source_landscape_v001.md`; it is a decision note, not a claim that RD-Agent, Qlib or any other project validates this repository.
+
 ## Documentation map (2026-12-05)
 
 - `docs/README.md` explains the find/build/check workflow; `docs/INDEX.md` is generated from every `docs/**/*.md`, groups documents by area and gives each its date and opening summary. `python -m src.research.docs_index find <terms>` searches full text; add `--repo` to include `README.md`, `AGENTS.md`, `reports/`, `experiments/` and `src/`. After adding, renaming or editing a document, run `python -m src.research.docs_index build`; `check` is enforced by the public suite. Never hand-edit the index, move a hash-bound historical document, or rewrite an old version to satisfy a link checker.

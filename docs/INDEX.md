@@ -2,7 +2,7 @@
 
 # Documentation index
 
-272 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+281 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 17 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 26 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -56,22 +56,31 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | Document | Date | Summary |
 | --- | --- | --- |
 | [Documentation](README.md) | — | One entry point for the repository's documentation set. The documents themselves are unchanged: many are hash-bound evidence records, so consolidation here means an index, a search command and a check, not moving or... |
+| [Armoury V001: append-only research memory](armoury_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; RETRIEVAL AID ONLY. |
+| [Battle V001: forward forecast and outcome ledger](battle_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO TRADING OR MARKET FEED. |
 | [Campaign evidence and Anvil checkpoint V001](campaign_anvil_checkpoint_v001.md) | — | This read-only integration references existing Source Retrieval attempts and existing Campaign V001 operator activities. It performs no retrieval, model call, source planning, source-request export, human approval... |
 | [Connected offline investigation rehearsal V001](campaign_connected_rehearsal_v001.md) | — | This campaign-side integration references native records. It adds no source dispatcher, scientific gate, scheduler, acquisition permission or source-discovery request schema. The existing campaign_evidence_v1 rehearse... |
 | [Campaign Continuity V001](campaign_continuity_v001.md) | — | One persistent campaign groups exact hypothesis versions and references existing offline operator runs. It does not run those activities, call a provider, acquire evidence, write human decisions or change research... |
+| [Crucible V001: one frozen, reproducible investigation](crucible_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, CAMPAIGN OR DOWNSTREAM AUTHORITY. |
 | [Jev navigation: TypeSafe adapter and Quarry integration V001](jev_navigation_provider_v001.md) | 2026-10-25 | 2026-10-25. Additive integration over main 78d3f7c and Quarry PR A. No research provider or source was called. No live permission, effectiveness result, M/H decision, campaign or study activation follows from this code... |
 | [Jev Research Navigation V001](jev_navigation_v001.md) | 2026-10-24 | 2026-10-24 · Offline, read-only navigation; no provider activated. The owner's strategic direction replaces Jev's former shadow-critic role with three bounded classification tasks. Scientific criticism remains... |
 | [Nexus capabilities observed for Research OS v1](nexus_capabilities.md) | 2026-10-11 | Current direction: governing roadmap. This inventory records observed surfaces, not certification. Phase 3D permits only a disabled local adapter interface; no remote Nexus/Aurora call or EXP004 resume. |
 | [Offline CI coverage and maintainability review](offline_ci_hardening.md) | — | Review baseline: <hash>, fetched main, the merge of PR #14 after merged PRs #11–#13. Work is isolated on codex/offline-ci-hardening; the separate N1 owner-setup branch is preserved. This work changes engineering checks... |
+| [Open-source landscape for Research OS](open_source_landscape_v001.md) | 2026-12-09 | 2026-12-09. REVIEW NOTE; NO CODE COPIED FROM THESE PROJECTS. |
+| [PBO V001 — probability of backtest overfitting](pbo_v001.md) | — | src/research/temper_v1/pbo.py implements combinatorially symmetric cross-validation (CSCV) from Bailey, Borwein, López de Prado and Zhu (2016). |
+| [Pipeline V001: one command for the offline research chain](pipeline_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, TRAINING OR AUTHORITY. |
 | [Publishing and Git setup](publishing.md) | — | Current direction: governing roadmap. Public research artifacts carry contract/evidence hashes and honest gate verdicts. Original vendor bodies, source-error receipts, identity contacts and credentials remain private.... |
 | [Quarry/Jev final review and integration — 2026-10-25](quarry_jev_final_review_20261025.md) | 2026-10-25 | Offline engineering only. No provider, authenticated model-list, source, paid service, experiment, real human label, M/H decision or study activation was performed. Nothing in this review authorises one. PRs #35/#36... |
 | [The Quarry V001](quarry_v001.md) | 2026-10-25 | 2026-10-25. Offline infrastructure only. No source acquisition, research provider call, spend, campaign, Discovery append, scientific certification or activation is authorised. |
 | [Research OS operator V001](research_operator_v001.md) | — | Workflow automation, not authority. The operator runs existing offline stages in order, records what each one did, and stops at the exact human or evidence gate. It never records a human judgment, acquires a source... |
 | [Research OS architecture and operating contracts](research_os.md) | 2026-10-24 | 2026-10-24 Jev direction: Jev Research Navigation V001 supplies three read-only tasks: Evidence Prospector over authorised supplied copies (future Quarry input), Research Memory Navigator over the Armoury/Graph, and... |
+| [Search V001: bounded campaign conductor](search_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO HYPOTHESIS GENERATION OR AUTHORITY. |
 | [Source Custody V001: verified retrieval into Quarry custody](source_custody_v001.md) | — | Source Custody V001 takes one verified Source Retrieval V001 target receipt and makes it one native Quarry package. That package exports through Quarry's unchanged interface into the existing Jev navigation input. |
 | [Source Discovery Shared Interface V001 (exported original) and reconciliation](source_discovery_shared_interface_v001.md) | 2026-10-25 | Status: historical design record, superseded where the implemented contracts differ. The executable contracts in src/research/source_v1/, src/research/campaign_v1/ and src/research/source_search_v1/ govern. |
 | [Source Retrieval V001](source_retrieval_v001.md) | — | Source Retrieval V001 runs one bounded, owner-authorised retrieval attempt for exact HTTPS URLs. Each attempt leaves durable provenance and one immutable result. It is the first component of Research OS's... |
 | [Source-search offline validation V001](source_search_offline_v001.md) | — | src/research/source_search_v1/ inspects already supplied bytes. It has no dispatcher, HTTP client, subprocess, filesystem writer, credential reader or provider SDK. The unused authorised Codex probe remains unused. No... |
+| [Temper V001: cost-aware cross-sectional backtest](temper_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO FORECAST OR INVESTMENT ADVICE. |
+| [Whetstone V001: walk-forward predictive evaluation](whetstone_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO PORTFOLIO OR TRADING CLAIM. |
 
 ## Acceleration
 

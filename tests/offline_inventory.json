@@ -2261,6 +2261,140 @@
       "CustodyTests.test_verified_target_becomes_quarry_package_export_and_jev_input"
     ]
   },
+  "tests/test_armoury_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Armoury V001 on synthetic stage results: hash-chained append, retrieval, brief, tamper refusal and refusal of a HUMAN actor label. No network, process creation, human record or live evidence.",
+    "declared_tests": [
+      "ArmouryTests.test_duplicate_result_hash_is_not_a_second_finding",
+      "ArmouryTests.test_record_query_and_brief",
+      "ArmouryTests.test_tamper_and_bad_actor_are_refused"
+    ]
+  },
+  "tests/test_battle_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Battle V001 on synthetic forecasts: freeze, early-observation refusal, elapsed observation, metrics, duplicate refusal, backdated freeze refusal and tamper detection. No market feed, capital or order.",
+    "declared_tests": [
+      "BattleTests.test_duplicate_and_backdated_freeze_refused",
+      "BattleTests.test_freeze_elapsed_observation_and_metrics",
+      "BattleTests.test_live_backfill_is_refused",
+      "BattleTests.test_tamper_and_second_observation_refused"
+    ]
+  },
+  "tests/test_pipeline_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Pipeline V001 on synthetic fixtures only: a full Crucible-Whetstone-Temper chain, PBO, a real PBO FAIL, forecast freeze, resume, Search-only mode, hypothesis binding, source-root stale-input reporting, changed-manifest refusal, shared artifact ownership and missing-matrix refusal. No live data, training, network, capital or order.",
+    "declared_tests": [
+      "PipelineTests.test_all_three_stages_pass_in_one_pipeline",
+      "PipelineTests.test_artifact_helpers_have_one_owner",
+      "PipelineTests.test_bad_forecast_is_refused_before_output",
+      "PipelineTests.test_changed_dataset_on_resume_is_refused",
+      "PipelineTests.test_changed_forecast_on_resume_is_refused",
+      "PipelineTests.test_changed_manifest_is_refused",
+      "PipelineTests.test_check_is_ready_without_output",
+      "PipelineTests.test_dataset_hash_mismatch_is_refused_before_output",
+      "PipelineTests.test_deleted_manifest_is_refused",
+      "PipelineTests.test_deleted_report_is_repaired",
+      "PipelineTests.test_forecast_swap_is_refused_before_output",
+      "PipelineTests.test_forward_binding_must_name_a_search_hypothesis",
+      "PipelineTests.test_full_chain_rule_rejects_a_partial_campaign",
+      "PipelineTests.test_full_pipeline_runs_and_resumes",
+      "PipelineTests.test_missing_pbo_artifact_on_resume_is_refused",
+      "PipelineTests.test_missing_pbo_matrix_is_refused",
+      "PipelineTests.test_pbo_matrix_swap_is_refused_before_output",
+      "PipelineTests.test_pbo_screen_is_not_applicable_without_a_candidate",
+      "PipelineTests.test_real_pbo_fail_changes_the_reported_state",
+      "PipelineTests.test_screen_logic_can_fail",
+      "PipelineTests.test_screen_uses_the_bound_hypothesis",
+      "PipelineTests.test_search_only_pipeline_marks_unrun_parts",
+      "PipelineTests.test_status_reports_changed_forecast_as_stale_input",
+      "PipelineTests.test_status_reports_missing_evidence",
+      "PipelineTests.test_status_reports_stale_input",
+      "PipelineTests.test_summary_binding_tamper_is_refused",
+      "PipelineTests.test_summary_scope_and_status_tamper_is_refused",
+      "PipelineTests.test_summary_screen_tamper_is_refused",
+      "PipelineTests.test_unknown_binding_is_refused"
+    ]
+  },
+  "tests/test_search_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Search V001 on two synthetic Crucible branches: ordered execution, continuation after a stopped branch, Armoury recording, resumability, status and manifest refusal. No hypothesis generation, network, model call or authority.",
+    "declared_tests": [
+      "SearchTests.test_campaign_runs_continues_after_failure_and_records_memory",
+      "SearchTests.test_changed_manifest_and_lock_safety",
+      "SearchTests.test_cli_refuses_bad_manifest",
+      "SearchTests.test_deleted_summary_recomputes_candidate_count",
+      "SearchTests.test_status_and_unknown_field"
+    ]
+  },
+  "tests/test_crucible_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Crucible V001 on synthetic CSV fixtures only: OLS, logit and difference in means; hash-bound plan and dataset; point-in-time exclusion; missingness, rank deficiency and overwrite refusals; byte-identical reproduction. No network, process creation, real data or owner record.",
+    "declared_tests": [
+      "CrucibleTests.test_cli_demo_is_synthetic_only",
+      "CrucibleTests.test_dataset_tamper_after_plan_is_refused",
+      "CrucibleTests.test_difference_in_means_profile",
+      "CrucibleTests.test_future_information_is_excluded_not_used",
+      "CrucibleTests.test_logit_profile",
+      "CrucibleTests.test_missing_value_refuse_policy",
+      "CrucibleTests.test_opposite_direction_is_contradicted",
+      "CrucibleTests.test_rank_deficient_design_is_refused",
+      "CrucibleTests.test_result_is_never_overwritten",
+      "CrucibleTests.test_supported_association_and_byte_reproduction",
+      "CrucibleTests.test_unknown_spec_field_is_refused"
+    ]
+  },
+  "tests/test_whetstone_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and test-overlap refusals, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
+    "declared_tests": [
+      "WhetstoneTests.test_cli_demo_is_synthetic_only",
+      "WhetstoneTests.test_dataset_tamper_is_refused",
+      "WhetstoneTests.test_embargo_violation_is_refused",
+      "WhetstoneTests.test_noise_has_no_supported_skill",
+      "WhetstoneTests.test_signal_detected_and_reproduced",
+      "WhetstoneTests.test_test_overlap_is_refused"
+    ]
+  },
+  "tests/test_temper_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Temper V001 on synthetic panels only: equal-weight long-short, inverse-volatility weights, turnover and borrow costs, reversed signal, high-cost failure, duplicate-row refusal and byte reproduction. No network, process creation, market data, capital or order.",
+    "declared_tests": [
+      "TemperTests.test_cli_demo_is_synthetic_only",
+      "TemperTests.test_duplicate_date_entity_is_refused",
+      "TemperTests.test_high_costs_remove_performance",
+      "TemperTests.test_inverse_volatility_puts_less_weight_on_high_volatility",
+      "TemperTests.test_inverse_volatility_refuses_a_sample_shorter_than_declared",
+      "TemperTests.test_inverse_volatility_short_leg_keeps_declared_gross",
+      "TemperTests.test_old_equal_weight_spec_without_lookback_is_accepted",
+      "TemperTests.test_positive_signal_survives_and_reproduces",
+      "TemperTests.test_reversed_signal_loses",
+      "TemperTests.test_risk_parity_equalises_risk_contributions",
+      "TemperTests.test_risk_parity_refuses_long_short",
+      "TemperTests.test_risk_parity_runs_end_to_end",
+      "TemperTests.test_trailing_volatility_uses_only_prior_returns",
+      "TemperTests.test_unknown_field_is_refused"
+    ]
+  },
+  "tests/test_pbo_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "PBO V001 on synthetic return matrices only: noise near one half, a planted edge, determinism, shape/block refusals and CSV parsing. No market data, selection, network, capital or order.",
+    "declared_tests": [
+      "PBOTests.test_csv_matrix",
+      "PBOTests.test_degenerate_matrices_are_refused",
+      "PBOTests.test_matches_an_independent_split_by_split_reference",
+      "PBOTests.test_noise_is_near_one_half_and_deterministic",
+      "PBOTests.test_real_edge_reduces_pbo",
+      "PBOTests.test_shape_and_block_refusals"
+    ]
+  },
   "tests/test_docs_index.py": {
     "baseline_ci": true,
     "runner": "public",

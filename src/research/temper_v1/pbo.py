@@ -1,0 +1,162 @@
+"""Probability of backtest overfitting through CSCV.
+
+Input is a T x N matrix of per-period returns: one column per configuration
+actually compared, aligned on the same periods and costs. The procedure splits
+the rows into S contiguous blocks, forms every choice of S/2 blocks as the
+in-sample set, selects the best in-sample Sharpe, and asks where that
+configuration ranks out of sample.
+
+PBO near 0.5 means the selection is indistinguishable from noise. PBO near 0
+means the selected configuration usually stays above the out-of-sample median.
+It does not prove an edge.
+"""
+from __future__ import annotations
+
+import argparse
+import csv
+import itertools
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from src.research.artifact_v1 import write_once
+
+
+class PBOError(ValueError):
+    pass
+
+
+def need(ok, message):
+    if not ok:
+        raise PBOError(message)
+
+
+def read_matrix(path):
+    p = Path(path)
+    need(p.is_file(), "MATRIX_MISSING")
+    need(p.stat().st_size <= 16 * 1024 * 1024, "MATRIX_TOO_LARGE")
+    with p.open("r", encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.reader(handle))
+    need(len(rows) >= 2, "MATRIX_EMPTY")
+    header = rows[0]
+    need(header and len(set(header)) == len(header), "MATRIX_HEADER")
+    need(len(header) <= 200, "MATRIX_TOO_MANY_COLUMNS")
+    start = 0
+    if header[0].lower() in {"date", "time", "timestamp"}:
+        start = 1
+        need(len(header) >= 3, "MATRIX_NEEDS_TWO_STRATEGIES")
+    names = header[start:]
+    data = []
+    for line, row in enumerate(rows[1:], 2):
+        if not row:
+            continue
+        need(len(row) == len(header), f"MATRIX_ROW_WIDTH:{line}")
+        try:
+            values = [float(x) for x in row[start:]]
+        except ValueError as error:
+            raise PBOError(f"MATRIX_NUMERIC:{line}") from error
+        need(all(math.isfinite(x) for x in values), f"MATRIX_NONFINITE:{line}")
+        data.append(values)
+    matrix = np.asarray(data, dtype=float)
+    need(matrix.ndim == 2 and matrix.shape[1] >= 2, "MATRIX_NEEDS_TWO_STRATEGIES")
+    need(np.all(np.isfinite(matrix)), "MATRIX_NONFINITE")
+    return names, matrix
+
+
+def _block_stats(matrix, blocks):
+    t, n = matrix.shape
+    need(t % blocks == 0, "MATRIX_NOT_DIVISIBLE_BY_BLOCKS")
+    size = t // blocks
+    sums = np.zeros((blocks, n))
+    squares = np.zeros((blocks, n))
+    for b in range(blocks):
+        block = matrix[b * size:(b + 1) * size]
+        sums[b] = block.sum(axis=0)
+        squares[b] = (block ** 2).sum(axis=0)
+    return sums, squares, size
+
+
+def _sharpe(sums, squares, count):
+    mean = sums / count
+    variance = (squares - sums * sums / count) / (count - 1)
+    sd = np.sqrt(np.maximum(variance, 0))
+    return np.divide(mean, sd, out=np.zeros_like(mean), where=sd > 1e-12)
+
+
+def compute(matrix, blocks=12):
+    """Deterministic CSCV. Every split is evaluated; no random seed."""
+    need(isinstance(blocks, int) and blocks >= 4 and blocks % 2 == 0, "BLOCKS_EVEN_MIN_4")
+    matrix = np.asarray(matrix, dtype=float)
+    need(matrix.ndim == 2 and matrix.shape[1] >= 2, "MATRIX_SHAPE")
+    need(np.all(np.isfinite(matrix)), "MATRIX_NONFINITE")
+    t, n = matrix.shape
+    need(t >= 2 * blocks, "MATRIX_TOO_SHORT")
+    need(n >= 2 and np.unique(matrix, axis=1).shape[1] == n, "DEGENERATE_MATRIX: need distinct configurations")
+    column_sd = np.std(matrix, axis=0, ddof=1)
+    need(np.all(column_sd > 1e-12), "DEGENERATE_MATRIX: zero-variance column")
+    combinations = math.comb(blocks, blocks // 2)
+    need(combinations <= 20000, "TOO_MANY_SPLITS: use fewer blocks")
+    sums, squares, size = _block_stats(matrix, blocks)
+    indices = np.arange(blocks)
+    records = []
+    for chosen in itertools.combinations(range(blocks), blocks // 2):
+        is_idx = np.asarray(chosen)
+        oos_idx = np.setdiff1d(indices, is_idx)
+        is_sums, is_squares = sums[is_idx].sum(axis=0), squares[is_idx].sum(axis=0)
+        oos_sums, oos_squares = sums[oos_idx].sum(axis=0), squares[oos_idx].sum(axis=0)
+        is_sharpe = _sharpe(is_sums, is_squares, len(is_idx) * size)
+        oos_sharpe = _sharpe(oos_sums, oos_squares, len(oos_idx) * size)
+        best = int(np.argmax(is_sharpe))
+        rank = int(np.sum(oos_sharpe <= oos_sharpe[best]))
+        omega = rank / (n + 1)
+        lam = math.log(omega / (1 - omega))
+        records.append({"is_sharpe": float(is_sharpe[best]), "oos_sharpe": float(oos_sharpe[best]),
+                        "rank": rank, "omega": omega, "lambda": lam})
+    lambdas = np.asarray([r["lambda"] for r in records])
+    is_values = np.asarray([r["is_sharpe"] for r in records])
+    oos_values = np.asarray([r["oos_sharpe"] for r in records])
+    slope = float(np.polyfit(is_values, oos_values, 1)[0]) if np.ptp(is_values) > 0 else None
+    return {
+        "schema": "TEMPER_PBO_V001",
+        "status": "COMPUTED",
+        "periods": int(t),
+        "strategies": int(n),
+        "blocks": blocks,
+        "splits": len(records),
+        "pbo": float(np.mean(lambdas <= 0)),
+        "prob_loss": float(np.mean(oos_values < 0)),
+        "lambda_mean": float(np.mean(lambdas)),
+        "lambda_sd": float(np.std(lambdas, ddof=1)) if len(lambdas) > 1 else None,
+        "is_oos_slope": slope,
+        "selected_is_mean": float(np.mean(is_values)),
+        "selected_oos_mean": float(np.mean(oos_values)),
+        "note": "PBO is a selection diagnostic. It does not prove or disprove an edge.",
+        "authorises": [],
+    }
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--returns", required=True)
+    parser.add_argument("--blocks", type=int, default=12)
+    parser.add_argument("--json-out")
+    args = parser.parse_args(argv)
+    try:
+        names, matrix = read_matrix(args.returns)
+        result = compute(matrix, args.blocks)
+        result["strategies_names"] = names
+        if args.json_out:
+            path = Path(args.json_out)
+            need(not path.exists(), "OUTPUT_EXISTS")
+            write_once(path, (json.dumps(result, indent=2, allow_nan=False) + "\n").encode("utf-8"))
+        print(json.dumps(result, indent=2, allow_nan=False))
+        return 0
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        print(json.dumps({"status": "REFUSED", "reason": str(error), "authorises": []}, indent=2))
+        return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
