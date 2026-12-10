@@ -165,7 +165,7 @@ tests.test_docs_index                            6 tests
 combined                                       184 tests, OK, 215 s
 ```
 
-`python -s -m src.research.offline_checks --inventory` accepts 127 modules and 756 declared additional tests. `python -s -m src.research.docs_index check` passes with 291 documents. The full guarded offline suite and the public suite are left to the central integration agent, as instructed.
+`python -s -m src.research.offline_checks --inventory` accepts 127 modules and 762 declared additional tests. `python -s -m src.research.docs_index check` passes with 291 documents. The full guarded offline suite and the public suite are left to the central integration agent, as instructed.
 
 Rehearsals:
 
