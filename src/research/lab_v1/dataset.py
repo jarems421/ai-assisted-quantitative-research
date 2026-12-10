@@ -174,10 +174,18 @@ def _panel_facts(header, rows, columns):
 
 
 def verify(manifest_path):
-    """Recompute the panel hash and every structural fact. Read-only."""
+    """Recompute the panel hash and every structural fact. Read-only.
+
+    One registry, two schema versions. A V002 point-in-time manifest is
+    verified by its own owner, which re-derives the panel from retained inputs.
+    """
     manifest_path = Path(manifest_path)
     manifest = read_json(manifest_path)
-    need(isinstance(manifest, dict) and manifest.get("schema") == DATASET_SCHEMA, "MANIFEST_SCHEMA")
+    need(isinstance(manifest, dict), "MANIFEST_OBJECT")
+    if manifest.get("schema") == "LAB_DATASET_V002":
+        from . import pit
+        return pit.verify(manifest_path)
+    need(manifest.get("schema") == DATASET_SCHEMA, "MANIFEST_SCHEMA")
     panel = manifest_path.parent / manifest["panel"]
     need(panel.is_file(), "PANEL_MISSING")
     need(hash_file(panel) == manifest["sha256"], "PANEL_HASH_MISMATCH")
@@ -202,6 +210,10 @@ def slice_panel(manifest_path, start, end, out_dir):
     This is how a selection period and a confirmation period stay separate but
     traceable. The slice is synthetic or retrospective exactly as its parent.
     """
+    parent = read_json(Path(manifest_path))
+    if isinstance(parent, dict) and parent.get("schema") == "LAB_DATASET_V002":
+        from . import pit
+        return pit.slice_panel(manifest_path, start, end, out_dir)
     verified = verify(manifest_path)
     manifest = read_json(Path(manifest_path))
     start, end = _date(start, "SLICE_START"), _date(end, "SLICE_END")

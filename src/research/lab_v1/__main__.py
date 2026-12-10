@@ -212,6 +212,13 @@ def main(argv=None):
     p = sub.add_parser("dataset-build"); p.add_argument("--raw", required=True); p.add_argument("--meta", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("dataset-verify"); p.add_argument("--manifest", required=True)
     p = sub.add_parser("dataset-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("pit-build"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("pit-verify"); p.add_argument("--manifest", required=True)
+    p = sub.add_parser("pit-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("investigation"); p.add_argument("--request", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("investigation-verify"); p.add_argument("--handoff", required=True)
+    p = sub.add_parser("evidence-plan"); p.add_argument("--request", required=True); p.add_argument("--catalogue", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("pit-demo"); p.add_argument("--out", required=True)
     p = sub.add_parser("check"); p.add_argument("--manifest", required=True)
     p = sub.add_parser("run"); p.add_argument("--manifest", required=True); p.add_argument("--out", required=True); p.add_argument("--owner", required=True); p.add_argument("--confirm", required=True)
     p = sub.add_parser("status"); p.add_argument("--out", required=True)
@@ -233,6 +240,33 @@ def main(argv=None):
             manifest, path = D.slice_panel(args.manifest, args.start, args.end, args.out)
             return _print({"status": "BUILT", "manifest": str(path), "sha256": manifest["sha256"],
                            "rows": manifest["rows"], "authorises": []})
+        if args.command == "pit-build":
+            from . import pit
+            manifest, path = pit.build(args.spec, args.out)
+            return _print({"status": "BUILT", "manifest": str(path), "sha256": manifest["sha256"],
+                           "rows": manifest["rows"], "entities": manifest["entities"],
+                           "quality_status": manifest["quality_status"], "authorises": []})
+        if args.command == "pit-verify":
+            return _print(D.verify(args.manifest))
+        if args.command == "pit-slice":
+            manifest, path = D.slice_panel(args.manifest, args.start, args.end, args.out)
+            return _print({"status": "BUILT", "manifest": str(path), "scope": manifest["scope"],
+                           "sha256": manifest["sha256"], "rows": manifest["rows"], "authorises": []})
+        if args.command == "investigation":
+            from . import investigation
+            handoff, path = investigation.build(args.request, args.out)
+            return _print({"status": "HANDOFF_WRITTEN", "handoff": str(path),
+                           "readiness": handoff["readiness"], "tier": handoff["review"]["mode"],
+                           "blockers": handoff["blockers"], "authorises": []})
+        if args.command == "investigation-verify":
+            from . import investigation
+            return _print(investigation.verify(args.handoff))
+        if args.command == "evidence-plan":
+            from . import evidence_plan
+            return _print(evidence_plan.plan(args.request, args.catalogue, args.out))
+        if args.command == "pit-demo":
+            from . import evidence_demo
+            return _print(evidence_demo.run(args.out))
         if args.command == "check":
             return _print(C.check(args.manifest))
         if args.command == "run":

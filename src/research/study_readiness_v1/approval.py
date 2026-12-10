@@ -11,7 +11,7 @@ import subprocess
 from pathlib import Path
 
 from src.research.spec import canonical
-from .gate import CHECKS, Packet, obj, read_json, require, sha, text
+from .gate import CHECKS, Packet, obj, read_json, required_checks, require, sha, text
 
 NAMESPACE = 'research-os-level-a-v001'
 TRUST = Path.home() / '.research-os' / 'level-a-trust.json'
@@ -37,11 +37,19 @@ def verify_signature(payload, signature, trust):
     require(result.returncode == 0, 'REVIEW_SIGNATURE_INVALID')
 
 
-def verify(packet_path, approval_path, signature_path, *, trust_path=None):
-    """No execution path. trust_path is for controlled embedding/tests, never from a packet."""
+def verify(packet_path, approval_path, signature_path, *, trust_path=None, mode=None):
+    """No execution path. trust_path is for controlled embedding/tests, never from a packet.
+
+    ``mode`` selects the declared review tier. The default keeps the eight-check
+    confirmatory profile, so an existing approval is never silently weakened.
+    """
     try:
         packet = Packet(packet_path)
         expected = packet.check()
+        declared = obj(packet.p.get('design'), 'STUDY_DESIGN')['mode']
+        if mode is not None:
+            require(mode == declared, 'REVIEW_MODE_MISMATCH')
+        required = CHECKS if mode is None else required_checks(mode)
         trust_file = Path(trust_path) if trust_path is not None else TRUST
         require(not trust_file.resolve().is_relative_to(packet.root), 'TRUST: must be independently enrolled outside packet')
         trust = obj(read_json(trust_file.read_bytes()), 'OWNER_TRUST')
@@ -57,7 +65,7 @@ def verify(packet_path, approval_path, signature_path, *, trust_path=None):
         require(approval['owner_principal'] == trust['principal'], 'OWNER_PRINCIPAL_MISMATCH')
         require({k: v for k, v in approval.items() if k not in ('reviews', 'owner_principal')}
                 == {k: v for k, v in expected.items() if k != 'reviews'}, 'REVIEW_SCOPE_OR_INPUT_CHANGED')
-        require(set(obj(approval['reviews'], 'REVIEWS')) == set(CHECKS), 'INDEPENDENT_REVIEW_INCOMPLETE')
+        require(set(obj(approval['reviews'], 'REVIEWS')) == set(required), 'INDEPENDENT_REVIEW_INCOMPLETE')
         all_evidence = sorted(e['id'] for e in packet.p['evidence'])
         for key, review in approval['reviews'].items():
             require(set(obj(review, f'REVIEW:{key}')) == {'status', 'evidence_ids', 'note'} and review['status'] == 'VERIFIED'
