@@ -29,10 +29,47 @@ def _write(path, value):
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def demo(out, max_stage_runs=40, maximum_pbo=0.5):
+def _demo_experiments(count):
+    """Three declared mechanisms, repeated only to rehearse campaign scale."""
+    base = [
+        {"id": "EXP-A", "hypothesis_id": "HYP-SYNTH-A", "family": "TREND",
+         "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
+         "tuning": {"grid": {"alpha": [0.001, 0.01, 0.1]}, "minimum_periods": 2},
+         "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
+                   "temper": "specs/temper_a.json"}},
+        {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
+         "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
+         "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_b.json",
+                   "temper": "specs/temper_a.json"}},
+        {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
+         "review_tier": "HIGH", "tags": ["synthetic", "weak"],
+         "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_c.json",
+                   "temper": "specs/temper_c.json"}},
+    ]
+    result = []
+    for index in range(count):
+        source = base[index % len(base)]
+        clone = {**source, "tags": list(source["tags"]), "specs": dict(source["specs"])}
+        if index < len(base) and "tuning" in source:
+            clone["tuning"] = {"grid": {"alpha": list(source["tuning"]["grid"]["alpha"])},
+                               "minimum_periods": source["tuning"]["minimum_periods"]}
+        if index >= len(base):
+            clone.pop("tuning", None)
+            clone["id"] = f"EXP-{index + 1:03d}"
+            clone["hypothesis_id"] = f"HYP-SYNTH-{index + 1:03d}"
+            # A distinct ridge penalty gives a distinct out-of-sample return
+            # column. Identical columns are a degenerate PBO group, not more
+            # evidence, so the scale rehearsal must not simply copy a strategy.
+            clone["specs"]["whetstone"] = f"specs/whetstone_x{index - len(base)}.json"
+        result.append(clone)
+    return result
+
+
+def demo(out, max_stage_runs=40, maximum_pbo=0.5, experiments=3):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
+    need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
     root.mkdir(parents=True)
     start, days, entities = date(2021, 1, 4), 400, 40
     rng = random.Random(20261209)
@@ -43,6 +80,13 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
         noise_feature = [rng.gauss(0, 1) for _ in range(days)]
         near = [0.6 * signals[day] + 0.4 * noise_feature[day] for day in range(days)]
         weak = [0.05 * signals[day] + 0.95 * noise_feature[day] for day in range(days)]
+        pattern = [0.7, 0.5, 0.35, 0.25, 0.15, 0.08, 0.03]
+        strengths = [pattern[index % len(pattern)] for index in range(max(0, experiments - 3))]
+        extras = []
+        for strength in strengths:
+            other = [rng.gauss(0, 1) for _ in range(days)]
+            extras.append([[strength * signals[day] + (1 - strength) * other[day]
+                            for day in range(days)], strength])
         # The handoff trades at D+1 a prediction made at D. The target at D
         # must therefore be the return from D+1 to D+2, and that return must
         # depend on the signal at D.
@@ -50,17 +94,22 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
         returns += [0.008 * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
         for day in range(days):
             target = returns[day + 1] if day + 1 < days else returns[day]
-            stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day]))
+            stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day],
+                           tuple(feature[day] for feature, _ in extras)))
             price = max(price * (1 + returns[day]), 1.0)
         paths[entity] = stored
-    rows = ["date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,available_at"]
+    header = "date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,available_at"
+    header += "".join(f",f{index}" for index in range(max(0, experiments - 3)))
+    rows = [header]
     for entity in range(entities):
         for day in range(days):
             when = (start + timedelta(days=day)).isoformat()
-            price, signal, future, noise, near, weak = paths[entity][day]
-            rows.append(f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
-                        f"{future:.10f},{signal:.10f},{near:.10f},{weak:.10f},{noise:.10f},"
-                        f"{future:.10f},{when}")
+            price, signal, future, noise, near, weak, extra = paths[entity][day]
+            row = (f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
+                   f"{future:.10f},{signal:.10f},{near:.10f},{weak:.10f},{noise:.10f},"
+                   f"{future:.10f},{when}")
+            row += "".join(f",{value:.10f}" for value in extra)
+            rows.append(row)
     raw = root / "raw.csv"
     raw.write_text("\n".join(rows) + "\n", encoding="utf-8")
     meta = {
@@ -125,6 +174,7 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
     whetstone_c = whetstone("WHT-LAB-C", "OLS", {}, "TRAIN_MEAN")
     whetstone_c["variables"]["features"] = ["x1_weak"]
     whetstone_c["question"] = "Does a weak synthetic feature predict the next-date target out of sample?"
+
     def temper(name, signal, ident):
         return {"schema": "TEMPER_BACKTEST_SPEC_V001", "backtest_id": ident, "fixture": "SYNTHETIC",
                 "question": "Does the synthetic signal survive a simple cost model?",
@@ -148,6 +198,13 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
     # would make the cross-trial Sharpe dispersion meaningless.
     files["temper_c"] = temper("temper_c", "signal", "TMP-LAB-C")
     files["temper_c"]["portfolio"] = {**files["temper_c"]["portfolio"], "quantile": 0.3}
+    if experiments > 3:
+        for index in range(experiments - 3):
+            spec = {**whetstone_a, "evaluation_id": f"WHT-LAB-X{index}",
+                    "model": {"primary": "RIDGE", "params": {"alpha": 1.0}},
+                    "variables": {**whetstone_a["variables"], "features": [f"f{index}"]},
+                    "question": f"Variant {index + 1}: does synthetic feature f{index} predict the next-day target?"}
+            files[f"whetstone_x{index}"] = spec
     for name, value in files.items():
         _write(specs / f"{name}.json", value)
     campaign = {
@@ -155,22 +212,8 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
         "question": "Can a declared synthetic signal run the full lab chain and be confirmed once?",
         "dataset": {"manifest": "selection/manifest.json", "sha256": selection["sha256"]},
         "selection": {"policy": "ADAPTIVE_UCB1"},
-        "experiments": [
-            {"id": "EXP-A", "hypothesis_id": "HYP-SYNTH-A", "family": "TREND",
-             "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
-             "tuning": {"grid": {"alpha": [0.001, 0.01, 0.1]}, "minimum_periods": 2},
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
-                       "temper": "specs/temper_a.json"}},
-            {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
-             "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_b.json",
-                       "temper": "specs/temper_a.json"}},
-            {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
-             "review_tier": "HIGH", "tags": ["synthetic", "weak"],
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_c.json",
-                       "temper": "specs/temper_c.json"}},
-        ],
-        "rules": {"max_experiments": 3, "max_stage_runs": max_stage_runs,
+        "experiments": _demo_experiments(experiments),
+        "rules": {"max_experiments": experiments, "max_stage_runs": max_stage_runs,
                   "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,
                   "max_signal_age_days": 5,
                   "battle": {"ledger": "battle/ledger.jsonl", "subject": "SYNTH-NEXT-DAY",
@@ -237,6 +280,8 @@ def main(argv=None):
     p = sub.add_parser("ledger"); p.add_argument("--path", required=True); p.add_argument("--campaign", required=True)
     p = sub.add_parser("memory"); p.add_argument("--root", required=True); p.add_argument("--text", default=""); p.add_argument("--tag", action="append", default=[])
     p = sub.add_parser("demo"); p.add_argument("--out", required=True)
+    p.add_argument("--experiments", type=int, default=3)
+    p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("doctor")
     args = parser.parse_args(argv)
     try:
@@ -293,7 +338,7 @@ def main(argv=None):
         if args.command == "memory":
             return _print(M.query(M.load(args.root), args.text, args.tag))
         if args.command == "demo":
-            return _print(demo(args.out))
+            return _print(demo(args.out, args.max_stage_runs, 0.5, args.experiments))
         return _print(doctor())
     except (LabError, ValueError, OSError, KeyError, TypeError) as error:
         return _print({"status": "REFUSED", "reason": str(error), "authorises": []}, 2)
