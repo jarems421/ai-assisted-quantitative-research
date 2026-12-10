@@ -133,7 +133,7 @@ The adverse outcome is retained. The historical confirmation is unchanged by the
 - No licensed dataset, no vendor extract, no custody record for a real panel.
 - No human rating, so no measurement-ready rate.
 - The sequential guarded runner (`python -s -m src.research.offline_checks`) was not run end to end on this commit; the sharded driver proves equivalence to its plan instead.
-- No remote CI result is recorded in this file. The workflow result for the pushed commit is reported on draft PR #50, and it is the only source for that claim.
+- Remote CI was observed green on `c7b2aec`, the commit this file is part of: `offline (ubuntu-latest)` pass in 10m 8s, `offline (windows-latest)` pass in 18m 11s, `public-synthetic` pass in 16m 13s. That green run covers the code of `9afaf45`; `c7b2aec` changes this file only. The run URL is on draft PR #50.
 - No whole campaign was re-derived byte for byte in a second clean checkout.
 
 ## 10. What the first remote CI run found
@@ -153,7 +153,7 @@ Both tests passed on the local Windows host, which is why the local guarded run 
 - `tools/guarded_shards.py --jobs 6`: `PASS`, 978 of 978, section 4.
 - Short-name check: with the caller using the same spelling the artifact recorded, two trees now report `SUBSTANTIVE_MATCH`; a changed substantive value still reports `SUBSTANTIVE_DIFFERENCE`.
 
-The remote result for `9afaf45` is reported on draft PR #50 and is not written into this file.
+The remote result for `9afaf45` was then observed: the second remote CI run, on `c7b2aec`, passed both `offline` jobs (ubuntu 10m 8s, windows 18m 11s) and `public-synthetic` (16m 13s). No further CI failure was seen. This is the only evidence that the two fixes hold on both platforms; both tests also passed locally after the fix.
 
 ## 11. Reproduce this record
 
