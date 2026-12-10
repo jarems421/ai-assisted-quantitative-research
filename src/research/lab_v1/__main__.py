@@ -29,7 +29,7 @@ def _write(path, value):
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def demo(out, max_stage_runs=20):
+def demo(out, max_stage_runs=40, maximum_pbo=0.5):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
@@ -41,6 +41,8 @@ def demo(out, max_stage_runs=20):
         price, stored = 100.0, []
         signals = [rng.gauss(0, 1) for _ in range(days)]
         noise_feature = [rng.gauss(0, 1) for _ in range(days)]
+        near = [0.6 * signals[day] + 0.4 * noise_feature[day] for day in range(days)]
+        weak = [0.05 * signals[day] + 0.95 * noise_feature[day] for day in range(days)]
         # The handoff trades at D+1 a prediction made at D. The target at D
         # must therefore be the return from D+1 to D+2, and that return must
         # depend on the signal at D.
@@ -48,16 +50,17 @@ def demo(out, max_stage_runs=20):
         returns += [0.008 * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
         for day in range(days):
             target = returns[day + 1] if day + 1 < days else returns[day]
-            stored.append((price, signals[day], target, noise_feature[day]))
+            stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day]))
             price = max(price * (1 + returns[day]), 1.0)
         paths[entity] = stored
-    rows = ["date,entity,price,signal,signal_rev,target,x1,noise,outcome,available_at"]
+    rows = ["date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,available_at"]
     for entity in range(entities):
         for day in range(days):
             when = (start + timedelta(days=day)).isoformat()
-            price, signal, future, noise = paths[entity][day]
+            price, signal, future, noise, near, weak = paths[entity][day]
             rows.append(f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
-                        f"{future:.10f},{signal:.10f},{noise:.10f},{future:.10f},{when}")
+                        f"{future:.10f},{signal:.10f},{near:.10f},{weak:.10f},{noise:.10f},"
+                        f"{future:.10f},{when}")
     raw = root / "raw.csv"
     raw.write_text("\n".join(rows) + "\n", encoding="utf-8")
     meta = {
@@ -116,9 +119,12 @@ def demo(out, max_stage_runs=20):
                                   "decision_time": None},
                 "notes": base_notes}
     whetstone_a = whetstone("WHT-LAB-A", "RIDGE", {"alpha": 1.0}, "TRAIN_MEAN")
-    whetstone_bc = whetstone("WHT-LAB-BC", "OLS", {}, "LINEAR")
-    whetstone_bc["variables"]["features"] = ["noise"]
-    whetstone_bc["question"] = "Does an unrelated synthetic feature predict the next-date target?"
+    whetstone_b = whetstone("WHT-LAB-B", "OLS", {}, "LINEAR")
+    whetstone_b["variables"]["features"] = ["x1_b"]
+    whetstone_b["question"] = "Does a near-copy synthetic feature predict the next-date target out of sample?"
+    whetstone_c = whetstone("WHT-LAB-C", "OLS", {}, "TRAIN_MEAN")
+    whetstone_c["variables"]["features"] = ["x1_weak"]
+    whetstone_c["question"] = "Does a weak synthetic feature predict the next-date target out of sample?"
     def temper(name, signal, ident):
         return {"schema": "TEMPER_BACKTEST_SPEC_V001", "backtest_id": ident, "fixture": "SYNTHETIC",
                 "question": "Does the synthetic signal survive a simple cost model?",
@@ -133,9 +139,9 @@ def demo(out, max_stage_runs=20):
                 "notes": base_notes}
     specs = root / "specs"
     files = {
-        "crucible": crucible, "whetstone_a": whetstone_a, "whetstone_bc": whetstone_bc,
+        "crucible": crucible, "whetstone_a": whetstone_a, "whetstone_b": whetstone_b,
+        "whetstone_c": whetstone_c,
         "temper_a": temper("temper", "signal", "TMP-LAB-A"),
-        "temper_b": temper("temper", "signal_rev", "TMP-LAB-B"),
     }
     for name, value in files.items():
         _write(specs / f"{name}.json", value)
@@ -151,16 +157,16 @@ def demo(out, max_stage_runs=20):
              "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
                        "temper": "specs/temper_a.json"}},
             {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
-             "review_tier": "STANDARD", "tags": ["synthetic", "reversal"],
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_bc.json",
-                       "temper": "specs/temper_b.json"}},
+             "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
+             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_b.json",
+                       "temper": "specs/temper_a.json"}},
             {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
-             "review_tier": "HIGH", "tags": ["synthetic", "reversal"],
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_bc.json",
-                       "temper": "specs/temper_b.json"}},
+             "review_tier": "HIGH", "tags": ["synthetic", "weak"],
+             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_c.json",
+                       "temper": "specs/temper_a.json"}},
         ],
         "rules": {"max_experiments": 3, "max_stage_runs": max_stage_runs,
-                  "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": 0.5,
+                  "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,
                   "max_signal_age_days": 5,
                   "confirmation": {"enabled": True, "manifest": "confirmation/manifest.json"}},
     }
@@ -173,7 +179,15 @@ def demo(out, max_stage_runs=20):
             "experiments": [(row["id"], row["status"], row["candidate"]) for row in summary["experiments"]],
             "confirmation": (summary["confirmation"] or {}).get("status", "NOT_RUN"),
             "configurations": summary["ledger"]["configurations"],
-            "pbo": summary["pbo"]["screen"], "tiers": summary["review_tiers"],
+            "pbo": summary["pbo"]["screen"],
+            "pbo_groups": [(group["group"], group["status"], group.get("screen"),
+                            group.get("pbo"), group.get("experiments"))
+                           for group in summary["pbo"]["groups"]],
+            "candidates": [(row["experiment_id"], row.get("pbo_pass"), row.get("eligible"),
+                            (row.get("final_evaluation") or {}).get("classification"),
+                            (row.get("final_evaluation") or {}).get("trials"))
+                           for row in summary["candidates"]],
+            "tiers": summary["review_tiers"],
             "authorises": []}
 
 
