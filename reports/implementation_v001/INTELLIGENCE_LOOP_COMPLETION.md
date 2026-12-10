@@ -25,7 +25,7 @@ The earlier implementation report stated the gaps itself:
 | `src/research/intelligence_v1/consumers.py` | Campaign report, scout feedback, owner queue, memory proposal and the advisory guard. |
 | `src/research/intelligence_v1/adaptation.py` | Declared variants, admissible dimensions, budgets, cost-ladder cap, confirmation isolation, ledger rows, audit. |
 | `src/research/intelligence_v1/comparison.py` | Three executable protocols, generation and memory runners, efficiency report, two-investigation demo. |
-| `tests/test_intelligence_completion.py` | 67 synthetic tests. |
+| `tests/test_intelligence_completion.py` | 80 synthetic tests. |
 | `docs/intelligence_loop_v001.md` | Architecture, contracts, limits. |
 | `reports/implementation_v001/INTELLIGENCE_LOOP_COMPLETION.md` | This report. |
 
@@ -49,7 +49,7 @@ All commands ran in the isolated worktree on Windows, with `python -s` because
 the host has a user-site `glcontext`.
 
 ```text
-python -s -m unittest tests.test_intelligence_completion   Ran 67 tests ... OK
+python -s -m unittest tests.test_intelligence_completion   Ran 80 tests ... OK
 python -s -m unittest tests.test_intelligence_v1           Ran 59 tests ... OK
 python -s -m unittest tests.test_lab_v1                    Ran 35 tests ... OK
 python -s -m unittest tests.test_armoury_v1                Ran 3 tests ... OK
@@ -82,6 +82,7 @@ Two investigations, one objective each, on fixtures.
 | Investigation 1 card cites a prior record | no |
 | Investigation 1 handoff | `READY_FOR_LAB_HANDOFF`, 2 experiments, 0 deferred, 1 `HARD` finding answered |
 | Adaptation | 2 children proposed, 1 variant skipped, 3 proposals refused, confirmation untouched |
+| Mechanism concentration | recorded for both handoffs: card count, duplicate rate, distinct clusters, largest cluster share |
 | Generation comparison | 5 arms, 10 items, 0 arm failures, endpoint `NOT_RUN` |
 | Interpretation arms | deterministic, assisted and stage prior; advisory changed 0 labels |
 | Sealed key | returned separately from the sheet |
@@ -160,10 +161,10 @@ From `comparison.efficiency` on the fixture execution:
 | Arm | Calls | Cards | Calls per card | Prompt chars per card |
 | --- | --- | --- | --- | --- |
 | `DIRECT_LLM` | 1 | 2 | 0.5 | 220.5 |
-| `FORGE_CONTROL` | 1 | 2 | 0.5 | 434.0 |
-| `FORGE_MEASURE` | 2 | 2 | 1.0 | 1322.5 |
-| `FORGE_M` | 2 | 2 | 1.0 | 2810.0 |
-| `FORGE_M_CRITIQUE` | 6 | 2 | 3.0 | 6568.0 |
+| `FORGE_CONTROL` | 1 | 2 | 0.5 | 516.5 |
+| `FORGE_MEASURE` | 2 | 2 | 1.0 | 1487.5 |
+| `FORGE_M` | 2 | 2 | 1.0 | 2975.0 |
+| `FORGE_M_CRITIQUE` | 6 | 2 | 3.0 | 6733.0 |
 
 Two costs are structural and recorded, not fixed:
 
@@ -185,7 +186,7 @@ not on a model.
 | Bounded adaptive research mechanism | Implemented: declared variants, budgets, cost cap, confirmation isolation, ledger rows, audit. |
 | Controlled evaluation infrastructure | Three executable protocols; every human endpoint `NOT_RUN`. |
 | Complete synthetic multi-investigation demonstration | `loop-demo`, two investigations, seven artifacts. |
-| Updated readiness findings and regression tests | `READINESS.md` R-10/R-11/R-17 notes; 67 new tests; inventory validated. |
+| Updated readiness findings and regression tests | `READINESS.md` R-10/R-11/R-17 notes; 80 new tests; inventory validated. |
 | Exact Lab integration contracts | `docs/intelligence_loop_v001.md` section 9 and this report section 7. |
 | A competing research conductor | Not introduced. |
 

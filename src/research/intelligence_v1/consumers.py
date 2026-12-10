@@ -152,7 +152,7 @@ def owner_queue(diagnoses):
             priority = "P0"
             reasons.append("FALSIFIER_OBSERVED")
         if diagnosis["memory"].get("conflicts"):
-            priority = "P0" if priority != "P0" else priority
+            priority = "P0"
             reasons.append("CONFLICTING_PRIOR_RECORD")
         if any(row["weakness"] == "EMBARGO_SHORTER_THAN_HORIZON"
                for row in diagnosis["design_weaknesses"]):
@@ -206,25 +206,30 @@ def memory_proposal(diagnosis, *, hypothesis_id, lesson, tags=(), fingerprint=No
                                   measurement_blockers=measurement_blockers)
 
 
-def _walk(value, path, problems, allowed_evidence):
+def _walk(value, path, problems, allowed_evidence, expected_class=None):
     if isinstance(value, dict):
         for key, item in value.items():
             here = f"{path}.{key}" if path else str(key)
             if key in FORBIDDEN_KEYS:
                 problems.append(f"{here}: a consumer cannot restate a classification")
+            if key == "failure_class" and expected_class is not None and item != expected_class:
+                problems.append(f"{here}: failure_class does not match the record "
+                                f"({item} != {expected_class})")
             if key == "confirmation_required" and item is not True:
                 problems.append(f"{here}: confirmation cannot be weakened")
             if key == "scientific_conclusion_changed" and item is not False:
                 problems.append(f"{here}: a consumer cannot change a conclusion")
+            if key == "advisory_only" and item is not True:
+                problems.append(f"{here}: an advisory output must declare advisory_only")
             if key == "authorises" and item:
                 problems.append(f"{here}: a consumer cannot carry authority")
             if key == "evidence_sha256" and item is not None:
                 if item not in allowed_evidence:
                     problems.append(f"{here}: evidence hash is not in the record")
-            _walk(item, here, problems, allowed_evidence)
+            _walk(item, here, problems, allowed_evidence, expected_class)
     elif isinstance(value, list):
         for index, item in enumerate(value):
-            _walk(item, f"{path}[{index}]", problems, allowed_evidence)
+            _walk(item, f"{path}[{index}]", problems, allowed_evidence, expected_class)
 
 
 def guard(output, record=None):
@@ -235,7 +240,8 @@ def guard(output, record=None):
         need(output["diagnosis_sha256"] == record.get("diagnosis_sha256"),
              "CONSUMER_DIAGNOSIS_LINK")
     problems = []
-    _walk(output, "", problems, allowed)
+    expected = record.get("primary_failure_class") if isinstance(record, dict) else None
+    _walk(output, "", problems, allowed, expected)
     need(not problems, "CONSUMER_BOUNDARY_VIOLATION: " + "; ".join(problems[:5]))
     return {"schema": SCHEMA + "_GUARD", "status": "ADVISORY_BOUNDARY_HELD",
             "diagnosis_sha256": (record or {}).get("diagnosis_sha256"),

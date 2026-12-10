@@ -208,6 +208,17 @@ class ObjectiveTests(unittest.TestCase):
             objective(catalogue=[{"source": "stopped host", "access": "ACCESSIBLE"}],
                       source_stops=["stopped host"])
 
+    def test_one_catalogue_cannot_declare_a_route_both_ways(self):
+        with self.assertRaisesRegex(Exception, "OBJECTIVE_SOURCE_STOPPED"):
+            objective(catalogue=[{"source": "host-a", "access": "ACCESSIBLE"},
+                                 {"source": "host-a", "access": "STOPPED"}])
+
+    def test_a_feasibility_stop_blocks_an_accessible_route(self):
+        with self.assertRaisesRegex(Exception, "OBJECTIVE_SOURCE_STOPPED"):
+            objective(catalogue=[{"source": "host-a", "access": "ACCESSIBLE"}],
+                      feasibility=[{"source": "host-a", "status": "STOPPED",
+                                    "reason": "recorded host stop"}])
+
     def test_empty_catalogue_is_refused(self):
         with self.assertRaisesRegex(Exception, "OBJECTIVE_CATALOGUE"):
             objective(catalogue=[])
@@ -276,13 +287,68 @@ class OperationalScoutTests(unittest.TestCase):
             self.assertEqual(handoff["authorises"], [])
             for experiment in handoff["experiments"]:
                 self.assertTrue(set(experiment) <= O.LAB_EXPERIMENT_FIELDS)
-                self.assertEqual(len(experiment["hypothesis_id"]), len("T1-H") + 12)
+                self.assertEqual(len(experiment["hypothesis_id"]), len("H-") + 12)
 
     def test_handoff_field_set_matches_the_lab_validator(self):
         source = inspect.getsource(LC._validate)
         block = re.search(r"allowed = \{(.*?)\}", source, re.S).group(1)
         fields = set(re.findall(r'"(\w+)"', block))
         self.assertEqual(fields, set(O.LAB_EXPERIMENT_FIELDS))
+
+    def test_hypothesis_identity_is_stable_across_campaigns(self):
+        first = objective()
+        second = objective(campaign={"campaign_id": "T2", "family": "pass_through",
+                                     "budget": {"max_stage_runs": 9,
+                                                "max_experiments": 4}})
+        ids = []
+        for session, name in ((first, "a"), (second, "b")):
+            with tempfile.TemporaryDirectory() as tmp:
+                result = O.run(session, "FORGE_MEASURE",
+                               quiet_provider([card(), second_card()]),
+                               Path(tmp) / name, specs=SPECS)
+                ids.append(result["handoff"]["experiments"][0]["hypothesis_id"])
+        self.assertEqual(ids[0], ids[1])
+        self.assertTrue(ids[0].startswith("H-"))
+
+    def test_handoff_validation_requires_a_plan_for_every_experiment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = O.run(objective(), "FORGE_MEASURE",
+                           quiet_provider([card(), second_card()]),
+                           Path(tmp) / "run", specs=SPECS)
+            handoff = json.loads(json.dumps(result["handoff"]))
+            handoff["measurement_plans"] = {}
+            with self.assertRaisesRegex(Exception, "missing plan"):
+                O.validate_handoff(handoff)
+            handoff = json.loads(json.dumps(result["handoff"]))
+            handoff["counts"]["accepted"] = 0
+            with self.assertRaisesRegex(Exception, "counts.accepted"):
+                O.validate_handoff(handoff)
+
+    def test_duplicate_and_concentration_control_run_without_criticism(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = O.run(objective(), "FORGE_MEASURE",
+                           quiet_provider([card(), card(title="Same mechanism")]),
+                           Path(tmp) / "run", specs=SPECS, critique=False)
+            reasons = [row["reason"] for row in result["handoff"]["deferred"]]
+            self.assertTrue(any(reason.startswith("BATCH_DUPLICATE_FINGERPRINT")
+                                for reason in reasons))
+            self.assertEqual(len(result["handoff"]["experiments"]), 1)
+            concentration = result["handoff"]["mechanism_concentration"]
+            self.assertEqual(concentration["cards"], 2)
+            self.assertIn("largest_cluster_share", concentration)
+
+    def test_a_critic_cannot_reassign_its_dimension(self):
+        provider = O.FixtureProvider([
+            {"match": "Stage 1:", "reply": ideas()},
+            {"match": "Stage 2:", "reply": {"cards": [card(), second_card()],
+                                            "rejected": []}},
+            {"match": "scientific critic",
+             "reply": {"findings": [dict(hard_finding(), dimension="ECONOMIC")]}},
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(Exception, "CRITIC_DIMENSION_MISMATCH"):
+                O.run(objective(), "FORGE_MEASURE", provider, Path(tmp) / "run",
+                      specs=SPECS)
 
     def test_handoff_validation_refuses_an_unknown_field(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -440,6 +506,14 @@ class ConsumerTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "confirmation"):
             CON.guard({"confirmation_required": False}, self.diagnosis)
 
+    def test_guard_refuses_a_mismatched_failure_class(self):
+        with self.assertRaisesRegex(Exception, "does not match the record"):
+            CON.guard({"failure_class": "MECHANISM_FALSIFIED"}, self.diagnosis)
+
+    def test_guard_refuses_a_false_advisory_flag(self):
+        with self.assertRaisesRegex(Exception, "advisory_only"):
+            CON.guard({"advisory_only": False}, self.diagnosis)
+
     def test_guard_refuses_an_unlinked_evidence_hash(self):
         with self.assertRaisesRegex(Exception, "evidence hash"):
             CON.guard({"claims": [{"evidence_sha256": "f" * 64}]}, self.diagnosis)
@@ -506,6 +580,35 @@ class AdaptationTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "ADAPT_POWER_WITHOUT_ANALYSIS"):
             AD.variant("V1", "POWER", "More periods.", addresses=T.INSUFFICIENT_STATISTICAL_EVIDENCE,
                        specs=SPECS, changes={"periods": 60})
+
+    def test_a_tampered_variant_is_refused(self):
+        value = cost_variant()
+        value["addresses_failure_class"] = T.MEASUREMENT_FAILURE
+        with self.assertRaisesRegex(Exception, "ADAPT_VARIANT_TAMPERED"):
+            AD.propose(parent(), cost_diagnosis(), [value], budget=budget_value(),
+                       child_dataset_sha256="d" * 64)
+
+    def test_cleared_variant_evidence_is_refused(self):
+        value = cost_variant()
+        value["evidence"] = {}
+        with self.assertRaisesRegex(Exception, "ADAPT_VARIANT_TAMPERED"):
+            AD.propose(parent(), cost_diagnosis(), [value], budget=budget_value(),
+                       child_dataset_sha256="d" * 64)
+
+    def test_confirmation_untouched_is_unknown_without_a_confirmation(self):
+        proposal = AD.propose(parent(), cost_diagnosis(), [cost_variant()],
+                             budget=budget_value(), child_dataset_sha256="d" * 64)
+        self.assertIsNone(proposal["confirmation_untouched"])
+        audit = AD.audit([proposal])
+        self.assertIsNone(audit["confirmation_untouched"])
+
+    def test_a_stage_budget_below_one_child_is_refused(self):
+        proposal = AD.propose(parent(), cost_diagnosis(), [cost_variant()],
+                             budget=budget_value(max_stage_runs=2),
+                             child_dataset_sha256="d" * 64)
+        self.assertEqual(proposal["status"], "REFUSED")
+        self.assertTrue(any("STAGE_BUDGET_TOO_SMALL" in reason
+                            for reason in proposal["reasons"]))
 
     def test_confirmatory_parent_cannot_adapt(self):
         with self.assertRaisesRegex(Exception, "ADAPT_CONFIRMATORY_CANNOT_ADAPT"):
@@ -584,7 +687,7 @@ class AdaptationTests(unittest.TestCase):
         refused = AD.propose(parent(), cost_diagnosis(), [cost_variant()],
                              budget=budget_value(max_children=0),
                              child_dataset_sha256="d" * 64)
-        result = AD.audit([ok, refused])
+        result = AD.audit([ok, refused], confirmation={"dataset_sha256": "e" * 64})
         self.assertEqual(result["children"], 1)
         self.assertEqual(result["refused_proposals"], 1)
         self.assertEqual(result["max_depth"], 1)
@@ -632,7 +735,8 @@ class ComparisonTests(unittest.TestCase):
             result = C.run_generation(objective(), broken, Path(tmp) / "gen",
                                       index=memory_index(), specs=SPECS)
             self.assertEqual(result["by_arm"]["FORGE_MEASURE"]["failures"], 1)
-            self.assertTrue(any(row["arm"] == "FORGE_MEASURE" for row in result["failures"]))
+            failed = [row for row in result["failures"] if row["arm"] == "FORGE_MEASURE"]
+            self.assertEqual(failed[0]["status"], "ARM_FAILED")
             self.assertEqual(result["count"], (len(C.ARMS) - 1) * 2)
 
     def test_seal_hides_the_arm_and_keeps_a_separate_key(self):
@@ -652,6 +756,26 @@ class ComparisonTests(unittest.TestCase):
         result = C.score(execution)
         self.assertEqual(result["status"], "NOT_RUN")
         self.assertIn("HUMAN", result["reason"])
+
+    def test_paired_comparison_produces_a_contrast(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            execution = C.run_generation(objective(), arm_provider,
+                                          Path(tmp) / "gen", index=memory_index(),
+                                          specs=SPECS)
+        sealed = C.seal(execution)
+        ratings = []
+        for item in sealed["sheet"]["items"]:
+            for rater, ready in (("r1", True), ("r2", False)):
+                ratings.append({"item_id": item["item_id"], "rater": rater,
+                                 "source": "HUMAN", "measurement_ready": ready,
+                                 "source_feasible": True, "novelty": 3,
+                                 "economic_significance": 3})
+        result = C.score(execution, ratings)
+        self.assertEqual(result["status"], "DESCRIPTIVE")
+        self.assertTrue(result["comparisons"])
+        for row in result["comparisons"]:
+            self.assertEqual(row["pairs"], 1)
+            self.assertIsNotNone(row["difference"])
 
     def test_score_refuses_a_model_source(self):
         with tempfile.TemporaryDirectory() as tmp:

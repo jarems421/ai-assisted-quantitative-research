@@ -41,9 +41,12 @@ must declare:
 - the measurement feasibility of each route, with a reason.
 
 A source recorded as `STOPPED` in the catalogue, the feasibility list or the
-`source_stops` argument **cannot** also be declared accessible. That refusal is
-what stops a generation prompt from inviting a route that a recorded stop
-forbids. The objective returns its own `objective_sha256`.
+`source_stops` argument **cannot** also be declared accessible. The check uses
+the assembled stop set, so one catalogue cannot list the same route as both
+`ACCESSIBLE` and `STOPPED`, and a feasibility stop blocks an accessible
+catalogue row. That refusal is what stops a generation prompt from inviting a
+route that a recorded stop forbids. The objective returns its own
+`objective_sha256`.
 
 Every lane except `DIRECT_LLM` receives a deterministic feasibility note: the
 stopped sources ("do not propose"), the sources with unknown access and each
@@ -150,6 +153,9 @@ false`, `authorises: []` and the source `ADVISORY_NOT_EVIDENCE`.
 
 - any key named `classification`, `scientific_conclusion` or
   `record_classification` — a consumer may not restate a classification;
+- a `failure_class` that does not equal the record's `primary_failure_class` — a
+  consumer may name the record's own class, never another one;
+- `advisory_only` that is not `true` where the field appears;
 - `confirmation_required` that is not `true` — a consumer may not weaken
   confirmation;
 - `scientific_conclusion_changed` that is not `false`;
@@ -178,8 +184,9 @@ index over Armoury entries and Lab ledger rows. What changed is consumption:
 
 Stable identity is the fingerprint from `lab_v1.memory.fingerprint`, which
 hashes the normalised mechanism, predictor and outcome. `handoff` derives the
-Lab `hypothesis_id` from it (`<campaign>-H<first 12 hex>`), so the same
-hypothesis keeps the same identity across campaigns and runs.
+Lab `hypothesis_id` from the fingerprint alone (`H-<first 12 hex>`), so the same
+hypothesis keeps one identity across campaigns and runs and Armoury can join it.
+The `experiment_id` stays campaign-local (`<campaign>-E01`).
 
 Duplicate handling is layered and explicit: exact fingerprint within a batch,
 lexical near-duplicate within a batch, exact success in prior memory, and (in a
@@ -246,6 +253,16 @@ Refusals happen when:
 A refused proposal carries **no children**. A skipped variant is recorded in
 `skipped_variants` and does not block a valid sibling.
 
+A declared variant is a frozen object. `propose` recomputes its
+`variant_sha256` and re-checks its dimension evidence before use, so a variant
+edited after construction is refused with `ADAPT_VARIANT_TAMPERED`. The stage
+budget is enforced: a child declares three stage runs, so a
+`max_stage_runs` below three refuses the proposal.
+
+`confirmation_untouched` is `true` only when a confirmation dataset was
+declared and the child does not use it. With no declared confirmation the field
+is `null`, because no check ran.
+
 ### 5.3 Trial accounting
 
 Each child declares `counts_as_trial: true`, `trials_declared: 1`, its parent,
@@ -284,8 +301,14 @@ the existing blinding code. `seal` returns a sheet with neutral ids and a
 separate key. `score` returns `NOT_RUN` without two independent human ratings
 and delegates to `evaluation.evaluate` when they exist.
 
-An arm that cannot deliver a valid batch is recorded as `ARM_FAILED` and counts
-as not measurement-ready. It is never dropped, because dropping failures would
+The batch id is shared across arms (`<campaign>-GEN-B1`), because the paired
+bootstrap joins on `(arm, batch_id)`. An arm-specific id would make every
+contrast null while still looking like a valid execution, so a test supplies two
+raters for every item and asserts a non-zero number of pairs and a non-null
+difference.
+
+An arm that cannot deliver a valid batch is recorded with `status: ARM_FAILED`
+and counts as not measurement-ready. It is never dropped, because dropping failures would
 flatter that arm.
 
 `run_memory` runs the same objective with and without memory and reports whether
@@ -356,7 +379,8 @@ demo asserts, and the summary records:
 
 **Consumers.** The first diagnosis produces a campaign report headline, one
 `P1` owner-queue item, a scout feedback note that names `valid_join`, and three
-held guards.
+held guards. The mechanism-concentration report is recorded for both handoffs,
+not only for the arm that requested criticism.
 
 **Adaptation.** The Temper failure proposes two children (a cost variant with a
 decomposition and a portfolio variant). A model variant is skipped because it
@@ -453,6 +477,6 @@ This work adds `intelligence_v1/operational.py`, `consumers.py`,
 `ledger.py`, `dataset.py`, `policy.py`, `handoff.py`, `investigation.py`, the
 stage engines, `loop_v1`, `pipeline_v1` or `search_v1`.
 
-Tests: `tests/test_intelligence_completion.py`, 67 tests, reviewed in
+Tests: `tests/test_intelligence_completion.py`, 80 tests, reviewed in
 `tests/offline_inventory.json`. The existing intelligence, Lab, Armoury and
 Search suites pass unchanged.

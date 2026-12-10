@@ -124,6 +124,12 @@ def _slug(value):
     return "".join(character if character.isalnum() else "-" for character in str(value)).strip("-")
 
 
+def _entry(by_arm, arm):
+    return by_arm.setdefault(arm, {"batches": 0, "cards": 0, "failures": 0,
+                                   "experiments": 0, "provider_calls": 0,
+                                   "prompt_chars": 0, "estimated_tokens": 0})
+
+
 def run_generation(session, provider, out, *, arms=ARMS, batches=1, index=None, specs=None,
                    tags=(), batch_prefix="GEN"):
     """Execute the generation comparison offline and collect its items.
@@ -142,24 +148,23 @@ def run_generation(session, provider, out, *, arms=ARMS, batches=1, index=None, 
     for arm in arms:
         lane = ARM_LANE[arm]
         for number in range(1, batches + 1):
-            batch_id = f"{session['campaign']['campaign_id']}-{batch_prefix}-{_slug(arm)}-B{number}"
+            # The batch id must be identical across arms: the paired bootstrap
+            # joins on (arm, batch_id). An arm-specific id would make every
+            # contrast null while still looking like a valid execution.
+            batch_id = f"{session['campaign']['campaign_id']}-{batch_prefix}-B{number}"
             target = out / _slug(arm) / f"batch-{number}"
             try:
                 result = O.run(session, lane, _pick_provider(provider, arm, number), target,
                                index=index, specs=specs, critique=ARM_CRITIQUE[arm],
                                tags=tags, batch_id=batch_id, batch_number=number)
             except (ValueError, OSError) as error:
-                failures.append({"arm": arm, "batch_id": batch_id,
-                                 "error": str(error)[:300]})
-                entry = by_arm.setdefault(arm, {"batches": 0, "cards": 0, "failures": 0,
-                                                "experiments": 0, "provider_calls": 0,
-                                                "prompt_chars": 0, "estimated_tokens": 0})
+                failures.append({"status": "ARM_FAILED", "arm": arm,
+                                 "batch_id": batch_id, "error": str(error)[:300]})
+                entry = _entry(by_arm, arm)
                 entry["batches"] += 1
                 entry["failures"] += 1
                 continue
-            entry = by_arm.setdefault(arm, {"batches": 0, "cards": 0, "failures": 0,
-                                            "experiments": 0, "provider_calls": 0,
-                                            "prompt_chars": 0, "estimated_tokens": 0})
+            entry = _entry(by_arm, arm)
             entry["batches"] += 1
             entry["cards"] += len(result["cards"])
             entry["experiments"] += len(result["handoff"]["experiments"])
@@ -168,7 +173,8 @@ def run_generation(session, provider, out, *, arms=ARMS, batches=1, index=None, 
             entry["estimated_tokens"] += result["usage"]["estimated_tokens"]
             for position, card in enumerate(result["cards"]):
                 items.append({"arm": arm, "batch_id": batch_id,
-                              "card_id": f"{batch_id}-{position + 1}", "card": card})
+                              "card_id": f"{batch_id}-{_slug(arm)}-{position + 1}",
+                              "card": card})
     body = {"schema": SCHEMA + "_EXECUTION", "status": "OFFLINE_SYNTHETIC_EXECUTION",
             "protocol": "GENERATION_LANES", "objective_sha256": session["objective_sha256"],
             "items": items, "count": len(items), "failures": failures, "by_arm": by_arm,
@@ -690,6 +696,8 @@ def demo_loop(out):
                  "lane": run2["lane"],
                  "provider_calls": run2["usage"]["calls"]},
         "influence": influence,
+        "concentration": {"inv1": handoff1["mechanism_concentration"],
+                          "inv2": handoff2["mechanism_concentration"]},
         "consumers": {"campaign_report": consumed1["campaign_report"]["headline"],
                       "owner_queue": [row["priority"] for row in
                                       consumed1["owner_queue"]["items"]],

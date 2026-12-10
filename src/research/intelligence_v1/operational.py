@@ -43,7 +43,6 @@ HANDOFF_SCHEMA = "SCOUT_TO_LAB_HANDOFF_V001"
 LAB_EXPERIMENT_FIELDS = frozenset({"id", "hypothesis_id", "family", "specs",
                                    "review_tier", "tags", "tuning", "hypothesis"})
 LANES = S.LANES
-SINGLE_CALL_LANES = ("DIRECT_LLM", "FORGE_CONTROL")
 TWO_STAGE_LANES = S.TWO_STAGE_LANES
 PROVIDER_KIND = "INJECTED_FIXTURE"
 ACCESS = ("ACCESSIBLE", "STOPPED", "UNKNOWN")
@@ -191,7 +190,10 @@ def objective(question, *, campaign, catalogue, feasibility=(), tags=(),
     stopped |= {row["source"].lower() for row in clean_feasibility
                 if row["status"] == "STOPPED"}
     for row in clean_catalogue:
-        need(not (row["access"] == "ACCESSIBLE" and row["source"].lower() in stops),
+        # ``stopped`` is the assembled set: the catalogue, the feasibility list
+        # and the explicit argument. Using only the argument would let one
+        # catalogue declare a route both accessible and stopped.
+        need(not (row["access"] == "ACCESSIBLE" and row["source"].lower() in stopped),
              f"OBJECTIVE_SOURCE_STOPPED:{row['source']}")
     need(isinstance(tags, (list, tuple)), "OBJECTIVE_TAGS")
     clean_tags = []
@@ -327,8 +329,13 @@ def _merged_critique(cards, request, provider, usage_marks):
         need(isinstance(reply, dict) and isinstance(reply.get("findings"), list),
              f"CRITIC_REPLY:{dimension}")
         for row in reply["findings"]:
-            # The dimension is the critic's own scope. It cannot claim another.
-            findings.append({**row, "dimension": row.get("dimension") or dimension})
+            # The dimension is the critic's own scope. A reply that claims a
+            # different one is refused rather than relabelled silently.
+            claimed = row.get("dimension") if isinstance(row, dict) else None
+            if claimed is not None:
+                need(str(claimed).upper() == dimension,
+                     f"CRITIC_DIMENSION_MISMATCH:{dimension}:{claimed}")
+            findings.append({**row, "dimension": dimension})
     body = S.ingest_critique(cards, {"findings": findings})
     body["dimensions"] = list(request["dimensions"])
     return body
@@ -352,23 +359,23 @@ def _retained_hard(critique, revised):
 # --------------------------------------------------------------------------
 # Handoff
 # --------------------------------------------------------------------------
-def _experiment(card, *, session, fingerprint, index_number, review_tier, specs, tags):
-    hypothesis_id = f"{session['campaign']['campaign_id']}-H{fingerprint[:12]}"
-    value = L.declaration(card, experiment_id=f"{session['campaign']['campaign_id']}-E{index_number:02d}",
-                          hypothesis_id=hypothesis_id,
-                          family=session["campaign"]["family"], specs=specs,
-                          fingerprint=fingerprint, review_tier=review_tier,
-                          tags=[f"lane:{lane_tag(card)}", *tags])
-    return value
-
-
-def lane_tag(card):
-    return card.get("_lane", "UNKNOWN")
+def _experiment(card, *, session, fingerprint, index_number, review_tier, specs, tags,
+               lane):
+    # The hypothesis identity is the fingerprint, not the campaign. The same
+    # mechanism, predictor and outcome keeps one identity across campaigns, so
+    # Armoury and the ledger can join it. Experiment ids stay campaign-local.
+    hypothesis_id = f"H-{fingerprint[:12]}"
+    return L.declaration(card,
+                         experiment_id=f"{session['campaign']['campaign_id']}-E{index_number:02d}",
+                         hypothesis_id=hypothesis_id,
+                         family=session["campaign"]["family"], specs=specs,
+                         fingerprint=fingerprint, review_tier=review_tier,
+                         tags=[f"lane:{lane}", *tags])
 
 
 def handoff(session, cards, *, lane, critique=None, refinement=None, retained=(),
             memory=None, specs=None, review_tier="STANDARD", tags=(), prior=None,
-            duplicate_pairs=(), near_duplicates=(), usage=None):
+            duplicate_pairs=(), near_duplicates=(), concentration=None, usage=None):
     """Turn refined cards into experiments the Lab owner can accept.
 
     A card is deferred, never silently dropped, when it keeps a HARD criticism,
@@ -387,8 +394,7 @@ def handoff(session, cards, *, lane, critique=None, refinement=None, retained=()
         if row.get("success") and row.get("fingerprint"):
             supported.setdefault(row["fingerprint"], []).append(row["hypothesis_id"])
     for index, card in enumerate(cards):
-        values = dict(card)
-        values["_lane"] = lane
+        values = card
         try:
             fingerprint = LM.fingerprint(values["mechanism"], values["predictor"],
                                          values["outcome"])
@@ -416,7 +422,7 @@ def handoff(session, cards, *, lane, critique=None, refinement=None, retained=()
         seen[fingerprint] = f"card-{index}"
         declared = _experiment(values, session=session, fingerprint=fingerprint,
                                index_number=len(experiments) + 1, review_tier=review_tier,
-                               specs=specs, tags=tags)
+                               specs=specs, tags=tags, lane=lane)
         experiment = declared["experiment"]
         experiments.append({"experiment": experiment,
                              "fingerprint": fingerprint,
@@ -451,6 +457,7 @@ def handoff(session, cards, *, lane, critique=None, refinement=None, retained=()
             "memory": memory or {"used": False, "records": 0, "brief_sha256": None},
             "duplicate_pairs": list(duplicate_pairs),
             "prior_near_duplicates": list(near_duplicates),
+            "mechanism_concentration": concentration or {},
             "usage": usage or {},
             "counts": {"cards": len(cards), "accepted": len(experiments),
                        "deferred": len(deferred),
@@ -500,16 +507,32 @@ def validate_handoff(value):
         if not (isinstance(specs, dict) and set(specs) == {"crucible", "whetstone", "temper"}
                 and all(isinstance(item, str) and item for item in specs.values())):
             problems.append(f"{where}: specs")
-    for key, plan in (value.get("measurement_plans") or {}).items():
+    experiments = value.get("experiments") or []
+    plans = value.get("measurement_plans") or {}
+    for experiment in experiments:
+        if experiment.get("id") not in plans:
+            problems.append(f"measurement_plans: missing plan for {experiment.get('id')}")
+    for key, plan in plans.items():
+        if not isinstance(plan, dict):
+            problems.append(f"measurement_plans[{key}]: object")
+            continue
         missing = [field for field in ("source", "field", "join_key", "population", "window",
                                        "expected_n", "cheapest_weakening_check",
                                        "analyst_hours")
                    if plan.get(field) in (None, "", "UNKNOWN")]
         if missing:
             problems.append(f"measurement_plans[{key}]: {missing}")
+    counts = value.get("counts") or {}
+    if counts.get("accepted") != len(experiments):
+        problems.append("counts.accepted does not match the experiments")
+    if type(counts.get("cards")) is not int or counts["cards"] < len(experiments):
+        problems.append("counts.cards is missing or below the accepted count")
+    declared = counts.get("accepted", 0) + counts.get("deferred", 0)
+    if type(counts.get("deferred")) is not int or declared != counts.get("cards"):
+        problems.append("counts do not add up to the card count")
     if value.get("authorises") != []:
         problems.append("authorises must be empty")
-    if value.get("status") == "READY_FOR_LAB_HANDOFF" and not value.get("experiments"):
+    if value.get("status") == "READY_FOR_LAB_HANDOFF" and not experiments:
         problems.append("READY with no experiment")
     need(not problems, "HANDOFF_INVALID: " + "; ".join(problems))
     return {"schema": HANDOFF_SCHEMA + "_VALIDATION", "status": "VALID",
@@ -583,7 +606,6 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
               "usage_marks": marks, "authorises": []}
     used = cards
     retained = set()
-    duplicate_pairs = []
     if critique:
         request = S.critique_request(cards, dimensions=S.CRITIC_DIMENSIONS)
         result["critique"] = _merged_critique(cards, request, provider, marks)
@@ -603,7 +625,16 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
                                     "cards_v2_sha256": digest(used),
                                     "retained_hard_cards": len(retained),
                                     "revision": 2}
-        duplicate_pairs = S.mechanism_report(used)["duplicate_pairs"]
+    # Duplicate and concentration control runs on every card set, including an
+    # arm that requested no criticism. Otherwise the control would switch off
+    # exactly in the arms the comparison measures.
+    report = S.mechanism_report(used)
+    duplicate_pairs = report["duplicate_pairs"]
+    concentration = {"cards": report["cards"],
+                     "duplicate_rate": report["duplicate_rate"],
+                     "distinct_clusters": report["distinct_clusters"],
+                     "largest_cluster_share": report["largest_cluster_share"],
+                     "note": "Lexical only; a human cluster remains necessary."}
     prior = []
     if isinstance(index, K.Index):
         for card in used:
@@ -629,7 +660,8 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
                     refinement=result["refinement"], retained=retained,
                     memory=result["memory"], specs=specs, review_tier=review_tier,
                     tags=tags, prior=prior, duplicate_pairs=duplicate_pairs,
-                    near_duplicates=near, usage=provider.usage())
+                    near_duplicates=near, concentration=concentration,
+                    usage=provider.usage())
     result["handoff"] = value
     result["handoff_validation"] = validate_handoff(value)
     result["status"] = value["status"]

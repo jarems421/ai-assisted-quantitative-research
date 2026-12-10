@@ -32,6 +32,9 @@ MODE_CONFIRMATORY = "FROZEN_CONFIRMATORY"
 MODES = (MODE_EXPLORATION, MODE_CONFIRMATORY)
 DIMENSIONS = ("MODEL", "MEASUREMENT", "COST", "PORTFOLIO", "HORIZON", "POWER",
               "POPULATION", "REPLICATION")
+# One child declares three stage runs: the frozen Crucible, Whetstone and Temper
+# specifications. A budget below this cannot execute the child it proposes.
+STAGE_RUNS_PER_CHILD = 3
 PARENT_STATUSES = ("FAILED", "CONFIRMED", "REJECTED", "ERROR")
 
 # Which single dimension may answer which failure. A dimension absent from the
@@ -114,6 +117,20 @@ def _check_dimension_evidence(value):
              and evidence["materiality_basis"].strip(), "ADAPT_POPULATION_NEEDS_BASIS")
 
 
+def _check_variant_integrity(value):
+    """Refuse a variant that was edited after it was declared.
+
+    A declared variant is a frozen object. Its hash covers every field, so
+    changing a dimension, a change, an evidence block or the failure class is
+    detected before any child is built.
+    """
+    need(isinstance(value.get("variant_sha256"), str), "ADAPT_VARIANT_HASH")
+    body = {key: item for key, item in value.items() if key != "variant_sha256"}
+    need(digest(body) == value["variant_sha256"],
+         "ADAPT_VARIANT_TAMPERED: a declared variant changed after construction")
+    _check_dimension_evidence(value)
+
+
 def _parent(value):
     need(isinstance(value, dict), "ADAPT_PARENT")
     need(isinstance(value.get("experiment_id"), str) and value["experiment_id"],
@@ -179,6 +196,7 @@ def _child(variant, parent, *, number, budget_value, dataset_sha256, note):
             "dataset_sha256": dataset_sha256,
             "confirmation_sha256": None,
             "mode": MODE_EXPLORATION, "counts_as_trial": True, "trials_declared": 1,
+            "stage_runs_declared": STAGE_RUNS_PER_CHILD,
             "budget": dict(budget_value), "note": note,
             "does_not": ["use a confirmation dataset", "reuse a selection result",
                          "change more than one dimension", "widen a specification search"],
@@ -212,8 +230,6 @@ def propose(parent, diagnosis, variants, *, budget, children_so_far=(), ledger_t
     protected = _confirmation(confirmation)
     primary = diagnosis["primary_failure_class"]
     used = {row.get("variant_id") for row in children_so_far if isinstance(row, dict)}
-    used |= {row.get("experiment", {}).get("id") for row in children_so_far
-             if isinstance(row, dict)}
     reasons, skipped = [], []
     if protected and child_dataset_sha256 in protected["protected"]:
         reasons.append("ADAPT_CONFIRMATION_CONTAMINATION: the child dataset is the "
@@ -224,11 +240,14 @@ def propose(parent, diagnosis, variants, *, budget, children_so_far=(), ledger_t
                 if isinstance(row, dict))
     if ledger_trials + spent >= budget_value["max_trials"]:
         reasons.append("ADAPT_TRIAL_BUDGET_EXHAUSTED")
+    if budget_value["max_stage_runs"] < STAGE_RUNS_PER_CHILD:
+        reasons.append("ADAPT_STAGE_BUDGET_TOO_SMALL: a child declares three stage runs")
     children = []
     for value in ([] if reasons else variants):
         need(isinstance(value, dict) and value.get("schema") == SCHEMA + "_VARIANT",
              "ADAPT_VARIANT_OBJECT")
         need(isinstance(value.get("variant_sha256"), str), "ADAPT_VARIANT_HASH")
+        _check_variant_integrity(value)
         label = value.get("variant_id")
         if value["variant_id"] in used:
             skipped.append(f"ADAPT_VARIANT_ALREADY_USED:{label}")
@@ -265,8 +284,10 @@ def propose(parent, diagnosis, variants, *, budget, children_so_far=(), ledger_t
                                  "rule": ("The campaign ledger remains the count. A child is "
                                           "one declared trial before any tuning or cost "
                                           "variant.")},
-            "confirmation_untouched": not (protected and child_dataset_sha256
-                                            in protected["protected"]),
+            # Unknown, not true, when no confirmation dataset was declared.
+            # The field records a check that ran, never an assumption.
+            "confirmation_untouched": (None if protected is None else
+                                       child_dataset_sha256 not in protected["protected"]),
             "mode": MODE_EXPLORATION,
             "authorises": []}
     if protected:
@@ -322,6 +343,6 @@ def audit(proposals, *, confirmation=None):
     return {"schema": SCHEMA + "_AUDIT", "parents": sorted(set(parents)),
             "children": len(children), "trials_declared": trials,
             "max_depth": max(depth.values()) if depth else 0,
-            "confirmation_untouched": not contaminated,
+            "confirmation_untouched": (None if confirmation is None else not contaminated),
             "refused_proposals": sum(1 for row in proposals if row.get("status") == "REFUSED"),
             "authorises": []}
