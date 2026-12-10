@@ -184,11 +184,21 @@ class DatasetReproductionTests(unittest.TestCase):
     def test_a_tampered_panel_fails_reproduction(self):
         F.build_panel(self.root / "a")
         panel = self.root / "a/panel/out/panel.csv"
-        text = panel.read_text(encoding="utf-8")
-        panel.write_text(text.replace("100.000000", "101.000000", 1), encoding="utf-8")
+        before = panel.read_bytes()
+        rows = panel.read_text(encoding="utf-8").splitlines()
+        header, first = rows[0].split(","), rows[1].split(",")
+        # Change the price field itself. A formatted literal can be absent
+        # from the fixture, and a text-mode rewrite changes bytes on Windows
+        # and not on Linux, so either would pass for the wrong reason.
+        column = header.index("price")
+        first[column] = str(int(first[column]) + 1)
+        rows[1] = ",".join(first)
+        panel.write_bytes(("\n".join(rows) + "\n").encode("utf-8"))
+        self.assertNotEqual(panel.read_bytes(), before, "the tamper changed nothing")
         result = repro.reproduce(self.root / "a")
-        self.assertEqual(result["status"], "FAILED")
+        self.assertEqual(result["status"], "FAILED", result["failures"])
         self.assertTrue(result["failures"])
+
 
     def test_a_tree_with_nothing_to_verify_is_refused(self):
         (self.root / "empty").mkdir()

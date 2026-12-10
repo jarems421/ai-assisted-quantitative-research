@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 from pathlib import Path
 
@@ -70,11 +71,22 @@ def _is_binding(key):
 
 
 def _root_patterns(root):
-    """Both path spellings of one tree root, without a trailing separator."""
+    """Every absolute spelling of one tree root, without a trailing separator.
+
+    An artifact can record the root as the caller spelled it or as the filesystem
+    resolves it, and in either separator style. When those strings differ (a
+    mapped drive, a symlink, a short name on Windows) the artifact's own spelling
+    must still be located, or two copies of one tree are reported as a
+    substantive difference. A spelling the caller never used stays unknown: this
+    does not guess that two names are the same directory.
+    """
     if root is None:
         return []
-    resolved = Path(root).resolve()
-    spellings = {str(resolved).rstrip("\\/"), resolved.as_posix().rstrip("/")}
+    given = Path(root)
+    spellings = set()
+    for item in (given, given.resolve(), Path(os.path.realpath(given))):
+        spellings.add(str(item).rstrip("\\/"))
+        spellings.add(item.as_posix().rstrip("/"))
     return [re.compile(re.escape(item), re.IGNORECASE) for item in sorted(spellings) if item]
 
 
