@@ -10,6 +10,7 @@ import json
 from pathlib import Path
 
 from . import IntelligenceError
+from . import comparison as C
 from . import evaluation as E
 from . import jev as J
 from . import knowledge as K
@@ -52,6 +53,11 @@ def main(argv=None):
     providers.add_argument("--as-of", default=P.VERIFIED_AT)
     demo = sub.add_parser("demo", help="write a synthetic feedback-loop fixture")
     demo.add_argument("--out", required=True)
+    compare = sub.add_parser("compare", help="print one operational comparison design")
+    compare.add_argument("--protocol", default="GENERATION_LANES")
+    compare.add_argument("--batches", type=int, default=8)
+    loop = sub.add_parser("loop-demo", help="run the two-investigation feedback demonstration")
+    loop.add_argument("--out", required=True)
     sub.add_parser("check", help="verify the package boundaries and registry")
     args = parser.parse_args(argv)
     try:
@@ -75,6 +81,10 @@ def main(argv=None):
             return _print(P.select(args.role, as_of=args.as_of))
         if args.command == "demo":
             return _print(L.demo(args.out))
+        if args.command == "compare":
+            return _print(C.design(args.protocol, batches=args.batches))
+        if args.command == "loop-demo":
+            return _print(C.demo_loop(args.out))
         if args.command == "check":
             import src.research.intelligence_v1 as package
             rows = [P.resolve(model_id, as_of=P.VERIFIED_AT) for model_id in sorted(P.MODELS)]

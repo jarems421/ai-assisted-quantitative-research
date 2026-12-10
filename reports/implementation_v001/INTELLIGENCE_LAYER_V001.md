@@ -211,6 +211,19 @@ suite after the scientific workstream updates its inventory, and add the
 | Full offline inventory and CI | Blocked by another workstream's stale whetstone entry | Scientific workstream |
 | `AGENTS.md` package summary | Not edited to avoid conflict | Final integration agent |
 
+## 8a. Follow-up: the completion layer (2026-12-10)
+
+The open items in section 8 were addressed on branch `completion/intelligence-loop`:
+`operational.py` (objective to validated handoff), `consumers.py` (four Jev
+consumers and an advisory guard), `adaptation.py` (bounded adaptive children)
+and `comparison.py` (three executable comparisons and a two-investigation demo).
+`DIRECT_LLM` is now an implemented lane. See
+`docs/intelligence_loop_v001.md` and `INTELLIGENCE_LOOP_COMPLETION.md`.
+
+Still open, and still not a defect: a real provider call, two independent human
+raters, a human failure label set, and a campaign that consumes the handoff
+itself. No measured result exists.
+
 ## 9. Acceptance checklist for this workstream
 
 - [x] Operational Scout lanes with measurement-first cards and a memory arm.

@@ -104,14 +104,15 @@ def plan_prompts(batch, memory_brief=None):
             "authorises": []}
 
 
-def ingest(batch, stage1, stage2, out, *, lane="FORGE_MEASURE", plan=None):
+def ingest(batch, stage1, stage2, out, *,     lane="FORGE_MEASURE", plan=None):
     """Validate supplied model output and write one immutable batch record.
 
     ``lane`` and ``plan`` bind the card set to the generation arm and to the
     exact prompts, including the memory-brief hash. A batch without that
-    identity cannot support an arm comparison.
+    identity cannot support an arm comparison. Only the two-stage lanes pass
+    here; a single-call lane uses ``ingest_control``.
     """
-    need(lane in LANES, "INGEST_LANE")
+    need(lane in TWO_STAGE_LANES, "INGEST_LANE")
     need(isinstance(stage1, dict) and isinstance(stage1.get("ideas"), list), "STAGE1_IDEAS")
     ideas = [_idea(value, index) for index, value in enumerate(stage1["ideas"])]
     need(6 <= len(ideas) <= 8, "STAGE1_COUNT")
@@ -139,7 +140,8 @@ def ingest(batch, stage1, stage2, out, *, lane="FORGE_MEASURE", plan=None):
             "measurement_ready": len(cards), "authorises": []}
 
 
-LANES = ("FORGE_CONTROL", "FORGE_MEASURE", "FORGE_M")
+LANES = ("DIRECT_LLM", "FORGE_CONTROL", "FORGE_MEASURE", "FORGE_M")
+TWO_STAGE_LANES = ("FORGE_MEASURE", "FORGE_M")
 CRITIC_DIMENSIONS = ("SCIENTIFIC", "ECONOMIC", "ADVERSARIAL")
 CARD_FIELDS = ("title", "mechanism", "predictor", "outcome", "units", "falsifier",
                "source_route", "uncertainty")
@@ -162,8 +164,24 @@ def plan_lane(batch, lane="FORGE_MEASURE", memory_brief=None):
     if lane == "FORGE_MEASURE":
         return {**plan_prompts(batch, memory_brief), "lane": lane}
     question = _text(batch.get("question"), "QUESTION")
-    cutoff = _text(batch.get("knowledge_cutoff", "UNKNOWN"), "KNOWLEDGE_CUTOFF", 40)
     need(isinstance(batch.get("batch_id"), str) and batch["batch_id"], "BATCH_ID")
+    if lane == "DIRECT_LLM":
+        # The minimal baseline: one call, no workflow context, no catalogue and
+        # no cutoff. It asks for the same card shape so a single contract scores
+        # every arm; the measured difference is the process, not the format.
+        prompt = (f"Research question: {question}\n"
+                  "Propose 2-4 unusual, economically grounded hypotheses. For each give a full card "
+                  "with title, mechanism, predictor, outcome, units, falsifier, source_route, "
+                  "uncertainty and a measurement object with source, field, join_key, population, "
+                  "window, expected_n, cheapest_weakening_check and analyst_hours. "
+                  "Return strict JSON: {\"cards\": [...]} and no prose.")
+        identity = {"schema": SCHEMA, "lane": lane, "batch_id": batch["batch_id"],
+                    "question": question}
+        return {"schema": SCHEMA, "lane": lane, "batch_id": batch["batch_id"],
+                "stage1_prompt": None, "prompt": prompt, "identity": identity,
+                "provider_calls": 0, "authorises": []}
+    cutoff = _text(batch.get("knowledge_cutoff", "UNKNOWN"), "KNOWLEDGE_CUTOFF", 40)
+    catalogue = batch.get("catalogue") if isinstance(batch.get("catalogue"), list) else []
     common = (f"Research question: {question}\n"
               f"Workflow knowledge cutoff: {cutoff}\n"
               "Do not invent sources, fields, values or results. Mark unknown facts UNKNOWN.\n")
@@ -173,9 +191,12 @@ def plan_lane(batch, lane="FORGE_MEASURE", memory_brief=None):
                   "with title, mechanism, predictor, outcome, units, falsifier, source_route, "
                   "uncertainty and a measurement object with source, field, join_key, population, "
                   "window, expected_n, cheapest_weakening_check and analyst_hours. "
-                  "Vary the mechanism family. Return strict JSON: {\"cards\": [...]} and no prose.")
+                  "Vary the mechanism family. "
+                  f"Source catalogue: {json.dumps(catalogue, sort_keys=True, default=str)}\n"
+                  "Return strict JSON: {\"cards\": [...]} and no prose.")
         identity = {"schema": SCHEMA, "lane": lane, "batch_id": batch["batch_id"],
-                    "question": question, "knowledge_cutoff": cutoff}
+                    "question": question, "knowledge_cutoff": cutoff,
+                    "catalogue": catalogue}
         return {"schema": SCHEMA, "lane": lane, "batch_id": batch["batch_id"],
                 "stage1_prompt": None, "prompt": prompt, "identity": identity,
                 "provider_calls": 0, "authorises": []}
@@ -233,17 +254,23 @@ def _check_brief(memory_brief):
              and len(row["result_sha256"]) == 64, "FORGE_M_BRIEF_RECORD")
 
 
-def ingest_control(batch, reply, out):
+def ingest_control(batch, reply, out, *, lane="FORGE_CONTROL", plan=None):
     """Validate one single-call generation and write one immutable batch."""
+    need(lane in ("DIRECT_LLM", "FORGE_CONTROL"), "CONTROL_LANE")
     need(isinstance(reply, dict) and isinstance(reply.get("cards"), list), "CONTROL_CARDS")
     cards = [_card(value, index) for index, value in enumerate(reply["cards"])]
     need(2 <= len(cards) <= 4, "CONTROL_COUNT")
-    value = {"schema": SCHEMA, "lane": "FORGE_CONTROL", "batch_id": batch.get("batch_id"),
+    value = {"schema": SCHEMA, "lane": lane, "batch_id": batch.get("batch_id"),
              "question": batch.get("question"),
              "knowledge_cutoff": batch.get("knowledge_cutoff", "UNKNOWN"),
+             "catalogue": batch.get("catalogue", []),
              "ideas": [], "cards": cards, "rejected": [],
              "measurement_ready": len(cards), "created_at_utc": _now(),
              "model_identity": "SUPPLIED_BY_CALLER_NOT_VERIFIED", "authorises": []}
+    if plan is not None:
+        need(isinstance(plan, dict) and isinstance(plan.get("identity"), dict), "INGEST_PLAN")
+        need(plan.get("lane") in (None, lane), "INGEST_PLAN_LANE")
+        value["plan_sha256"] = _sha(json.dumps(plan["identity"], sort_keys=True, default=str))
     return _write_batch(value, out)
 
 

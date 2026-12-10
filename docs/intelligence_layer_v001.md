@@ -428,3 +428,18 @@ the package summary and the operating boundary.
 
 Nothing here claims that the intelligence layer improves research. The
 blinded evaluation remains `NOT_RUN` because no human labels exist.
+
+## Completion (2026-12-10)
+
+Four disconnections recorded above are now implemented in
+`docs/intelligence_loop_v001.md`: the operational Scout workflow and its
+validated handoff (`operational.py`), four Jev consumers with an enforced
+advisory guard (`consumers.py`), bounded adaptive children with parent links,
+budgets and confirmation isolation (`adaptation.py`), and three executable
+comparisons with a two-investigation demonstration (`comparison.py`).
+
+Two statements above are superseded. "Only `lifecycle` composes them today" is
+no longer true: `consumers.compose` is an implemented consumer path. `DIRECT_LLM`
+is no longer `DECLARED_ONLY`; it is an implemented single-call lane. Everything
+else stands, including the absence of a provider call, a human label and a
+measured result.
