@@ -146,3 +146,31 @@ ineligible dataset before it builds a plan. Tests cover each refusal on syntheti
 3. Central integration: run the guarded sequential suite and one guarded shard run on each
    platform.
 4. Scientific workstream: R-05 (grouped PBO) and R-08 (purge by target horizon) remain open.
+
+## 9. Independent review response
+
+An independent auditor read the branch and scored it SPEC 6, DESIGN 6, CORRECTNESS 4, QUALITY 5.
+Every named gap was fixed on the branch. The fixes are code changes with tests, not text edits.
+
+| Gap | Fix |
+| --- | --- |
+| `tests/offline_inventory.json` did not match the new test modules, so `offline_checks --inventory` failed | The five entries are regenerated from the module AST by the same rule the validator uses. `--inventory` exits 0. |
+| The eligibility grade came from the requested purpose, so a weaker request could relabel a live panel | `evidence_grade` is derived from the fixture class. `own_grade` reports the strongest purpose the panel supports and its result. A `RETROSPECTIVE_PILOT` request on a public panel reports `LIVE` and an own grade of `LIVE_PILOT`. |
+| Review tiers gated nothing | A tier now gates readiness. `REVIEW_TIER_INCOMPLETE:*`, `MEASUREMENT_REVIEW_INCOMPLETE` and `REVIEW_ROUTE_NOT_LAB_CAMPAIGN` are blockers, and `campaign._validate` refuses a handoff whose execution route is not `LAB_CAMPAIGN`. |
+| A slice could never be pilot-eligible | A slice inherits the verified parent gates, not only the parent quality status. |
+| The run index and `recover` could not see a changed artifact | `ops.describe` re-verifies any Lab run that has a plan and a summary through `campaign.status`, reports `ARTIFACT_CHANGED` with `verified: false`, and `recover` refuses that state. |
+| `docs/data_access_v002.md` said that no dataset-custody CLI exists | The section and the correction table now give `python -m src.research.lab_v1 dataset-custody --spec S --out F`, which calls the same function. |
+| The handoff asserted `review_is_human: True` | It is `None`. The handoff carries the supplied `records`, the tier assessment and `deferred_checks`; `investigation-verify` recomputes the assessment and the M profile and refuses a changed copy. |
+| `BINDINGS_ONLY` could hide a change in a digest-only file | Each file records `substantive_fields`. A file that keeps no substantive value is `DIFFERS`. |
+| `--requires-features` was unused | A registered-panel claim now requires a published vintage, so a price-only panel cannot support an as-of fundamental predictor. |
+| No `AGENTS.md` section | Added at the top of `AGENTS.md`. |
+
+One naming gap is recorded and not changed: `tests/test_lab_v1.py` has a `temper_variants`
+helper whose name reads like a result set. It is a stage-name list used by a demo, and renaming
+it would churn a reviewed module for no scientific gain.
+
+Re-measured after the fixes: 161 focused tests pass in 18.2 s; `test_lab_v1` 35 tests pass in
+64.8 s; `offline_checks --inventory` exits 0; `docs_index build` writes 295 documents;
+`pit-demo` returns `DEMO_COMPLETE`; `reproduce-demo --experiments 3` compares 107 files with
+21 `IDENTICAL`, 23 `RUNTIME_METADATA_ONLY`, 63 `BINDINGS_ONLY`, 0 `DIFFERS`, the same
+`plan_sha256` and a `REPRODUCED` replay.

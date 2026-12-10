@@ -88,6 +88,9 @@ def _validate(manifest, base):
         checked = INV.verify(path)
         need(checked["status"] == "VERIFIED", "HANDOFF_NOT_VERIFIED")
         need(checked["readiness"] == "READY_FOR_LAB", "HANDOFF_NOT_READY")
+        # The tier declares its execution route. A confirmatory handoff belongs to
+        # a Level A study packet, never to a Lab campaign with no signed packet.
+        need(checked.get("execution") == "LAB_CAMPAIGN", "HANDOFF_REVIEW_ROUTE_NOT_LAB")
         need(checked["dataset_sha256"] == verified["sha256"], "HANDOFF_DATASET_MISMATCH")
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if handoff.get("sha256") is not None:

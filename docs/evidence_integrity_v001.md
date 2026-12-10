@@ -49,7 +49,7 @@ price-only panel cannot support an as-of fundamental predictor.
 | `SOURCE_KIND_NOT_ELIGIBLE:<kind>` | Per purpose | The declared source kind must match the purpose. |
 | `LEGACY_V001_METADATA_UNBOUND` | Pilot purposes | A V001 manifest has no spec hash, so its labels are asserted, not bound. |
 | `QUALITY_FAILED` | All | A gate reported a defect. |
-| `QUALITY_NOT_COMPUTED` | Pilot purposes | A slice inherits its parent. A missing parent report is not a pass. |
+| `QUALITY_NOT_COMPUTED` | Pilot purposes | A slice inherits its verified parent report and gate results. A missing parent report is not a pass. |
 | `QUALITY_GATES_ABSENT` | Pilot purposes | No measured gate report exists. |
 | `GATE_FAILED:<gate>` | All | A named gate (delisting coverage, link window, identifier reuse, target clock) failed. |
 | `SURVIVORSHIP_UNKNOWN` | `LIVE_PILOT` | The universe is not declared point-in-time. |
@@ -64,6 +64,12 @@ price-only panel cannot support an as-of fundamental predictor.
 
 A `WARN` from the quality report stays a warning. It is recorded in the eligibility record and
 in the handoff, so a reader sees it. It is not silently promoted to a pass.
+
+The grade is a property of the dataset, not of the request. `evidence_grade` is derived from the
+fixture class (`SYNTHETIC`, `PUBLIC`, `LICENSED`) and the record carries `own_grade`: the
+strongest purpose the panel can serve on its own and the result of that evaluation. A
+`RETROSPECTIVE_PILOT` request against a public panel therefore reports `evidence_grade: LIVE`
+and `own_grade: {purpose: LIVE_PILOT, status: ...}`. A weaker purpose cannot relabel the panel.
 
 ## 4. The four clocks and the other point-in-time concerns
 
@@ -118,8 +124,9 @@ The tests are in `tests/test_pit_dataset_v1.py`, `tests/test_operational_integra
   becomes a blocker, so the handoff cannot be `READY_FOR_LAB`. `investigation-verify`
   re-derives the record and refuses a changed copy.
 - `campaign._validate` calls eligibility for the purpose the fixture can support and refuses
-  `DATASET_NOT_ELIGIBLE:<codes>`. The plan value records the status, purpose, grade, refusals
-  and warnings, so the owner-approved hash covers them.
+  `DATASET_NOT_ELIGIBLE:<codes>`. The plan value records the status, purpose, grade, own grade,
+  refusals and warnings, so the owner-approved hash covers them. It also refuses a handoff whose
+  review route is not `LAB_CAMPAIGN`.
 - `dataset-custody` now has a CLI entry point. Before this branch, dataset custody could only be
   created by importing the module, so the documented command did not exist.
 

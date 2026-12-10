@@ -16,9 +16,10 @@ def write(path, value):
     path.write_text(json.dumps(value), encoding="utf-8")
 
 
-def complete(root, name="run"):
+def complete(root, name="run", plan=False):
     folder = Path(root) / name
-    write(folder / "plan.json", {"plan_sha256": "a" * 64})
+    if plan:
+        write(folder / "plan.json", {"plan_sha256": "a" * 64})
     write(folder / "summary.json", {"schema": "LAB_CAMPAIGN_SUMMARY_V002", "status": "COMPLETE",
                                     "campaign_id": name, "plan_sha256": "a" * 64,
                                     "confirmation": "CONFIRMED", "experiments": []})
@@ -137,6 +138,17 @@ class RecoveryTests(unittest.TestCase):
         result = ops.recover(folder)
         self.assertEqual(result["status"], "COMPLETE")
         self.assertIn("status", result["safe_actions"])
+
+    def test_a_changed_bound_artifact_is_not_certified(self):
+        folder = complete(self.root, plan=True)
+        row = ops.describe(folder)
+        self.assertEqual(row["state"], "ARTIFACT_CHANGED")
+        self.assertFalse(row["verified"])
+        self.assertTrue(row.get("reason"))
+        result = ops.recover(folder)
+        self.assertEqual(result["status"], "RECOVERY_REFUSED")
+        self.assertIn("ARTIFACT_CHANGED", result["refused"])
+        self.assertFalse(result["verified"])
 
     def test_a_complete_run_with_a_missing_artifact_is_refused(self):
         folder = complete(self.root)

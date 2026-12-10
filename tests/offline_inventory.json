@@ -1486,6 +1486,12 @@
   "tests/test_investigation_handoff_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "HandoffTests.test_a_changed_review_record_is_refused",
+      "HandoffTests.test_a_confirmatory_claim_needs_a_study_packet_not_a_lab_campaign",
+      "HandoffTests.test_a_documentary_claim_with_human_records_can_reach_the_lab",
+      "HandoffTests.test_a_review_record_needs_a_named_human",
+      "HandoffTests.test_a_software_record_cannot_close_a_human_check",
+      "HandoffTests.test_a_tier_label_is_not_a_review",
       "HandoffTests.test_changed_spec_after_handoff_is_detected",
       "HandoffTests.test_confirmatory_claim_selects_the_confirmatory_tier",
       "HandoffTests.test_confirmatory_requires_eight_checks",
@@ -1502,7 +1508,7 @@
       "HandoffTests.test_tier_name_and_execution_are_declared",
       "HandoffTests.test_unbound_spec_is_refused"
     ],
-    "reason": "Investigation handoff V001: a synthetic PIT panel, three stub stage specs and evidence tables in temporary directories; readiness, blockers, seal, claim hash, tier and M profile, spec binding and post-hoc change detection. No model or provider call.",
+    "reason": "Investigation handoff: dataset binding, refusal of a tier label as a review, human review records, the six measurement requirements, and a confirmatory claim routed away from a Lab campaign.",
     "runner": "additional"
   },
   "tests/test_item202_availability.py": {
@@ -1844,11 +1850,13 @@
   "tests/test_operations_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "IndexTests.test_a_hundred_runs_are_indexed_in_one_pass",
       "IndexTests.test_states_are_distinguished",
       "IndexTests.test_the_index_counts_bytes_and_can_filter_by_kind",
       "IndexTests.test_the_index_never_raises_on_a_broken_run",
       "LockTests.test_a_lock_is_reported_and_kept",
       "LockTests.test_recovery_refuses_a_locked_run_and_keeps_the_lock",
+      "RecoveryTests.test_a_changed_bound_artifact_is_not_certified",
       "RecoveryTests.test_a_complete_run_is_complete",
       "RecoveryTests.test_a_complete_run_with_a_missing_artifact_is_refused",
       "RecoveryTests.test_a_crash_rehearsal_changes_nothing_and_create_once_still_refuses",
@@ -1860,7 +1868,7 @@
       "ResourceAndDiagnosisTests.test_resources_report_bytes_and_recorded_durations"
     ],
     "exclude": {},
-    "reason": "Operations: run states, lock reporting without removal, a crash rehearsal that changes nothing, create-once still refusing, resource totals and refusal diagnosis.",
+    "reason": "Operations: run states, index verification of a bound artifact, lock reporting without removal, a crash rehearsal that changes nothing, create-once still refusing, resource totals and refusal diagnosis.",
     "runner": "additional"
   },
   "tests/test_pbo_v1.py": {
@@ -2112,6 +2120,7 @@
   "tests/test_pit_eligibility_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "EligibilityTests.test_a_weaker_purpose_cannot_relabel_a_live_grade_panel",
       "EligibilityTests.test_campaign_plan_records_the_grade",
       "EligibilityTests.test_campaign_refuses_an_ineligible_dataset",
       "EligibilityTests.test_declared_absent_delistings_refuse_a_live_pilot",
@@ -2122,13 +2131,14 @@
       "EligibilityTests.test_placeholder_licence_is_refused",
       "EligibilityTests.test_public_point_in_time_panel_is_live_eligible",
       "EligibilityTests.test_quality_failure_is_refused_for_every_purpose",
+      "EligibilityTests.test_slice_inherits_the_parent_gates",
       "EligibilityTests.test_slice_inherits_the_parent_quality",
       "EligibilityTests.test_synthetic_panel_is_demo_grade_only",
       "EligibilityTests.test_unknown_purpose_is_refused",
       "EligibilityTests.test_unknown_survivorship_refuses_a_live_pilot"
     ],
     "exclude": {},
-    "reason": "Dataset eligibility by purpose: synthetic and retrospective panels cannot reach a live pilot, a legacy V001 manifest is unbound, a slice inherits parent quality, and a campaign refuses an ineligible dataset. Synthetic fixtures only.",
+    "reason": "Dataset eligibility: purpose-based refusal rules, an intrinsic grade, legacy refusal, adversarial defects, PIT gates, and a slice inheriting the verified parent gates.",
     "runner": "additional"
   },
   "tests/test_pit_signals.py": {
@@ -2199,11 +2209,13 @@
     "baseline_ci": false,
     "declared_tests": [
       "ClassifyTests.test_a_binding_to_a_clock_bearing_result_is_bindings_only",
+      "ClassifyTests.test_a_bindings_only_file_reports_what_survived",
       "ClassifyTests.test_a_changed_value_is_refused",
       "ClassifyTests.test_a_clock_only_is_runtime_metadata",
       "ClassifyTests.test_a_comparison_never_authorises",
       "ClassifyTests.test_a_different_checkout_location_is_not_a_difference",
       "ClassifyTests.test_a_file_on_one_side_is_reported",
+      "ClassifyTests.test_a_file_with_no_substantive_content_is_not_certified",
       "ClassifyTests.test_a_ledger_line_change_is_refused",
       "ClassifyTests.test_an_empty_tree_is_refused",
       "ClassifyTests.test_identical_bytes",
@@ -2217,7 +2229,7 @@
       "RecordTests.test_a_record_round_trip_matches_an_unchanged_tree"
     ],
     "exclude": {},
-    "reason": "Two-tree comparison: clock-only and binding-only differences, a changed value refused, independent panel builds byte-identical, a tampered panel refused, and a create-once record.",
+    "reason": "Independent reproducibility: three-level comparison, runtime metadata versus substantive results, a digest-only file that is not certified, and a clean-checkout replay.",
     "runner": "additional"
   },
   "tests/test_research_operator_v1.py": {
@@ -2355,7 +2367,9 @@
       "TierAssessmentTests.test_a_failed_mechanical_check_stops_the_tier",
       "TierAssessmentTests.test_a_label_alone_is_not_a_review",
       "TierAssessmentTests.test_an_unexpected_check_is_refused",
+      "TierAssessmentTests.test_an_unknown_mechanical_mode_is_refused",
       "TierAssessmentTests.test_complete_human_records_still_do_not_approve",
+      "TierAssessmentTests.test_deferred_mechanical_checks_are_named_not_passed",
       "TierAssessmentTests.test_mechanical_checks_alone_leave_the_human_check_open",
       "TierAssessmentTests.test_software_cannot_fill_a_human_check",
       "TierAssessmentTests.test_tier_specs_carry_no_clock",
@@ -2367,7 +2381,7 @@
       "TierDefinitionTests.test_unknown_tier_or_mode_is_refused"
     ],
     "exclude": {},
-    "reason": "Three review tiers: check sets, derived tier, mechanical versus human checks, and the refusal of a tier label or a software review as a completed review.",
+    "reason": "Three review tiers: check sets, a derived tier, mechanical versus human checks, deferred mechanical checks, and the refusal of a tier label or a software review as a completed review.",
     "runner": "additional"
   },
   "tests/test_scout_automation_admin_process_assurance.py": {

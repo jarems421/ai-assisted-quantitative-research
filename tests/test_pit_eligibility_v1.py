@@ -29,7 +29,11 @@ class EligibilityTests(unittest.TestCase):
         self.assertEqual(demo["evidence_grade"], "SYNTHETIC")
         live = eligibility.evaluate(path, "LIVE_PILOT")
         self.assert_refused(live, "FIXTURE_NOT_ELIGIBLE:SYNTHETIC")
-        self.assertEqual(live["evidence_grade"], "NONE")
+        # The grade names the dataset class, not the requested purpose, and the
+        # own-grade report names the strongest purpose this panel can serve.
+        self.assertEqual(live["evidence_grade"], "SYNTHETIC")
+        self.assertEqual(live["own_grade"], {"purpose": "DEMO", "status": "ELIGIBLE",
+                                            "refusals": []})
 
     def test_public_point_in_time_panel_is_live_eligible(self):
         _, path = F.build_panel(self.root, fixture="PUBLIC", source_kind="PUBLIC_MARKET",
@@ -39,6 +43,16 @@ class EligibilityTests(unittest.TestCase):
         self.assertEqual(result["evidence_grade"], "LIVE")
         self.assertEqual(result["refusals"], [])
         self.assertEqual(result["checks"]["survivorship"], "POINT_IN_TIME")
+
+    def test_a_weaker_purpose_cannot_relabel_a_live_grade_panel(self):
+        _, path = F.build_panel(self.root, fixture="PUBLIC", source_kind="PUBLIC_MARKET",
+                                licence="PUBLIC_DOMAIN", survivorship="UNKNOWN")
+        retrospective = eligibility.evaluate(path, "RETROSPECTIVE_PILOT")
+        self.assertIn(retrospective["status"], ("ELIGIBLE", "ELIGIBLE_WITH_WARNINGS"))
+        self.assertEqual(retrospective["evidence_grade"], "LIVE")
+        self.assertEqual(retrospective["own_grade"]["purpose"], "LIVE_PILOT")
+        self.assertEqual(retrospective["own_grade"]["status"], "REFUSED")
+        self.assertIn("SURVIVORSHIP_UNKNOWN", retrospective["own_grade"]["refusals"])
 
     def test_unknown_survivorship_refuses_a_live_pilot(self):
         _, path = F.build_panel(self.root, fixture="PUBLIC", source_kind="PUBLIC_MARKET",
@@ -78,6 +92,16 @@ class EligibilityTests(unittest.TestCase):
         self.assertIn("LEGACY_V001_METADATA_UNBOUND", demo["warnings"])
         self.assert_refused(eligibility.evaluate(path, "RETROSPECTIVE_PILOT"),
                             "LEGACY_V001_METADATA_UNBOUND")
+
+    def test_slice_inherits_the_parent_gates(self):
+        _manifest, path = F.build_panel(self.root, fixture="PUBLIC", source_kind="PUBLIC_MARKET",
+                                       licence="PUBLIC_DOMAIN")
+        dates = F.days()
+        _child, sliced = pit.slice_panel(path, dates[2], dates[-3], self.root / "public-slice")
+        result = eligibility.evaluate(sliced, "RETROSPECTIVE_PILOT")
+        self.assertEqual(result["quality_status"], "PASS")
+        self.assertEqual(result["status"], "ELIGIBLE", result)
+        self.assertEqual(result["checks"].get("gate_DELISTING_COVERAGE"), "PASS")
 
     def test_slice_inherits_the_parent_quality(self):
         _manifest, path = F.build_panel(self.root)

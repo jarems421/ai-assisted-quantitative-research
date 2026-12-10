@@ -39,12 +39,23 @@ confirmatory study.
 
 **A tier label is not a review.** `tiers.assess(tier, records)` returns `TIER_LABEL_ONLY` when
 no check has a record. A mechanical check may be decided by software. Every other check needs a
-record whose `reviewer_kind` is `HUMAN`. Missing checks count as open, not passed. A complete
-set of human records returns `HUMAN_REVIEW_COMPLETE`, and still `ready: false`,
-`verified_by_software: false` and `authorises: []`.
+record whose `reviewer_kind` is `HUMAN` and a named reviewer. Missing checks count as open, not
+passed. A complete set of human records returns `HUMAN_REVIEW_COMPLETE`, and still
+`ready: false`, `verified_by_software: false` and `authorises: []`.
 
-The handoff now carries the tier name, the mechanical checks and the execution route, and
-`investigation-verify` refuses a changed copy of that block.
+The investigation handoff cannot run the study-packet mechanical checks. It calls
+`tiers.assess(..., mechanical="DEFERRED")`: those checks are listed in `deferred_checks` and
+never count as passed. Everything else is required. The handoff records the tier, the supplied
+`records`, the assessment and the execution route; `review_is_human` is `None`, because this
+code cannot observe a human. `investigation-verify` recomputes the assessment and the M profile
+from the claim and the records and refuses a changed copy.
+
+A tier gates readiness. A documentary or confirmatory claim with no records is blocked with
+`REVIEW_TIER_INCOMPLETE:TIER_LABEL_ONLY`. A documentary or reformulated claim also needs all six
+M requirements; until then it is blocked with `MEASUREMENT_REVIEW_INCOMPLETE`. A claim whose
+execution is `LEVEL_A_STUDY_PACKET` is blocked for the Lab with
+`REVIEW_ROUTE_NOT_LAB_CAMPAIGN`, and `campaign._validate` refuses such a handoff with
+`HANDOFF_REVIEW_ROUTE_NOT_LAB` even if it is marked ready.
 
 The Lab campaign's per-experiment `review_tier` (`STANDARD`/`HIGH`) is a different field. It
 sets attention weight inside a campaign. It is not a review tier and grants nothing.
@@ -69,6 +80,11 @@ matches and every difference is a declared runtime field.
 | `RUNTIME_METADATA_ONLY` | Equal after declared volatile fields are removed: the write clock and the tree location. |
 | `BINDINGS_ONLY` | Equal after volatile fields and every 64-hex digest are also removed. The stage content matches; the binding hash does not, because it hashed a clock-bearing result. |
 | `DIFFERS` | A substantive field or file changed. The path is listed. |
+
+Each file records `substantive_fields`: the values that survive the `BINDINGS_ONLY`
+projection. A replaced digest is not one of them. A file that keeps no other value, such as a
+record that holds only a hash, is classified `DIFFERS` rather than `BINDINGS_ONLY`, because this
+comparison did not compare it.
 
 The comparison is `python -m src.research.lab_v1 reproduce --left A --right B`. It returns
 `SUBSTANTIVE_MATCH` or `SUBSTANTIVE_DIFFERENCE`, the per-class counts and the differing paths.
@@ -132,7 +148,9 @@ One command surface, still `lab_v1`. No new conductor.
 | `dataset-custody --spec S --out F` | The missing CLI entry point for a dataset custody record. |
 
 `index` never raises on a broken run. An unreadable summary is reported as `UNREADABLE` with a
-bounded reason, so one bad run cannot hide the others.
+bounded reason, so one bad run cannot hide the others. If a Lab run has a `plan.json` and a
+summary, `index` re-verifies it through `campaign.status`; a run whose summary does not match its
+plan is reported as `ARTIFACT_CHANGED` with `verified: false`, never as `COMPLETE`.
 
 ### 3.1 Recovery rules
 
@@ -142,6 +160,7 @@ bounded reason, so one bad run cannot hide the others.
 | `COMPLETE` with a missing bound artifact | `RECOVERY_REFUSED` | — | `ARTIFACT_MISSING:<experiment>:<stage>` |
 | `INTERRUPTED` (plan, no summary) | `RECOVERY_REFUSED` | `RUN_INTO_NEW_OUTPUT_DIR_WITH_THE_SAME_PLAN` | `RESUME_IN_PLACE_FORBIDDEN` |
 | Any lock present | `RECOVERY_REFUSED` | — | `LOCK_REQUIRES_HAND_RECONCILIATION` |
+| `ARTIFACT_CHANGED` | `RECOVERY_REFUSED` | — | `ARTIFACT_CHANGED` |
 | `EMPTY` | `RECOVERY_REFUSED` | — | `NOTHING_TO_RECOVER` |
 
 A run is create-once. A second write of different bytes to the same path is refused; identical

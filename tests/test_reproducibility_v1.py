@@ -42,8 +42,10 @@ class ClassifyTests(unittest.TestCase):
 
     def test_a_binding_to_a_clock_bearing_result_is_bindings_only(self):
         write(self.a / "summary.json", {"stages": {"temper": {"result_sha256": "a" * 64}},
+                                        "status": "COMPLETE",
                                         "created_at_utc": "2026-12-10T00:00:00"})
         write(self.b / "summary.json", {"stages": {"temper": {"result_sha256": "b" * 64}},
+                                        "status": "COMPLETE",
                                         "created_at_utc": "2026-12-11T00:00:00"})
         result = repro.compare(self.a, self.b)
         self.assertEqual(result["status"], "SUBSTANTIVE_MATCH")
@@ -56,6 +58,15 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(result["status"], "SUBSTANTIVE_DIFFERENCE")
         self.assertEqual(result["differing"], ["result.json"])
         self.assertEqual(result["counts"]["DIFFERS"], 1)
+
+    def test_a_bindings_only_file_reports_what_survived(self):
+        write(self.a / "summary.json", {"campaign_id": "C1", "created_at_utc": "x",
+                                         "result_sha256": "a" * 64})
+        write(self.b / "summary.json", {"campaign_id": "C1", "created_at_utc": "y",
+                                         "result_sha256": "b" * 64})
+        left = repro.scan(self.a)
+        self.assertEqual(left["files"]["summary.json"]["substantive_fields"], 1)
+        self.assertEqual(repro.compare(left, repro.scan(self.b))["counts"]["BINDINGS_ONLY"], 1)
 
     def test_a_different_checkout_location_is_not_a_difference(self):
         for root, name in ((self.a, "a"), (self.b, "b")):
@@ -79,6 +90,15 @@ class ClassifyTests(unittest.TestCase):
         (self.a / "trials.jsonl").write_text(json.dumps(ledger_a) + "\n", encoding="utf-8")
         (self.b / "trials.jsonl").write_text(json.dumps(ledger_b) + "\n", encoding="utf-8")
         self.assertEqual(repro.compare(self.a, self.b)["counts"]["DIFFERS"], 1)
+
+    def test_a_file_with_no_substantive_content_is_not_certified(self):
+        left = {"record": {"hash": "1" * 64}, "at": "2026-12-10T00:00:00"}
+        right = {"record": {"hash": "2" * 64}, "at": "2026-12-11T00:00:00"}
+        (self.a / "only-digests.jsonl").write_text(json.dumps(left) + "\n", encoding="utf-8")
+        (self.b / "only-digests.jsonl").write_text(json.dumps(right) + "\n", encoding="utf-8")
+        result = repro.compare(self.a, self.b)
+        self.assertEqual(result["counts"]["DIFFERS"], 1, result)
+        self.assertEqual(result["status"], "SUBSTANTIVE_DIFFERENCE")
 
     def test_an_empty_tree_is_refused(self):
         with self.assertRaisesRegex(ValueError, "REPRO_EMPTY_TREE"):

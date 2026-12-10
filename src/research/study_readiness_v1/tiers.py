@@ -97,25 +97,34 @@ def required_checks(tier):
     return TIER_SPECS[tier]["checks"]
 
 
-def assess(tier, records=None):
+def assess(tier, records=None, *, mechanical="REQUIRED"):
     """Assess one tier against recorded checks. Never returns readiness.
 
     ``records`` maps a check id to ``{"status": ..., "reviewer_kind": ...}``.
     A mechanical check may be decided by software. Any other check needs a
     record whose reviewer is a named human. An empty table is a tier label and
     nothing more.
+
+    ``mechanical="DEFERRED"`` is for a path that cannot evaluate a mechanical
+    check yet, such as the investigation handoff. The check is named as deferred
+    and does not count as passed; it must be completed in the study packet.
     """
     if tier not in TIER_SPECS:
         raise ValueError(f"REVIEW_TIER_UNKNOWN:{tier}")
+    if mechanical not in ("REQUIRED", "DEFERRED"):
+        raise ValueError(f"REVIEW_MECHANICAL_MODE:{mechanical}")
     definition = TIER_SPECS[tier]
     records = records or {}
     unknown = sorted(set(records) - set(definition["checks"]))
     if unknown:
         raise ValueError(f"REVIEW_TIER_CHECK_UNKNOWN:{','.join(unknown)}")
-    blockers, mechanical = [], {}
+    blockers, deferred, decided = [], [], {}
     for check in definition["checks"]:
         row = records.get(check)
         software = check in definition["mechanical_checks"]
+        if software and mechanical == "DEFERRED":
+            deferred.append(check)
+            continue
         if row is None:
             # A check that was never recorded is open, not passed. A missing human
             # check is a missing human review; a missing mechanical check is a
@@ -126,7 +135,7 @@ def assess(tier, records=None):
         status = row.get("status")
         reviewer = row.get("reviewer_kind")
         if software:
-            mechanical[check] = status
+            decided[check] = status
             if status not in ("PASS", "VERIFIED"):
                 blockers.append(f"MECHANICAL_NOT_PASSED:{check}")
         else:
@@ -149,7 +158,8 @@ def assess(tier, records=None):
         "checks_recorded": sorted(present),
         "mechanical_checks": list(definition["mechanical_checks"]),
         "human_checks": list(definition["human_checks"]),
-        "mechanical_status": dict(sorted(mechanical.items())),
+        "mechanical_status": dict(sorted(decided.items())),
+        "deferred_checks": deferred,
         "blockers": sorted(set(blockers)),
         "execution": definition["execution"],
         "measurement_review": definition["measurement_review"],

@@ -83,6 +83,22 @@ class TierAssessmentTests(unittest.TestCase):
         self.assertEqual(result["authorises"], [])
         self.assertEqual(result["execution"], "LEVEL_A_STUDY_PACKET")
 
+    def test_deferred_mechanical_checks_are_named_not_passed(self):
+        tier = "DOCUMENTARY"
+        rows = {check: {"status": "VERIFIED", "reviewer_kind": "HUMAN"}
+                for check in tiers.TIER_SPECS[tier]["human_checks"]}
+        result = tiers.assess(tier, rows, mechanical="DEFERRED")
+        self.assertEqual(result["status"], "HUMAN_REVIEW_COMPLETE")
+        self.assertEqual(result["deferred_checks"],
+                         list(tiers.TIER_SPECS[tier]["mechanical_checks"]))
+        self.assertEqual(result["mechanical_status"], {})
+        self.assertFalse(result["ready"])
+        self.assertEqual(result["authorises"], [])
+
+    def test_an_unknown_mechanical_mode_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "REVIEW_MECHANICAL_MODE"):
+            tiers.assess("DOCUMENTARY", {}, mechanical="SKIP")
+
     def test_an_unexpected_check_is_refused(self):
         with self.assertRaisesRegex(ValueError, "REVIEW_TIER_CHECK_UNKNOWN"):
             tiers.assess("EXPLORATORY_PANEL", {"m_reaffirmation": {"status": "VERIFIED",

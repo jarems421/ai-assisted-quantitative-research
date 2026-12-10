@@ -120,6 +120,19 @@ def _parse(raw, suffix):
     return None
 
 
+def _leaves(value):
+    """Count the values that survive the binding projection.
+
+    A replaced digest is not substantive content: it is the binding this level
+    deliberately ignores. A file that keeps no other value has not been compared.
+    """
+    if isinstance(value, dict):
+        return sum(_leaves(item) for item in value.values())
+    if isinstance(value, list):
+        return sum(_leaves(item) for item in value)
+    return 0 if value == "<SHA256>" else 1
+
+
 def _render_text(text, level, patterns):
     """Normalise a rendered report: location at every level, clock and
     raw hashes only in the binding projection."""
@@ -151,6 +164,7 @@ def digest_file(path, root=None):
         entry["structured"] = True
         entry["canonical_sha256"] = _canonical_digest(value, 1, patterns)
         entry["binding_sha256"] = _canonical_digest(value, 2, patterns)
+        entry["substantive_fields"] = _leaves(_project(value, 2, patterns))
     elif path.suffix in (".md", ".txt"):
         text = raw.decode("utf-8", errors="replace")
         entry["structured"] = True
@@ -158,9 +172,10 @@ def digest_file(path, root=None):
             _render_text(text, 1, patterns).encode("utf-8")).hexdigest()
         entry["binding_sha256"] = hashlib.sha256(
             _render_text(text, 2, patterns).encode("utf-8")).hexdigest()
+        entry["substantive_fields"] = len(_render_text(text, 2, patterns).split())
     else:
         entry.update({"canonical_sha256": entry["raw_sha256"], "binding_sha256": None,
-                      "structured": False})
+                      "structured": False, "substantive_fields": None})
     return entry
 
 
@@ -189,6 +204,10 @@ def _classify(left, right):
         return "RUNTIME_METADATA_ONLY"
     if (left.get("binding_sha256") is not None
             and left.get("binding_sha256") == right.get("binding_sha256")):
+        # A file whose binding projection kept nothing has not been compared at
+        # all. It cannot be certified by this comparison.
+        if left.get("substantive_fields") == 0 or right.get("substantive_fields") == 0:
+            return "DIFFERS"
         return "BINDINGS_ONLY"
     return "DIFFERS"
 

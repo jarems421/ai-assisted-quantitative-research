@@ -200,6 +200,9 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
 
     # 4. The measured gate must agree. A manifest is not a gate report.
     gates = verified.get("gates") or {}
+    if not gates and _parent is not None:
+        # A slice reports no gates by design. It inherits the verified parent's.
+        gates = _parent.get("gates") or {}
     for gate in ("DELISTING_COVERAGE", "LINK_WINDOW", "IDENTIFIER_REUSE", "TARGET_CLOCK"):
         status = gates.get(gate)
         if status is None:
@@ -266,17 +269,25 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
         status = "ELIGIBLE_WITH_WARNINGS"
     else:
         status = "ELIGIBLE"
-    if status == "REFUSED" or purpose == "DEMO" or fixture not in ("PUBLIC", "LICENSED"):
-        grade = {"DEMO": "SYNTHETIC", "RETROSPECTIVE_PILOT": "RETROSPECTIVE"}.get(purpose, "NONE")
+    # The grade is a property of the dataset class, never of the requested
+    # purpose. Asking for the weaker purpose cannot make a public panel look
+    # retrospective, and a refusal cannot erase its class.
+    grade = {"SYNTHETIC": "SYNTHETIC", "RETROSPECTIVE": "RETROSPECTIVE",
+             "PUBLIC": "LIVE", "LICENSED": "LIVE"}.get(fixture, "NONE")
+    strict = _PURPOSE_FOR_FIXTURE.get(fixture)
+    if strict is not None and strict != purpose:
+        # One extra evaluation at the dataset's own grade. It stops a caller from
+        # presenting a live-grade panel as retrospective-only evidence.
+        own = evaluate(manifest_path, strict, requires_features=requires_features)
+        own_grade = {"purpose": strict, "status": own["status"], "refusals": own["refusals"]}
     else:
-        grade = "LIVE"
-    if status == "REFUSED":
-        grade = "NONE"
+        own_grade = {"purpose": strict or purpose, "status": status,
+                     "refusals": sorted(set(refusals))}
     return {
         **base, "status": status, "dataset_id": manifest.get("dataset_id"),
         "dataset_sha256": verified.get("sha256"), "schema_version": schema_version,
         "fixture": fixture, "source_kind": source_kind, "quality_status": quality,
-        "evidence_grade": grade,
+        "evidence_grade": grade, "own_grade": own_grade,
         "refusals": sorted(set(refusals)), "warnings": sorted(set(warnings)),
         "checks": dict(sorted(checks.items())),
         "limitations": [
@@ -284,6 +295,8 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
             "that a vendor population is complete, that a timestamp is authentic or that "
             "the panel has economic meaning.",
             "A synthetic or retrospective panel stays labelled. A rename cannot promote it.",
+            "The grade names the dataset class. `own_grade` reports whether the panel "
+            "passes at that class, whatever purpose was requested.",
         ],
     }
 

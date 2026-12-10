@@ -40,7 +40,17 @@ def inputs(days):
             "fundamentals": "\n".join(fundamentals) + "\n"}
 
 
-def request(dataset, specs, *, evidence=None, mode="EXPLORATORY", claim="REGISTERED_PANEL"):
+M_CHECKS = ("distinctive_predictor", "meaning_and_units", "separate_outcome",
+            "valid_join", "financial_bridge", "public_time_route")
+
+
+def human_records(checks, reviewer="OWNER NAME"):
+    return [{"check": check, "status": "VERIFIED", "reviewer_kind": "HUMAN",
+             "reviewer": reviewer} for check in checks]
+
+
+def request(dataset, specs, *, evidence=None, mode="EXPLORATORY", claim="REGISTERED_PANEL",
+            records=None):
     return {
         "schema": INV.REQUEST_SCHEMA, "investigation_id": "INV-T1", "fixture": "SYNTHETIC",
         "hypothesis": {"hypothesis_id": "H1", "mechanism": "quality persists",
@@ -59,7 +69,7 @@ def request(dataset, specs, *, evidence=None, mode="EXPLORATORY", claim="REGISTE
             {"id": "E2", "role": "OUTCOME", "kind": "DATASET", "status": "AVAILABLE",
              "source": "returns"}],
         "dataset": {"manifest": str(dataset), "role": "SELECTION"},
-        "review": {"mode": mode}, "specs": specs,
+        "review": {"mode": mode, "records": records or []}, "specs": specs,
     }
 
 
@@ -214,6 +224,53 @@ class HandoffTests(unittest.TestCase):
         _, path = self.build()
         value = json.loads(path.read_text(encoding="utf-8"))
         value["review"]["tier"] = "CONFIRMATORY"
+        path.write_text(json.dumps(value, indent=2, sort_keys=True), encoding="utf-8")
+        with self.assertRaisesRegex(Exception, "HANDOFF_CHANGED"):
+            INV.verify(path)
+
+    def test_a_tier_label_is_not_a_review(self):
+        handoff, _ = self.build(claim="DOCUMENTARY")
+        self.assertEqual(handoff["readiness"], "BLOCKED")
+        self.assertIn("REVIEW_TIER_INCOMPLETE:TIER_LABEL_ONLY", handoff["blockers"])
+        self.assertIn("MEASUREMENT_REVIEW_INCOMPLETE", handoff["blockers"])
+        self.assertEqual(handoff["review"]["records"], [])
+        self.assertIsNone(handoff["review"]["review_is_human"])
+
+    def test_a_documentary_claim_with_human_records_can_reach_the_lab(self):
+        records = human_records(("source_meaning", "m_reaffirmation") + M_CHECKS)
+        handoff, path = self.build(claim="DOCUMENTARY", records=records)
+        self.assertEqual(handoff["readiness"], "READY_FOR_LAB", handoff["blockers"])
+        self.assertEqual(handoff["measurement_review"]["records_supplied"], 6)
+        self.assertFalse(handoff["measurement_review"]["human_review_required"])
+        self.assertEqual(handoff["review"]["assessment"]["deferred_checks"],
+                         ["historical_join", "selection_history", "forge_mapping"])
+        self.assertEqual(INV.verify(path)["tier"], "DOCUMENTARY")
+
+    def test_a_software_record_cannot_close_a_human_check(self):
+        records = human_records(("source_meaning", "m_reaffirmation") + M_CHECKS)
+        records[0] = {**records[0], "reviewer_kind": "SOFTWARE"}
+        handoff, _ = self.build(claim="DOCUMENTARY", records=records)
+        self.assertEqual(handoff["readiness"], "BLOCKED")
+        self.assertIn("REVIEW:HUMAN_REVIEW_REQUIRED:source_meaning", handoff["blockers"])
+
+    def test_a_review_record_needs_a_named_human(self):
+        records = human_records(("source_meaning",))
+        records[0]["reviewer"] = "UNKNOWN"
+        with self.assertRaisesRegex(LabError, "REVIEW_RECORD_0_REVIEWER_PLACEHOLDER"):
+            self.build(claim="DOCUMENTARY", records=records)
+
+    def test_a_confirmatory_claim_needs_a_study_packet_not_a_lab_campaign(self):
+        records = human_records(("source_meaning", "historical_join"))
+        handoff, _ = self.build(mode="CONFIRMATORY", records=records)
+        self.assertEqual(handoff["review"]["execution"], "LEVEL_A_STUDY_PACKET")
+        self.assertEqual(handoff["readiness"], "BLOCKED")
+        self.assertIn("REVIEW_ROUTE_NOT_LAB_CAMPAIGN", handoff["blockers"])
+
+    def test_a_changed_review_record_is_refused(self):
+        records = human_records(("source_meaning", "m_reaffirmation") + M_CHECKS)
+        _, path = self.build(claim="DOCUMENTARY", records=records)
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["review"]["records"][0]["status"] = "FAIL"
         path.write_text(json.dumps(value, indent=2, sort_keys=True), encoding="utf-8")
         with self.assertRaisesRegex(Exception, "HANDOFF_CHANGED"):
             INV.verify(path)

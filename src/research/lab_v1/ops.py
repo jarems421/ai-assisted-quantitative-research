@@ -31,7 +31,7 @@ LOCK_NAMES = ("dispatch.lock", "attempt.lock", "writer.lock", "journal.lock",
 KINDS = {"LAB_CAMPAIGN_SUMMARY_V002": "LAB",
          "SEARCH_CAMPAIGN_SUMMARY_V001": "SEARCH",
          "RESEARCH_PIPELINE_SUMMARY_V001": "PIPELINE"}
-RUN_STATES = ("COMPLETE", "INTERRUPTED", "EMPTY", "LOCKED", "ARTIFACT_MISSING",
+RUN_STATES = ("COMPLETE", "INTERRUPTED", "EMPTY", "LOCKED", "ARTIFACT_CHANGED",
               "UNREADABLE", "UNKNOWN_KIND")
 
 
@@ -88,8 +88,17 @@ def describe(folder):
         "files": files, "bytes": bytes_total, "locks": locks,
         "campaign_id": (summary or {}).get("campaign_id"),
         "plan_sha256": (summary or {}).get("plan_sha256"),
-        "confirmation": (summary or {}).get("confirmation"),
+        "confirmation": (summary or {}).get("confirmation"), "verified": None,
     }
+    # A summary is a claim. A Lab run that wrote a plan is re-verified by the
+    # owner of that contract, so the index never certifies a changed artifact.
+    if kind == "LAB" and state == "COMPLETE" and (folder / "plan.json").is_file():
+        from . import campaign as C
+        checked = C.status(folder)
+        row["verified"] = checked.get("status") == "VERIFIED"
+        if not row["verified"]:
+            row["state"] = row["status"] = "ARTIFACT_CHANGED"
+            row["reason"] = str(checked.get("reason", checked.get("status")))[:200]
     if error:
         row["reason"] = error
     return row
@@ -173,20 +182,25 @@ def recover(out):
         refused.append("SUMMARY_UNREADABLE")
     elif base == "EMPTY":
         refused.append("NOTHING_TO_RECOVER")
-    else:
+    elif base != "ARTIFACT_CHANGED":
         refused.append("STATE_UNKNOWN")
-    if base == "COMPLETE":
+    if base in ("COMPLETE", "ARTIFACT_CHANGED"):
+        # Name the exact missing bound artifact before the general verdict.
         summary, _ = _summary(out)
         for record in (summary or {}).get("experiments", []):
             for stage, result in (record.get("stages") or {}).items():
                 relative = result.get("result_path")
                 if relative and not (out / relative).is_file():
                     refused.append(f"ARTIFACT_MISSING:{record.get('id')}:{stage}")
+    if base == "ARTIFACT_CHANGED" and not any(
+            code.startswith("ARTIFACT_MISSING") for code in refused):
+        refused.append("ARTIFACT_CHANGED")
     status = "RECOVERABLE" if safe and not refused else "RECOVERY_REFUSED"
     if base == "COMPLETE" and not refused:
         status = "COMPLETE"
     return {"schema": SCHEMA, "status": status, "state": row["state"],
-            "run": row["run"], "locks": row["locks"], "safe_actions": safe,
+            "run": row["run"], "locks": row["locks"], "verified": row.get("verified"),
+            "reason": row.get("reason"), "safe_actions": safe,
             "refused": sorted(set(refused)),
             "note": "This command never deletes, edits or resumes a run.",
             "authorises": []}

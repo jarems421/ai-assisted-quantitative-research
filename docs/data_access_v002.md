@@ -328,10 +328,10 @@ Run these from the repository root, inside the worktree. None of them downloads 
 2. Record custody, create-once:
 
 ```sh
-python -c "from src.research.quarry_v1 import dataset_custody as D; print(D.build('custody-spec.json', 'custody.json'))"
+python -m src.research.lab_v1 dataset-custody --spec custody-spec.json --out custody.json
 ```
 
-There is no command-line entry point for dataset custody. The function `dataset_custody.build(spec_path, out)` is the only route. A second run against the same output path is refused with `CUSTODY_EXISTS`.
+The command calls `dataset_custody.build(spec_path, out)` and adds nothing. The function remains the only implementation. A second run against the same output path is refused with `CUSTODY_EXISTS`.
 
 3. Write the panel spec, then build:
 
@@ -397,7 +397,7 @@ Work top to bottom. Do not start a later step before the earlier answer is in wr
 - [ ] **Day 1 to 3, in parallel.** Ask the Library about Bloomberg terminals. Expect in-person only and no export. Record the answer.
 - [ ] **If requests 1 to 3 all fail.** Email `connect@sharadar.com` with the student-permission question in §4. Do not buy first.
 - [ ] **If Sharadar says yes.** Buy one month of the full-history bundle. Test one extract against the builder before paying for a year.
-- [ ] **After any extract.** Write the custody specification and run `dataset_custody.build`. Save the record.
+- [ ] **After any extract.** Write the custody specification and run `python -m src.research.lab_v1 dataset-custody --spec custody-spec.json --out custody.json`. Save the record.
 - [ ] **After custody.** Write the panel spec. Set `decision_clock: AVAILABLE_AT` for a bulk extract. Declare all six quality limits.
 - [ ] **After the spec.** Run `pit-build`, then `pit-verify`. Save both outputs.
 - [ ] **After verification.** Run `pit-eligibility` for `LIVE_PILOT`, or for `RETROSPECTIVE_PILOT` if the delisting return is declared absent.
@@ -414,7 +414,7 @@ Work top to bottom. Do not start a later step before the earlier answer is in wr
 | LSEG Workspace and Datastream treated as one product | LSEG sells them separately. Workspace for Academia – Campus excludes Datastream as an add-on. | LSEG service description, Appendix 1 |
 | "There is no Datastream API available" (implied as a product fact) | LSEG states that Datastream content can be accessed through APIs. One university reports no API under its own licence. API rights are local. | LSEG Academia page; Warwick library guide |
 | "missing delisting returns average about −30%" | Not confirmed on the publisher page read here. The abstract states that negative delists are generally surprises, that correct returns are missing for most negative delistings since 1962, and that the omitted returns are large. Quote the abstract, not a number. | Wiley DOI page for Shumway (1997) |
-| `python -m src.research.quarry_v1.dataset_custody record --spec ...` | No such command exists. The route is `dataset_custody.build(spec_path, out)`. | `src/research/quarry_v1/dataset_custody.py` |
+| `python -m src.research.quarry_v1.dataset_custody record --spec ...` | No such command exists. The route is `dataset_custody.build(spec_path, out)`, reached from the Lab CLI as `python -m src.research.lab_v1 dataset-custody --spec ... --out ...`. | `src/research/quarry_v1/dataset_custody.py`; `src/research/lab_v1/__main__.py` |
 | "the dataset must declare `delisted_included: false`" | That field belongs to the custody record's `coverage` block, not the panel spec. The panel-spec equivalent is `policy.delisting: DECLARED_ABSENT` plus a `known_defects` entry. | `pit.py`, `dataset_custody.py` |
 | Sharadar prices listed as monthly only | Annual prices are also published: US$99 for 5 years, US$199 for 10 years, US$299 for full history on the Prices table. The Bundle is US$499 per year for full history. | Sharadar pricing page |
 | V001 does not mention the split-only adjustment | The builder adjusts for splits only. Dividends and spinoffs are not modelled, so `return` is a price return. Declare it. | `pit.py` |
