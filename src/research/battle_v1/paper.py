@@ -132,9 +132,12 @@ def run(strategy, panel, out):
     for position in range(1, len(dates)):
         when, previous = dates[position], dates[position - 1]
         returns = _returns(panel, when, previous, required)
-        gross_return = sum(current[name] * returns[name] for name in held)
+        # The weights that earned this day's return are the weights held at the
+        # previous close, before any rebalance. Attribution uses the same series.
+        earned = dict(current)
+        gross_return = sum(earned[name] * returns[name] for name in held)
         need(1 + gross_return > 0, f"PORTFOLIO_INSOLVENT:{when}")
-        drifted = {name: current[name] * (1 + returns[name]) / (1 + gross_return) for name in held}
+        drifted = {name: earned[name] * (1 + returns[name]) / (1 + gross_return) for name in held}
         rebalance = position % strategy["portfolio"]["rebalance_days"] == 0
         turnover = 0.0
         if rebalance:
@@ -163,7 +166,7 @@ def run(strategy, panel, out):
         equity *= 1 + net_return
         benchmark_return = float(np.mean([returns[name] for name in benchmark]))
         for name in held:
-            contributions[name] = contributions.get(name, 0.0) + current[name] * returns[name]
+            contributions[name] = contributions.get(name, 0.0) + earned[name] * returns[name]
         daily.append({"date": when, "gross_return": gross_return, "net_return": net_return,
                       "benchmark_return": benchmark_return,
                       "commission": commission, "slippage": slippage, "borrow": borrow,

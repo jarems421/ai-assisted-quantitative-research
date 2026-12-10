@@ -173,6 +173,10 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
         "rules": {"max_experiments": 3, "max_stage_runs": max_stage_runs,
                   "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,
                   "max_signal_age_days": 5,
+                  "battle": {"ledger": "battle/ledger.jsonl", "subject": "SYNTH-NEXT-DAY",
+                             "as_of": "2027-01-04", "horizon_end": "2027-01-05",
+                             "forecast": 0.0,
+                             "notes": "Synthetic scalar freeze after confirmation. Not an edge."},
                   "confirmation": {"enabled": True, "manifest": "confirmation/manifest.json"}},
     }
     campaign_path = root / "campaign.json"
@@ -185,6 +189,7 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
             "confirmation": (summary["confirmation"] or {}).get("status", "NOT_RUN"),
             "configurations": summary["ledger"]["configurations"],
             "pbo": summary["pbo"]["screen"],
+            "battle": (summary.get("battle") or {}).get("status", "NOT_RUN"),
             "pbo_groups": [(group["group"], group["status"], group.get("screen"),
                             group.get("pbo"), group.get("experiments"))
                            for group in summary["pbo"]["groups"]],

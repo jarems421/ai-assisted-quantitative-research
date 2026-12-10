@@ -451,9 +451,6 @@ def run(manifest_path, out, owner, confirm):
                 manifest, candidate, experiment, record, ledger, out, manifest_path,
                 dataset_manifest, owner, runs, max_runs)
             runs += used
-            if (confirmation["status"] == "CONFIRMED"
-                    and manifest["rules"].get("battle") is not None):
-                battle = C._battle(manifest["rules"]["battle"], out, confirmation)
         except Exception as error:
             confirmation = {"status": "ERROR", "error_class": type(error).__name__,
                             "reason": str(error)[:500], "authorises": []}
@@ -462,6 +459,15 @@ def run(manifest_path, out, owner, confirm):
                       failure_class=type(error).__name__, parent=candidate["configuration_id"])
             runs += 1
         candidate["confirmation"] = confirmation["status"]
+        # A failed forward freeze is a forward-link fault. It cannot rewrite a
+        # completed confirmation or make it look unconfirmed.
+        if (confirmation.get("status") == "CONFIRMED"
+                and manifest["rules"].get("battle") is not None):
+            try:
+                battle = C._battle(manifest["rules"]["battle"], out, confirmation)
+            except Exception as error:
+                battle = {"status": "ERROR", "error_class": type(error).__name__,
+                          "reason": str(error)[:500], "authorises": []}
     elif candidates and rule and rule.get("enabled"):
         confirmation = {"status": "NOT_RUN", "reason": "NO_ELIGIBLE_CANDIDATE",
                         "pbo_screen": pbo["screen"], "authorises": []}

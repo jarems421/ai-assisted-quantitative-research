@@ -2,7 +2,7 @@
 
 # Documentation index
 
-288 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+290 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 33 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 35 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -73,7 +73,9 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Nexus capabilities observed for Research OS v1](nexus_capabilities.md) | 2026-10-11 | Current direction: governing roadmap. This inventory records observed surfaces, not certification. Phase 3D permits only a disabled local adapter interface; no remote Nexus/Aurora call or EXP004 resume. |
 | [Offline CI coverage and maintainability review](offline_ci_hardening.md) | — | Review baseline: <hash>, fetched main, the merge of PR #14 after merged PRs #11–#13. Work is isolated on codex/offline-ci-hardening; the separate N1 owner-setup branch is preserved. This work changes engineering checks... |
 | [Open-source landscape for Research OS](open_source_landscape_v001.md) | 2026-12-09 | 2026-12-09. REVIEW NOTE; NO CODE COPIED FROM THESE PROJECTS. |
+| [Operational integration V001: one Research OS, its real links and its limits](operational_integration_v001.md) | 2026-12-10 | 2026-12-10. INTEGRATED OFFLINE IMPLEMENTATION. NO REAL DATA, PROVIDER CALL, ORDER OR SCIENTIFIC AUTHORITY. |
 | [PBO V001 — probability of backtest overfitting](pbo_v001.md) | — | src/research/temper_v1/pbo.py implements combinatorially symmetric cross-validation (CSCV) from Bailey, Borwein, López de Prado and Zhu (2016). |
+| [Ten-experiment pilot protocol V001](pilot_10_experiment_v001.md) | 2026-12-10 | 2026-12-10. PROTOCOL ONLY. NO DATA, PROVIDER, ORDER OR APPROVAL IS GRANTED BY THIS DOCUMENT. |
 | [Pipeline V001: one command for the offline research chain](pipeline_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, TRAINING OR AUTHORITY. |
 | [Publishing and Git setup](publishing.md) | — | Current direction: governing roadmap. Public research artifacts carry contract/evidence hashes and honest gate verdicts. Original vendor bodies, source-error receipts, identity contacts and credentials remain private.... |
 | [Quarry/Jev final review and integration — 2026-10-25](quarry_jev_final_review_20261025.md) | 2026-10-25 | Offline engineering only. No provider, authenticated model-list, source, paid service, experiment, real human label, M/H decision or study activation was performed. Nothing in this review authorises one. PRs #35/#36... |

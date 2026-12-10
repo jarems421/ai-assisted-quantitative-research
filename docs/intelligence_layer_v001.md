@@ -404,6 +404,27 @@ Required integration points:
 4. **Evaluation**: the campaign supplies freeze and completion flags to
    `funnel_report()`. It does not supply scores.
 
-`AGENTS.md` was not edited because the concurrent workstream has uncommitted
-changes to it. The final integration agent should add the one-paragraph package
-summary from `reports/implementation_v001/INTELLIGENCE_LAYER_V001.md`.
+`AGENTS.md` was not edited in the shared worktree. The integration branch adds
+the package summary and the operating boundary.
+
+## Integration corrections (2026-12-10)
+
+- `Index.from_paths` reads campaign ledger rows. A Temper row takes its
+  classification from `parameters.classification`, not only from the outer
+  `outcome`. A tuning row with no scientific classification is counted as
+  `skipped`, never fatal. Before this, `Index.from_root(campaign_root)` raised
+  `KNOWLEDGE_UNMAPPED:TEMPER:PASS`.
+- The taxonomy is authoritative. A stored `failure_class` is kept as
+  `recorded_failure_class` with `failure_class_mismatch`; it can no longer turn
+  an uninformative test into `MECHANISM_FALSIFIED` in a brief or a query.
+- `Scout._check_brief` recomputes `brief_sha256` from the brief body. A forged
+  hash is refused with `FORGE_M_BRIEF_HASH_MISMATCH`.
+- `jev.compare` accepts an abstained diagnosis. An abstention is a top-1 miss
+  and is excluded from kappa; it is no longer a `TypeError`.
+- `evaluation.ingest_ratings` requires `source: HUMAN`. `AI`, `MODEL` or any
+  other string is refused, not silently accepted.
+- `lifecycle.declaration` bounds the family name so the derived
+  `family:<name>` tag stays within the campaign's 60-character tag limit.
+
+Nothing here claims that the intelligence layer improves research. The
+blinded evaluation remains `NOT_RUN` because no human labels exist.

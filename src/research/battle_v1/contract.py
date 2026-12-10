@@ -350,6 +350,12 @@ def validate_strategy(value, *, check_clock=True):
     else:
         need(all(abs(weight) <= portfolio["gross"] + 1e-9 for weight in weights.values()),
              "STATE_WEIGHT_ABOVE_GROSS")
+    # The side declaration binds every weighting, not only EQUAL.
+    if portfolio["side"] == "LONG_ONLY":
+        need(all(weight >= 0 for weight in weights.values()), "STATE_LONG_ONLY_SIGN")
+    else:
+        need(any(weight > 0 for weight in weights.values())
+             and any(weight < 0 for weight in weights.values()), "STATE_LONG_SHORT_SIGNS")
     benchmark_universe = _unique_names(benchmark["universe"], "BENCHMARK_UNIVERSE", low=2, high=500)
     need(set(benchmark_universe) <= set(universe), "BENCHMARK_UNIVERSE_OUTSIDE_STATE")
     _validate_review(value["review"])

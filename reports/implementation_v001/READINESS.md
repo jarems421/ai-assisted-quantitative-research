@@ -1,43 +1,69 @@
-# Campaign readiness reassessment
+# Research OS readiness reassessment
 
-**2026-12-10. The 18 criteria from the research review, reassessed after the scientific-correction branch. A synthetic pass is not campaign readiness.**
+**2026-12-10. Integrated branch `development/operational-v1`. Synthetic and offline evidence only. No real data, provider call, order or authority.**
+
+This reassessment replaces the per-workstream tables. It uses the original 18 criteria and then separates six different questions that a single percentage would hide.
+
+## 1. The 18 criteria
 
 | ID | Criterion | Status | Evidence |
 | --- | --- | --- | --- |
-| R-01 | Point-in-time dataset | **PARTIAL** | Registry, builder, manifest and slice are implemented and tested. No licensed PIT panel is acquired; access is an owner action. |
-| R-02 | Dataset builder correctness | **PARTIAL** | Duplicate keys, future availability, non-finite price and tamper are refused. Delisting, restatement and split defect fixtures are not yet present. |
-| R-03 | Data-license clarity | **EXTERNALLY BLOCKED** | No licence record exists for a real panel. Only the owner can grant it. |
-| R-04 | Correct deflated Sharpe | **PASS** | Golden test reproduces the paper's SR0 0.1132 and DSR 0.9004. Each final candidate is rerun with `trials = selection_family_trials` after all selection work. In the demo both candidates use 18, independent of run order. The contract accepts an optional trial-Sharpe dispersion. |
-| R-05 | Clean PBO matrix | **PASS** | The campaign groups completed base variants by identical portfolio and cost policy. Every completed variant enters its group, including a failed candidate. It stores the matrix hash, PBO result hash and a per-group screen. The campaign screen is PASS only when every candidate group passes. `status` re-reads the result body and candidate group membership. The demo group has EXP-A, EXP-B and failed EXP-C; PBO 0.4, screen PASS. This is synthetic evidence only. |
-| R-06 | Complete trial ledger | **PASS** | Complete for Lab V001 campaigns, including errors, repeats and the confirmation run. The legacy loop still uses partial counters. |
-| R-07 | Untouched confirmation period | **PASS** | Confirmation dataset is fixed before the run, must start after the verified selection range, and is written once. `verify` re-reads every date, so a declared range cannot hide overlapping rows. The frozen procedure retunes each confirmation fold and selects the first eligible candidate in declared order. `status` binds both ranges. Demo confirms one candidate and records the run in the ledger. |
-| R-08 | Purge by target horizon | **PASS** | Whetstone purges outer training rows whose target window reaches the test start. Inner tuning uses `embargo + horizon + 1` days and records `inner_purge_days`; confirmation folds use the same gap. The demo records 4 days and checks the outer horizon field, inner purge and confirmation gaps. The contract still requires fold order and embargo. |
-| R-09 | Dependence-aware inference | **PARTIAL** | PANEL + HAC is now refused. Rank-IC inference is still iid; the baseline is still the training mean. |
-| R-10 | Measurement-ready Scout | **PARTIAL** | Measurement plan is mandatory and ingest refuses an incomplete one. No two-rater human evaluation has run. |
-| R-11 | Active memory | **PARTIAL** | Deterministic derived query, brief and duplicate check exist. Scout does not yet receive the brief automatically from an archive root. |
-| R-12 | One campaign entry point | **PARTIAL** | `python -m src.research.lab_v1` runs check/run/status/report/demo. The legacy entry points remain. |
-| R-13 | Reproducibility | **PARTIAL** | Stage `verify` and ledger re-derivation exist. A whole campaign has not been re-derived byte for byte after the fact. |
-| R-14 | Campaign pre-registration | **PASS** | One path-independent plan hash binds dataset, spec hashes, review tiers, policy, budgets, maximum PBO, the frozen confirmation procedure and selection rule, and the confirmation manifest hash and range. Run refuses any other hash. |
-| R-15 | Operability at 100 runs | **FAIL** | No `status --all`, run index or cross-run log. |
-| R-16 | Review tiering | **PARTIAL** | Each experiment declares `STANDARD` or `HIGH`; the plan binds it and the summary counts tiers. Execution gates are still identical, so a tier label is not evidence of a separate review. |
-| R-17 | Independent quality evaluation | **PARTIAL** | Kappa tool and endpoint exist. No independent raters or scores. |
-| R-18 | Forward plan | **FAIL** | Battle is not linked to the campaign candidate. |
+| R-01 | Point-in-time dataset | **PARTIAL** | `LAB_DATASET_V002` builds one panel from retained inputs with observation, availability, ingestion and target clocks. It is verified by re-derivation. No licensed PIT panel exists. |
+| R-02 | Dataset builder correctness | **PASS** | Duplicate keys, future availability, clock-order errors, non-finite prices, unlicensed sources, conflicting corporate actions and relabelled manifests are refused. Synthetic defect fixtures include delisting, restatement and split cases. |
+| R-03 | Data-licence clarity | **EXTERNALLY BLOCKED** | No licence record exists for a real panel. `docs/data_access_v001.md` lists routes and conditions. Only the owner can grant a licence or spend. |
+| R-04 | Correct deflated Sharpe | **PASS** | The golden test reproduces SR0 0.1132 and DSR 0.9004. The final candidate uses the complete selection-family count and the family's cross-trial Sharpe dispersion. The null-estimator approximation is recorded but cannot qualify a candidate. |
+| R-05 | Clean PBO matrix | **PARTIAL** | Grouped CSCV over all completed base variants with identical portfolio and cost rules, including failed variants. Each candidate needs its own group pass. Synthetic groups pass. No real comparable family has been tested, and cost-level variants are not in the matrix. |
+| R-06 | Complete trial ledger | **PASS** | Hash-chained ledger records every executed stage, tuning candidate, cost variant, error and the confirmation run. The final trial count is fixed before final evaluation. Legacy Search/Pipeline paths are unchanged. |
+| R-07 | Untouched confirmation period | **PASS** | The confirmation panel is fixed before the run, starts after the selection range, is written once and retunes each fold on its own training rows. Both ranges are bound in the plan and rechecked. |
+| R-08 | Purge by target horizon | **PASS** | Outer folds purge training rows whose target reaches the test start. Inner tuning applies the same purge, then `embargo + horizon + 1`. Confirmation folds use the same gap. |
+| R-09 | Dependence-aware inference | **PARTIAL** | PANEL + HAC is refused. Rank-IC inference remains iid, and the Whetstone baseline is still the training mean. |
+| R-10 | Measurement-ready Scout | **PARTIAL** | The measurement plan is mandatory, the brief is hash-bound and criticism is anchored. No two-rater human evaluation has run. |
+| R-11 | Active memory | **PARTIAL** | A campaign can declare a memory root, reads a brief before each experiment, records the brief hash and writes a fingerprint. The intelligence index reads campaign ledger rows. Scout does not build the brief automatically from an archive root in one command. |
+| R-12 | One campaign entry point | **PARTIAL** | `lab_v1` is the canonical conductor and the only one extended. Search, Pipeline and Loop V001 remain for historical artifacts, so an operator can still choose a legacy path. |
+| R-13 | Reproducibility | **PARTIAL** | Stage `verify`, dataset re-derivation, ledger re-derivation and `status` artifact checks exist. A whole campaign has not been re-derived byte for byte in a second clean checkout. |
+| R-14 | Campaign pre-registration | **PASS** | One path-independent `plan_sha256` binds the dataset, spec hashes, tiers, policy, budgets, maximum PBO, confirmation procedure and range, optional handoff and optional memory root. Run refuses any other hash. |
+| R-15 | Operability at 100 runs | **PARTIAL** | `lab_v1 index` reports status across Lab runs. A 100-experiment campaign has not run, and there is no cross-component index. |
+| R-16 | Review tiering | **PARTIAL** | `STANDARD` and `HIGH` are declared before results and bound in the plan. The investigation seed now carries the tier. Execution gates are still identical, so a tier label is not evidence of a separate review. |
+| R-17 | Independent quality evaluation | **PARTIAL** | The blinded harness requires explicit human sources and two raters. No humans have rated anything, so every endpoint is `NOT_RUN`. |
+| R-18 | Forward plan | **PARTIAL** | A confirmed candidate can freeze one scalar `BATTLE_FORECAST_V001` in a Battle ledger. Battle V002 strategy-state scoring, paper accounting and monitoring are not fed by the Lab. |
 
-## Summary
+Summary: **PASS 6** (R-02, R-04, R-06, R-07, R-08, R-14), **PARTIAL 11** (R-01, R-05, R-09, R-10, R-11, R-12, R-13, R-15, R-16, R-17, R-18), **FAIL 0**, **EXTERNALLY BLOCKED 1** (R-03). Total 18.
 
-- **PASS: 6** (R-04, R-05, R-06, R-07, R-08, R-14)
-- **PARTIAL: 9** (R-01, R-02, R-09, R-10, R-11, R-12, R-13, R-16, R-17)
-- **FAIL: 2** (R-15, R-18)
-- **EXTERNALLY BLOCKED: 1** (R-03)
+## 2. Six different questions
 
-## What this means
+| Dimension | Assessment | What supports it |
+| --- | --- | --- |
+| 1. Engineering completeness | **Substantial** | Four workstreams are merged, all focused suites pass, the reviewed inventory validates, the docs index rebuilds, and one campaign runs end to end on synthetic data. Gaps: Scout generation is not orchestrated into a campaign, Jev has no automatic consumer, the Lab does not create a Battle strategy state. |
+| 2. Mathematical and scientific validity | **Verified in the tested paths; not proven in general** | DSR and CSCV reproduce published examples. Target-horizon purge is tested at inner and outer boundaries. Confirmation never uses confirmation outcomes. The trial count is order-independent. Corrections removed a real inner-tuning leak, a misleading DSR basis and an unusable PIT confirmation clock. Remaining: iid rank-IC inference, a mean baseline, and no real-data dependence test. |
+| 3. Operational readiness | **Pilot-ready offline; not owner-ready** | One command surface, one plan hash, a run index, resumable-free create-once artifacts and clear refusal messages. No installer, no clean-environment CI result yet, and no recovery rehearsal for a crash lock on a real run. |
+| 4. Real-data readiness | **Externally blocked** | No licence, no vendor extract, no WRDS or Loughborough confirmation, no custody record for a real panel. `docs/data_access_v001.md` gives the routes and the exact owner actions. |
+| 5. Empirical research effectiveness | **Not established** | Every result is synthetic. The demo shows the software can confirm a strong synthetic signal and refuse a weak one. It says nothing about markets. |
+| 6. Prospective validation | **Not started** | One scalar forecast can be frozen. No horizon has closed, no observation exists, and no Battle V002 strategy state has been scored. |
 
-The campaign can run a bounded, reproducible, fully counted synthetic or retrospective chain with one approval, adaptive declared-order selection, grouped PBO, complete selection-family DSR accounting and one per-fold confirmation. It is **not** ready for a real 10-experiment claim about markets.
+A single "percent complete" would mix these. The honest statement is: the engineering and the offline scientific method are substantially complete; real-data readiness, empirical effectiveness and prospective validation are not.
 
-The next changes, in order, are:
+## 3. Conditions for the 10-experiment pilot
 
-1. A real point-in-time panel, its licence and owner spend approval (R-01, R-03). Everything else is secondary.
-2. Real-data PBO and dependence checks: more than one comparable group, non-iid rank-IC inference and a stronger baseline (R-05, R-09).
-3. Operability at 10-100 runs: run index, tier-specific review evidence and a Battle link (R-15, R-16, R-18).
+1. A licensed, delisting-inclusive, point-in-time panel and a named licence.
+2. Owner approval of the data spend, with a recorded budget.
+3. A custody record for the exact extract.
+4. Ten predeclared hypotheses and three dataset-bound stage specs each.
+5. A verified later, disjoint confirmation panel fixed before the run.
+6. An owner-approved `plan_sha256`.
+7. Storage and retention terms.
+8. No live provider, order or capital authority in the path.
 
-R-15, R-16 and R-18 do not block a 10-run pilot, but they do block a 100-run claim. No synthetic result may be described as a market edge.
+Items 1–3 and 7 are external. Items 4, 5 and 6 are preparation the owner and the operator can do with the current code. Item 8 is already true.
+
+## 4. Conditions for a 100-experiment campaign
+
+The 10-experiment conditions, plus:
+
+- a run index that covers every artifact root, not only Lab;
+- tier-specific review evidence, not only a tier label;
+- a real Battle strategy state and a scored prospective observation;
+- a memory query that demonstrably changes the next declared experiment;
+- a clean-environment verification on Ubuntu and Windows CI;
+- a byte-for-byte campaign re-derivation.
+
+None of these is demonstrated at 100-run scale in this branch.

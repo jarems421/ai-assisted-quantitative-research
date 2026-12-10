@@ -271,6 +271,7 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual([row[0] for row in result["experiments"]], ["EXP-A", "EXP-C", "EXP-B"])
             self.assertGreaterEqual(result["configurations"], 18)
             self.assertEqual(result["confirmation"], "CONFIRMED")
+            self.assertEqual(result["battle"], "FROZEN")
             summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "COMPLETE")
             plan = json.loads((out / "run" / "plan.json").read_text(encoding="utf-8"))

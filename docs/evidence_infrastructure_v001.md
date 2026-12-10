@@ -226,3 +226,14 @@ python -m src.research.offline_checks --inventory
 ```
 
 `tests/offline_inventory.json` needs a reviewed entry for every new test module. This change adds five and refreshes two stale entries (`test_lab_v1`, `test_whetstone_v1`) that the previous commit left behind.
+
+## Integration corrections (2026-12-10)
+
+The operational integration audit found four gaps in this layer. They are closed in `development/operational-v1`:
+
+- `pit-verify` now re-derives the manifest identity. `dataset_id`, `fixture`, `source`, `licence`, `universe`, `policy`, `known_defects` and `version` must equal the hashed spec. A synthetic panel renamed `PUBLIC` is refused.
+- The `decision_clock` is enforced. Under `INGESTED_AT`, a row is available only when both its availability and ingestion clocks precede the decision date. `target_realised_at` is no earlier than the target price's selected availability clock. Previously the default clock was read but ignored.
+- A slice copies the parent's custody record, rebinds its spec hash and verifies the record. It also inherits the parent's quality: a `FAIL` parent now blocks the handoff with `DATASET_QUALITY_PARENT_FAILED` instead of a `NOT_COMPUTED` warning.
+- A duplicate corporate action on one ex-date is refused unless the ratios are identical. Two opposite actions can no longer cancel silently.
+
+`tests/test_operational_integration_v1.py` covers the relabelled-manifest refusal. The remaining corrections are covered by the focused evidence suites and by inspection of the derived panel.

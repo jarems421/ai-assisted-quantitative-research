@@ -487,6 +487,7 @@ def _battle(rule, out, confirmation):
         "notes": rule.get("notes") or "Declared scalar forecast; not an edge or an order.",
         "authorises": [],
     }
+    (out / "battle").mkdir(parents=True, exist_ok=True)
     write_once(out / "battle" / "forecast.json",
                (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
     entry = B.Ledger(ledger_path).freeze(value)
