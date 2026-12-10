@@ -19,6 +19,14 @@ from . import policy as P
 from . import scout as S
 
 
+def _json_arg(value):
+    """Read a JSON argument or a file holding one."""
+    raw = Path(value)
+    if raw.is_file():
+        return json.loads(raw.read_text(encoding="utf-8"))
+    return json.loads(value)
+
+
 def _print(value, code=0):
     print(json.dumps(value, indent=2, allow_nan=False, default=str))
     return code
@@ -29,10 +37,55 @@ def _write(path, value):
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def demo(out, max_stage_runs=20):
+def _demo_experiments(count):
+    """Three declared mechanisms, repeated only to rehearse campaign scale."""
+    base = [
+        {"id": "EXP-A", "hypothesis_id": "HYP-SYNTH-A", "family": "TREND",
+         "comparison_family": "EW-Q20",
+         "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
+         "tuning": {"grid": {"alpha": [0.001, 0.01, 0.1]}, "minimum_periods": 2},
+         "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
+                   "temper": "specs/temper_a.json"}},
+        {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
+         "comparison_family": "EW-Q20",
+         "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
+         "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_b.json",
+                   "temper": "specs/temper_a.json"}},
+        {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
+         "comparison_family": "EW-Q30",
+         "review_tier": "HIGH", "tags": ["synthetic", "weak"],
+         "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_c.json",
+                   "temper": "specs/temper_c.json"}},
+    ]
+    result = []
+    for index in range(count):
+        source = base[index % len(base)]
+        clone = {**source, "tags": list(source["tags"]), "specs": dict(source["specs"])}
+        if index < len(base) and "tuning" in source:
+            clone["tuning"] = {"grid": {"alpha": list(source["tuning"]["grid"]["alpha"])},
+                               "minimum_periods": source["tuning"]["minimum_periods"]}
+        if index >= len(base):
+            clone.pop("tuning", None)
+            clone["id"] = f"EXP-{index + 1:03d}"
+            clone["hypothesis_id"] = f"HYP-SYNTH-{index + 1:03d}"
+            # A distinct ridge penalty gives a distinct out-of-sample return
+            # column. Identical columns are a degenerate PBO group, not more
+            # evidence, so the scale rehearsal must not simply copy a strategy.
+            clone["specs"]["whetstone"] = f"specs/whetstone_x{index - len(base)}.json"
+        result.append(clone)
+    return result
+
+
+def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1"):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
+    need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
+    need(policy in {"FIXED", "ADAPTIVE_UCB1"}, "DEMO_POLICY")
+    if max_stage_runs is None:
+        # Reserved runs for this plan, with headroom. A smaller declared budget
+        # is refused by the campaign's own preflight, not by the demo.
+        max_stage_runs = 8 * experiments + 8
     root.mkdir(parents=True)
     start, days, entities = date(2021, 1, 4), 400, 40
     rng = random.Random(20261209)
@@ -41,6 +94,15 @@ def demo(out, max_stage_runs=20):
         price, stored = 100.0, []
         signals = [rng.gauss(0, 1) for _ in range(days)]
         noise_feature = [rng.gauss(0, 1) for _ in range(days)]
+        near = [0.6 * signals[day] + 0.4 * noise_feature[day] for day in range(days)]
+        weak = [0.05 * signals[day] + 0.95 * noise_feature[day] for day in range(days)]
+        pattern = [0.7, 0.5, 0.35, 0.25, 0.15, 0.08, 0.03]
+        strengths = [pattern[index % len(pattern)] for index in range(max(0, experiments - 3))]
+        extras = []
+        for strength in strengths:
+            other = [rng.gauss(0, 1) for _ in range(days)]
+            extras.append([[strength * signals[day] + (1 - strength) * other[day]
+                            for day in range(days)], strength])
         # The handoff trades at D+1 a prediction made at D. The target at D
         # must therefore be the return from D+1 to D+2, and that return must
         # depend on the signal at D.
@@ -48,16 +110,22 @@ def demo(out, max_stage_runs=20):
         returns += [0.008 * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
         for day in range(days):
             target = returns[day + 1] if day + 1 < days else returns[day]
-            stored.append((price, signals[day], target, noise_feature[day]))
+            stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day],
+                           tuple(feature[day] for feature, _ in extras)))
             price = max(price * (1 + returns[day]), 1.0)
         paths[entity] = stored
-    rows = ["date,entity,price,signal,signal_rev,target,x1,noise,outcome,available_at"]
+    header = "date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,available_at"
+    header += "".join(f",f{index}" for index in range(max(0, experiments - 3)))
+    rows = [header]
     for entity in range(entities):
         for day in range(days):
             when = (start + timedelta(days=day)).isoformat()
-            price, signal, future, noise = paths[entity][day]
-            rows.append(f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
-                        f"{future:.10f},{signal:.10f},{noise:.10f},{future:.10f},{when}")
+            price, signal, future, noise, near, weak, extra = paths[entity][day]
+            row = (f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
+                   f"{future:.10f},{signal:.10f},{near:.10f},{weak:.10f},{noise:.10f},"
+                   f"{future:.10f},{when}")
+            row += "".join(f",{value:.10f}" for value in extra)
+            rows.append(row)
     raw = root / "raw.csv"
     raw.write_text("\n".join(rows) + "\n", encoding="utf-8")
     meta = {
@@ -116,9 +184,13 @@ def demo(out, max_stage_runs=20):
                                   "decision_time": None},
                 "notes": base_notes}
     whetstone_a = whetstone("WHT-LAB-A", "RIDGE", {"alpha": 1.0}, "TRAIN_MEAN")
-    whetstone_bc = whetstone("WHT-LAB-BC", "OLS", {}, "LINEAR")
-    whetstone_bc["variables"]["features"] = ["noise"]
-    whetstone_bc["question"] = "Does an unrelated synthetic feature predict the next-date target?"
+    whetstone_b = whetstone("WHT-LAB-B", "OLS", {}, "LINEAR")
+    whetstone_b["variables"]["features"] = ["x1_b"]
+    whetstone_b["question"] = "Does a near-copy synthetic feature predict the next-date target out of sample?"
+    whetstone_c = whetstone("WHT-LAB-C", "OLS", {}, "TRAIN_MEAN")
+    whetstone_c["variables"]["features"] = ["x1_weak"]
+    whetstone_c["question"] = "Does a weak synthetic feature predict the next-date target out of sample?"
+
     def temper(name, signal, ident):
         return {"schema": "TEMPER_BACKTEST_SPEC_V001", "backtest_id": ident, "fixture": "SYNTHETIC",
                 "question": "Does the synthetic signal survive a simple cost model?",
@@ -126,42 +198,44 @@ def demo(out, max_stage_runs=20):
                 "variables": {"date": "date", "entity": "entity", "price": "price", "signal": signal},
                 "sample": {"start": None, "end": None, "min_entities": 10, "min_dates": 20},
                 "portfolio": {"side": "LONG_SHORT", "quantile": 0.2, "gross": 1.0, "rebalance_days": 1,
-                              "weighting": "EQUAL", "volatility_lookback": None},
+                              "weighting": "EQUAL", "volatility_lookback": None, "hold_mode": "DRIFT"},
                 "costs": {"commission_bps": 0.5, "slippage_bps": 0.5, "short_borrow_bps_per_year": 50.0},
                 "evaluation": {"annualization": 252, "risk_free_rate": 0.0, "trials": 1},
                 "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None},
                 "notes": base_notes}
     specs = root / "specs"
     files = {
-        "crucible": crucible, "whetstone_a": whetstone_a, "whetstone_bc": whetstone_bc,
+        "crucible": crucible, "whetstone_a": whetstone_a, "whetstone_b": whetstone_b,
+        "whetstone_c": whetstone_c,
         "temper_a": temper("temper", "signal", "TMP-LAB-A"),
-        "temper_b": temper("temper", "signal_rev", "TMP-LAB-B"),
     }
+    # A different portfolio rule is a different comparable family. It keeps the
+    # weak strategy out of the strong family's PBO matrix, where a null member
+    # would make the cross-trial Sharpe dispersion meaningless.
+    files["temper_c"] = temper("temper_c", "signal", "TMP-LAB-C")
+    files["temper_c"]["portfolio"] = {**files["temper_c"]["portfolio"], "quantile": 0.3}
+    if experiments > 3:
+        for index in range(experiments - 3):
+            spec = {**whetstone_a, "evaluation_id": f"WHT-LAB-X{index}",
+                    "model": {"primary": "RIDGE", "params": {"alpha": 1.0}},
+                    "variables": {**whetstone_a["variables"], "features": [f"f{index}"]},
+                    "question": f"Variant {index + 1}: does synthetic feature f{index} predict the next-day target?"}
+            files[f"whetstone_x{index}"] = spec
     for name, value in files.items():
         _write(specs / f"{name}.json", value)
     campaign = {
-        "schema": "LAB_CAMPAIGN_V001", "campaign_id": "LAB-DEMO-001", "fixture": "SYNTHETIC",
+        "schema": "LAB_CAMPAIGN_V002", "campaign_id": "LAB-DEMO-001", "fixture": "SYNTHETIC",
         "question": "Can a declared synthetic signal run the full lab chain and be confirmed once?",
         "dataset": {"manifest": "selection/manifest.json", "sha256": selection["sha256"]},
-        "selection": {"policy": "ADAPTIVE_UCB1"},
-        "experiments": [
-            {"id": "EXP-A", "hypothesis_id": "HYP-SYNTH-A", "family": "TREND",
-             "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
-             "tuning": {"grid": {"alpha": [0.001, 0.01, 0.1]}, "minimum_periods": 2},
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
-                       "temper": "specs/temper_a.json"}},
-            {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
-             "review_tier": "STANDARD", "tags": ["synthetic", "reversal"],
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_bc.json",
-                       "temper": "specs/temper_b.json"}},
-            {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
-             "review_tier": "HIGH", "tags": ["synthetic", "reversal"],
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_bc.json",
-                       "temper": "specs/temper_b.json"}},
-        ],
-        "rules": {"max_experiments": 3, "max_stage_runs": max_stage_runs,
-                  "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": 0.5,
+        "selection": {"policy": policy},
+        "experiments": _demo_experiments(experiments),
+        "rules": {"max_experiments": experiments, "max_stage_runs": max_stage_runs,
+                  "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,
                   "max_signal_age_days": 5,
+                  "battle": {"ledger": "battle/ledger.jsonl", "subject": "SYNTH-NEXT-DAY",
+                             "as_of": "2027-01-04", "horizon_end": "2027-01-05",
+                             "forecast": 0.0,
+                             "notes": "Synthetic scalar freeze after confirmation. Not an edge."},
                   "confirmation": {"enabled": True, "manifest": "confirmation/manifest.json"}},
     }
     campaign_path = root / "campaign.json"
@@ -173,7 +247,54 @@ def demo(out, max_stage_runs=20):
             "experiments": [(row["id"], row["status"], row["candidate"]) for row in summary["experiments"]],
             "confirmation": (summary["confirmation"] or {}).get("status", "NOT_RUN"),
             "configurations": summary["ledger"]["configurations"],
-            "pbo": summary["pbo"]["screen"], "tiers": summary["review_tiers"],
+            "pbo": summary["pbo"]["screen"],
+            "battle": (summary.get("battle") or {}).get("status", "NOT_RUN"),
+            "pbo_groups": [(group["group"], group["status"], group.get("screen"),
+                            group.get("pbo"), group.get("experiments"))
+                           for group in summary["pbo"]["groups"]],
+            "candidates": [(row["experiment_id"], row.get("pbo_pass"), row.get("eligible"),
+                            (row.get("final_evaluation") or {}).get("classification"),
+                            (row.get("final_evaluation") or {}).get("trials"))
+                           for row in summary["candidates"]],
+            "tiers": summary["review_tiers"],
+            "authorises": []}
+
+
+def battle_demo(out, experiments=3):
+    """One confirmed synthetic campaign, one frozen state, one forward lifecycle.
+
+    The forward panel is synthetic and the held long names fall. The failure is
+    retained in the scoreboard, the monitoring decision, the memory entry and
+    the export. No market claim follows.
+    """
+    from . import battle_bridge as BRIDGE
+    from . import battle_lifecycle as LIFE
+    root = Path(out)
+    need(not root.exists(), "DEMO_OUTPUT_EXISTS")
+    root.mkdir(parents=True)
+    campaign = root / "lab"
+    campaign_summary = demo(campaign, 40, 0.5, experiments)
+    review = {"schema": BRIDGE.REVIEW_SCHEMA, "looks": [0.25, 0.5, 0.75, 1.0], "alpha": 0.05,
+              "metric": "MEAN_NET_RETURN_VS_EXPECTATION", "min_observations": 5,
+              "max_observations": 20, "stop_rule": "STOP_ACCRUAL",
+              "spending": "OBRIEN_FLEMING"}
+    review_path = root / "review.json"
+    _write(review_path, review)
+    panel, meta, dates, as_of = LIFE.forward_panel(campaign / "run", root / "forward", days=32)
+    lifecycle = LIFE.run(campaign / "run", review=review, paper_notional=1_000_000.0,
+                         panel=panel, meta=meta, out=root / "battle",
+                         memory=str(root / "battle" / "armoury.jsonl"))
+    return {"status": "DEMO_COMPLETE", "campaign": str(campaign),
+            "campaign_confirmation": campaign_summary["confirmation"],
+            "strategy_state_hash": lifecycle["strategy_state_hash"],
+            "strategy_id": lifecycle["strategy_id"],
+            "as_of": as_of, "forward_first_date": dates[0],
+            "fixture": lifecycle["fixture"], "evidential_status": lifecycle["evidential_status"],
+            "realized_strategy_return": lifecycle["realized_strategy_return"],
+            "paper": lifecycle["paper"], "monitoring": lifecycle["monitoring"],
+            "feedback": lifecycle["feedback"]["classification"],
+            "forecasts": lifecycle["forecasts"],
+            "execution_permitted": lifecycle["execution"]["execution_permitted"],
             "authorises": []}
 
 
@@ -198,14 +319,62 @@ def main(argv=None):
     p = sub.add_parser("dataset-build"); p.add_argument("--raw", required=True); p.add_argument("--meta", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("dataset-verify"); p.add_argument("--manifest", required=True)
     p = sub.add_parser("dataset-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("pit-build"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("pit-verify"); p.add_argument("--manifest", required=True)
+    p = sub.add_parser("pit-eligibility"); p.add_argument("--manifest", required=True)
+    p.add_argument("--purpose", default="DEMO", choices=("DEMO", "RETROSPECTIVE_PILOT", "LIVE_PILOT"))
+    p.add_argument("--requires-features", action="store_true")
+    p = sub.add_parser("pit-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("investigation"); p.add_argument("--request", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("campaign-from-handoff")
+    p.add_argument("--handoff", required=True); p.add_argument("--out", required=True)
+    p.add_argument("--campaign-id", required=True); p.add_argument("--question", required=True)
+    p.add_argument("--dataset", required=True); p.add_argument("--dataset-sha256", required=True)
+    p.add_argument("--specs", required=True, help="JSON mapping experiment id to three spec paths")
+    p.add_argument("--rules", required=True, help="JSON budget block")
+    p.add_argument("--fixture", default="SYNTHETIC"); p.add_argument("--memory-root")
+    p.add_argument("--maximum-pbo", type=float)
+    p = sub.add_parser("investigation-verify"); p.add_argument("--handoff", required=True)
+    p = sub.add_parser("evidence-plan"); p.add_argument("--request", required=True); p.add_argument("--catalogue", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("pit-demo"); p.add_argument("--out", required=True)
     p = sub.add_parser("check"); p.add_argument("--manifest", required=True)
     p = sub.add_parser("run"); p.add_argument("--manifest", required=True); p.add_argument("--out", required=True); p.add_argument("--owner", required=True); p.add_argument("--confirm", required=True)
     p = sub.add_parser("status"); p.add_argument("--out", required=True)
     p = sub.add_parser("report"); p.add_argument("--out", required=True)
-    p = sub.add_parser("index"); p.add_argument("--root", required=True)
+    p = sub.add_parser("index"); p.add_argument("--root", required=True); p.add_argument("--kind", default=None)
+    p = sub.add_parser("locks"); p.add_argument("--root", required=True)
+    p = sub.add_parser("recover"); p.add_argument("--out", required=True)
+    p = sub.add_parser("resources"); p.add_argument("--root", required=True)
+    p = sub.add_parser("diagnose"); p.add_argument("--text", required=True)
+    p = sub.add_parser("dataset-custody"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("tiers")
+    p = sub.add_parser("reproduce"); p.add_argument("--left", required=True); p.add_argument("--right", required=True)
+    p = sub.add_parser("repro-record"); p.add_argument("--root", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("repro-verify"); p.add_argument("--root", required=True); p.add_argument("--record", required=True)
+    p = sub.add_parser("reproduce-demo"); p.add_argument("--out", required=True)
+    # The demo needs at least three experiments, so the same floor applies here.
+    p.add_argument("--experiments", type=int, default=3)
+    p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("ledger"); p.add_argument("--path", required=True); p.add_argument("--campaign", required=True)
     p = sub.add_parser("memory"); p.add_argument("--root", required=True); p.add_argument("--text", default=""); p.add_argument("--tag", action="append", default=[])
     p = sub.add_parser("demo"); p.add_argument("--out", required=True)
+    p.add_argument("--experiments", type=int, default=3)
+    p.add_argument("--max-stage-runs", type=int, default=None)
+    p = sub.add_parser("battle-strategy"); p.add_argument("--campaign", required=True)
+    p.add_argument("--review", required=True); p.add_argument("--paper-notional", type=float, required=True)
+    p.add_argument("--out", required=True); p.add_argument("--strategy-id")
+    p.add_argument("--frozen-at"); p.add_argument("--supersedes"); p.add_argument("--revision-reason")
+    p.add_argument("--ledger")
+    p = sub.add_parser("battle-strategy-verify"); p.add_argument("--campaign", required=True)
+    p.add_argument("--strategy", required=True); p.add_argument("--bindings", required=True)
+    p = sub.add_parser("battle-lifecycle"); p.add_argument("--campaign", required=True)
+    p.add_argument("--review", required=True); p.add_argument("--paper-notional", type=float, required=True)
+    p.add_argument("--panel", required=True); p.add_argument("--meta", required=True)
+    p.add_argument("--out", required=True); p.add_argument("--ledger"); p.add_argument("--memory")
+    p.add_argument("--strategy-id"); p.add_argument("--frozen-at")
+    p = sub.add_parser("battle-demo"); p.add_argument("--out", required=True)
+    p.add_argument("--experiments", type=int, default=3)
+    p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("doctor")
     args = parser.parse_args(argv)
     try:
@@ -219,8 +388,53 @@ def main(argv=None):
             manifest, path = D.slice_panel(args.manifest, args.start, args.end, args.out)
             return _print({"status": "BUILT", "manifest": str(path), "sha256": manifest["sha256"],
                            "rows": manifest["rows"], "authorises": []})
+        if args.command == "pit-build":
+            from . import pit
+            manifest, path = pit.build(args.spec, args.out)
+            return _print({"status": "BUILT", "manifest": str(path), "sha256": manifest["sha256"],
+                           "rows": manifest["rows"], "entities": manifest["entities"],
+                           "quality_status": manifest["quality_status"], "authorises": []})
+        if args.command == "pit-verify":
+            return _print(D.verify(args.manifest))
+        if args.command == "pit-eligibility":
+            from . import eligibility
+            result = eligibility.evaluate(args.manifest, args.purpose,
+                                          requires_features=args.requires_features)
+            return _print(result, 0 if result["status"] != "REFUSED" else 2)
+        if args.command == "pit-slice":
+            manifest, path = D.slice_panel(args.manifest, args.start, args.end, args.out)
+            return _print({"status": "BUILT", "manifest": str(path), "scope": manifest["scope"],
+                           "sha256": manifest["sha256"], "rows": manifest["rows"], "authorises": []})
+        if args.command == "campaign-from-handoff":
+            from . import consumer as CO
+            return _print(CO.build(args.handoff, args.out, campaign_id=args.campaign_id,
+                                   question=args.question,
+                                   dataset={"manifest": args.dataset,
+                                            "sha256": args.dataset_sha256},
+                                   specs=_json_arg(args.specs), rules=_json_arg(args.rules),
+                                   fixture=args.fixture, memory_root=args.memory_root,
+                                   maximum_pbo=args.maximum_pbo))
+        if args.command == "investigation":
+            from . import investigation
+            handoff, path = investigation.build(args.request, args.out)
+            return _print({"status": "HANDOFF_WRITTEN", "handoff": str(path),
+                           "readiness": handoff["readiness"], "tier": handoff["review"]["tier"],
+                           "eligibility": handoff["eligibility"]["status"],
+                           "blockers": handoff["blockers"], "authorises": []})
+        if args.command == "investigation-verify":
+            from . import investigation
+            return _print(investigation.verify(args.handoff))
+        if args.command == "evidence-plan":
+            from . import evidence_plan
+            return _print(evidence_plan.plan(args.request, args.catalogue, args.out))
+        if args.command == "pit-demo":
+            from . import evidence_demo
+            return _print(evidence_demo.run(args.out))
         if args.command == "check":
-            return _print(C.check(args.manifest))
+            checked = C.check(args.manifest)
+            # A refused plan is not a ready plan: an owner script or CI job must
+            # not treat exit 0 as approval.
+            return _print(checked, 2 if checked.get("status") == "REFUSED" else 0)
         if args.command == "run":
             return _print(C.run(args.manifest, args.out, args.owner, args.confirm))
         if args.command == "status":
@@ -229,13 +443,91 @@ def main(argv=None):
             print((Path(args.out) / "report.md").read_text(encoding="utf-8"))
             return 0
         if args.command == "index":
-            return _print(C.index(args.root))
+            from . import ops
+            return _print(ops.index(args.root, args.kind))
+        if args.command == "locks":
+            from . import ops
+            return _print(ops.locks(args.root))
+        if args.command == "recover":
+            from . import ops
+            result = ops.recover(args.out)
+            return _print(result, 0 if result["status"] in ("COMPLETE", "RECOVERABLE") else 2)
+        if args.command == "resources":
+            from . import ops
+            return _print(ops.resources(args.root))
+        if args.command == "diagnose":
+            from . import ops
+            return _print(ops.diagnose(args.text))
+        if args.command == "dataset-custody":
+            from src.research.quarry_v1 import dataset_custody
+            return _print(dataset_custody.build(args.spec, args.out))
+        if args.command == "tiers":
+            from src.research.study_readiness_v1 import tiers
+            return _print(tiers.matrix())
+        if args.command == "reproduce":
+            from . import repro
+            result = repro.compare(args.left, args.right)
+            return _print(result, 0 if result["status"] == "SUBSTANTIVE_MATCH" else 2)
+        if args.command == "repro-record":
+            from . import repro
+            return _print(repro.record(args.root, args.out))
+        if args.command == "repro-verify":
+            from . import repro
+            result = repro.verify_record(args.root, args.record)
+            return _print(result, 0 if result["status"] == "SUBSTANTIVE_MATCH" else 2)
+        if args.command == "reproduce-demo":
+            from . import repro
+            root = Path(args.out)
+            root.mkdir(parents=True, exist_ok=False)
+            first = demo(root / "first", args.max_stage_runs, 0.5, args.experiments)
+            second = demo(root / "second", args.max_stage_runs, 0.5, args.experiments)
+            compared = repro.compare(root / "first", root / "second")
+            replayed = repro.reproduce(root / "first")
+            return _print({
+                "status": compared["status"], "plans": [first["plan"], second["plan"]],
+                "same_plan": first["plan"] == second["plan"],
+                "counts": compared["counts"], "differing": compared["differing"],
+                "replay": replayed["status"], "replay_failures": replayed["failures"],
+                "limitations": compared["limitations"], "authorises": []},
+                0 if compared["status"] == "SUBSTANTIVE_MATCH" else 2)
         if args.command == "ledger":
             return _print(L.Ledger(args.path).count(args.campaign))
         if args.command == "memory":
             return _print(M.query(M.load(args.root), args.text, args.tag))
         if args.command == "demo":
-            return _print(demo(args.out))
+            return _print(demo(args.out, args.max_stage_runs, 0.5, args.experiments))
+        if args.command == "battle-strategy":
+            from . import battle_bridge as BRIDGE
+            review = json.loads(Path(args.review).read_text(encoding="utf-8"))
+            strategy, bindings = BRIDGE.build(
+                args.campaign, review=review, paper_notional=args.paper_notional,
+                strategy_id=args.strategy_id, frozen_at=args.frozen_at,
+                supersedes=args.supersedes, revision_reason=args.revision_reason)
+            strategy_path, bindings_path = BRIDGE.write(strategy, bindings, args.out)
+            result = {"status": "STRATEGY_WRITTEN", "strategy": str(strategy_path),
+                      "bindings": str(bindings_path),
+                      "strategy_id": strategy["strategy_id"],
+                      "strategy_state_hash": bindings["strategy_state_hash"],
+                      "fixture": strategy["fixture"],
+                      "checks": bindings["checks"], "authorises": []}
+            if args.ledger:
+                result["frozen"] = BRIDGE.freeze(args.ledger, strategy, bindings)
+            return _print(result)
+        if args.command == "battle-strategy-verify":
+            from . import battle_bridge as BRIDGE
+            strategy = json.loads(Path(args.strategy).read_text(encoding="utf-8"))
+            bindings = json.loads(Path(args.bindings).read_text(encoding="utf-8"))
+            return _print(BRIDGE.verify(args.campaign, strategy, bindings))
+        if args.command == "battle-lifecycle":
+            from . import battle_lifecycle as LIFE
+            review = json.loads(Path(args.review).read_text(encoding="utf-8"))
+            return _print(LIFE.run(args.campaign, review=review,
+                                   paper_notional=args.paper_notional, panel=args.panel,
+                                   meta=args.meta, out=args.out, ledger=args.ledger,
+                                   memory=args.memory, strategy_id=args.strategy_id,
+                                   frozen_at=args.frozen_at))
+        if args.command == "battle-demo":
+            return _print(battle_demo(args.out, args.experiments))
         return _print(doctor())
     except (LabError, ValueError, OSError, KeyError, TypeError) as error:
         return _print({"status": "REFUSED", "reason": str(error), "authorises": []}, 2)

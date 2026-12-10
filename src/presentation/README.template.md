@@ -52,7 +52,9 @@ flowchart TB
 
 ## What exists today
 
-Checked against `main` and GitHub on **24 October 2026**. Software tests establish behaviour, not scientific validity or investment value.
+Checked against the integrated `development/operational-v1` branch (draft PR #50) on **10 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
+
+The research lifecycle is now one connected path rather than separate demonstrations: [Scout](docs/research_lifecycle_v001.md) turns an objective into a validated handoff, a campaign consumer turns that handoff into a declared campaign, [Lab](docs/lab_v1.md) executes Crucible, Whetstone and Temper, and Jev, the Armoury and Battle consume the recorded result. `docs/research_lifecycle_v001.md` is the single architecture and operating reference.
 
 | Capability | Current evidence and limits |
 | --- | --- |
@@ -62,7 +64,10 @@ Checked against `main` and GitHub on **24 October 2026**. Software tests establi
 | **Research memory** | [Graph v1.1](docs/strategy/graph_v1_1_design.md): tested derived joins/suggestions. [R3](docs/strategy/graph_pilot_r3_results.md) was INCONCLUSIVE, AI-assisted and potentially unblinded. R4 is NOT_RUN/unauthorised. No discovery advantage established. |
 | **Source/statistical engineering** | [SEC/XBRL replay](docs/acceleration/phase2_report.md), contracts, reconciliation and [inference feasibility tests](docs/acceleration/phase3_final_report.md). Synthetic checks do not certify historical data or predictability. |
 | **Strategy controls** | Tested freezes, trial ledgers, independent metrics and stage enforcement. EXP001 complete; EXP004 execution-blocked. [Decimal execution ledger](src/research/phase3d/execution.py): synthetic fixtures only. |
-| **Forward observation** | Legacy human-gated paper controls exist; population/execution certification and a validated strategy are missing. No operational paper/live system. |
+| **Forward observation** | Battle V002 freezes one confirmed strategy state, values it forward, records one observation after the horizon, scores and monitors it, and exports an execution boundary that grants nothing. Rehearsed on synthetic data only; no real horizon has closed. |
+| **Research lifecycle** | One canonical conductor (`lab_v1`), one plan hash, one budget reservation, one hash-chained trial ledger, create-once artifacts, recovery and a run index. A whole lifecycle runs offline in `tests/test_research_lifecycle_v1.py`. |
+| **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
+| **Evidence** | Point-in-time panel with four separate clocks, fifteen quality gates, an eligibility grade, review tiers and an investigation handoff. Licensed real data remains blocked on a licence and an owner decision. |
 
 ## Evidence and research results
 
@@ -103,11 +108,13 @@ The [measurement campaign](docs/strategy/measurement_gate_campaign_report.md) fo
 
 ## What comes next
 
-1. Finish and verify Forge generation-and-criticism automation using simulated providers first.
-2. Propose a small, controlled discovery pilot, potentially alongside a competent simple baseline; obtain separate approval for any live run.
-3. Take one hypothesis through The Anvil: predictor, independent outcome, credible source route and material exposure—or precise blockers.
-4. Complete one reproducible **Level A economic investigation** before adding downstream features. Preserve null and negative outcomes.
-5. Advance to historically actionable prediction, cost-aware investment evaluation and forward paper observation only when their prerequisites are met.
+The laboratory is built. What it lacks is real data and a human research decision, not another subsystem.
+
+1. An independent review of the integrated branch (`reports/implementation_v001/HANDOVER_OPUS55.md`), and a correction pass on its findings.
+2. A licensed, delisting-inclusive point-in-time panel: the route, fields, retention terms and owner actions are in [data access](docs/data_access_v002.md). Only the owner can accept a licence or approve the spend.
+3. One ten-experiment real-data campaign under [the pilot protocol](docs/pilot_10_experiment_v001.md), preserving null and negative results and spending the recorded budget.
+4. A two-rater human evaluation of Scout output, which is the only way a measurement-ready rate can exist.
+5. A frozen confirmed strategy carried forward in Battle until its real horizon closes.
 
 These priorities grant no authority. The [full roadmap](docs/strategy/forging_an_edge_roadmap.md) maps stages to code, handoffs and blockers; the [master plan](docs/acceleration/master_plan.md) and owner decisions govern.
 

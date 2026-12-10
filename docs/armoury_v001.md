@@ -19,7 +19,7 @@ python -m src.research.armoury_v1 brief --memory memory.jsonl --hypothesis HYP-0
 Each entry stores:
 
 - `hypothesis_id` — the campaign hypothesis, not a model opinion;
-- `stage` — `CRUCIBLE`, `WHETSTONE`, `TEMPER` or `CAMPAIGN`;
+- `stage` — `CRUCIBLE`, `WHETSTONE`, `TEMPER`, `CAMPAIGN` or `BATTLE` (added 2026-12-10 with Battle V002; the record schema is unchanged);
 - `classification`;
 - `result_sha256`;
 - a short `lesson`;

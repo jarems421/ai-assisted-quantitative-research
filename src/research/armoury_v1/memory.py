@@ -16,7 +16,7 @@ from . import BANNER, ENTRY_SCHEMA, VERSION
 
 ACTORS = {"AGENT_SUMMARY", "SYSTEM_DERIVED"}
 MAX_BYTES = 32 * 1024 * 1024
-STAGES = {"CRUCIBLE", "WHETSTONE", "TEMPER", "CAMPAIGN"}
+STAGES = {"CRUCIBLE", "WHETSTONE", "TEMPER", "CAMPAIGN", "BATTLE"}
 
 
 class ArmouryError(ValueError):
@@ -82,7 +82,11 @@ class Memory:
     def append(self, entry):
         """Append one reviewed-shape entry. The caller supplies no hash or sequence."""
         need(isinstance(entry, dict), "ENTRY_OBJECT")
-        need(set(entry) == {"hypothesis_id", "stage", "classification", "result_sha256", "lesson", "tags", "actor_class"}, "ENTRY_FIELDS")
+        base = {"hypothesis_id", "stage", "classification", "result_sha256", "lesson", "tags", "actor_class"}
+        need(set(entry) in (base, base | {"fingerprint"}), "ENTRY_FIELDS")
+        if "fingerprint" in entry:
+            need(isinstance(entry["fingerprint"], str) and len(entry["fingerprint"]) == 64
+                 and all(c in "0123456789abcdef" for c in entry["fingerprint"]), "ENTRY_FINGERPRINT")
         need(isinstance(entry["hypothesis_id"], str) and entry["hypothesis_id"].strip(), "HYPOTHESIS_ID")
         need(entry["stage"] in STAGES, "STAGE")
         need(isinstance(entry["classification"], str) and entry["classification"].strip(), "CLASSIFICATION")
@@ -136,12 +140,21 @@ class Memory:
         return out
 
     def brief(self, hypothesis_id, *, tags=(), limit=8):
-        """Prior outcomes that may inform a new attempt. Never a decision rule."""
+        """Prior outcomes that may inform a new attempt. Never a decision rule.
+
+        Entries for the same hypothesis come first, then tag-related failures.
+        The related records are kept because they inform design; the exact count
+        makes the distinction visible.
+        """
         entries = self.query(tags=tags, limit=200)
         failed = [x for x in entries if x["classification"] not in
                   {"SUPPORTED_ASSOCIATION", "INCREMENTAL_SKILL_SUPPORTED", "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}]
+        exact = [x for x in failed if x["hypothesis_id"] == hypothesis_id]
+        related = [x for x in failed if x["hypothesis_id"] != hypothesis_id]
+        ordered = exact + related
         return {"schema": VERSION + "_BRIEF", "banner": BANNER, "hypothesis_id": hypothesis_id,
-                "prior_outcomes": failed[:limit], "count": len(failed), "authorises": [],
+                "exact_prior": len(exact), "prior_outcomes": ordered[:limit],
+                "count": len(ordered), "authorises": [],
                 "note": "Retrieved association outcomes only. They do not prove a hypothesis false or true."}
 
 

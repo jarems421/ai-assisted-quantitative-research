@@ -1,8 +1,6 @@
 {
   "tests/opportunity_scout/test_acceptance.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "AccountingAcceptanceTests.test_actual_attempt_counts_are_checked_even_with_six_cards_and_equal_ceilings",
       "AccountingAcceptanceTests.test_actual_effort_differences_within_caps_are_reported_without_rebalancing",
@@ -20,12 +18,12 @@
       "ReadinessAcceptanceTests.test_placeholders_cannot_be_ready_even_with_a_human_feasibility_record",
       "ReadinessAcceptanceTests.test_quality_audit_keeps_structure_feasibility_novelty_and_findings_separate",
       "ReadinessAcceptanceTests.test_wrong_question_assistant_and_later_access_failure_cannot_satisfy_handoff"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_ai_critic_v1.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "AI Critic V001: synthetic fixture cards, critic answers, Jev answers and labels in temporary directories; no model call, network or credential.",
     "declared_tests": [
       "BenchmarkTests.test_injection_cannot_buy_a_ready_recommendation",
       "BenchmarkTests.test_neither_rejection_nor_leniency_is_rewarded",
@@ -65,12 +63,12 @@
       "PolicyTests.test_recommendations_change_nothing_and_are_write_once",
       "PolicyTests.test_reject_needs_first_pass_and_adversarial_agreement_on_the_same_requirement",
       "PolicyTests.test_unknown_never_becomes_pass_or_fail"
-    ]
+    ],
+    "reason": "AI Critic V001: synthetic fixture cards, critic answers, Jev answers and labels in temporary directories; no model call, network or credential.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_critic_providers_v001.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Critic provider adapters V001: fictional Codex JSONL streams and Gemini responses, injected transports and an in-process fake HTTPS origin handler; no process, socket, credential or account directory. Credential screen V002 tests use fictional credential shapes assembled at runtime and read the frozen critic rubric texts unchanged.",
     "declared_tests": [
       "CodexTests.test_duplicate_completion_of_one_agent_message_id_never_passes",
       "CodexTests.test_environment_arguments_and_preflight",
@@ -90,12 +88,12 @@
       "TransportTests.test_every_redirect_is_refused_before_any_cross_origin_request",
       "TransportTests.test_only_the_documented_https_host_is_sent_the_key",
       "TransportTests.test_plain_urllib_would_forward_the_key_to_a_cross_origin_redirect"
-    ]
+    ],
+    "reason": "Critic provider adapters V001: fictional Codex JSONL streams and Gemini responses, injected transports and an in-process fake HTTPS origin handler; no process, socket, credential or account directory. Credential screen V002 tests use fictional credential shapes assembled at runtime and read the frozen critic rubric texts unchanged.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_evaluation.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "CLITests.test_complete_operator_assisted_workflow_uses_real_importer",
       "CLITests.test_import_status_reports_the_completed_attempt_with_later_attempts_pending",
@@ -109,12 +107,12 @@
       "EvaluationTests.test_shadow_metrics_stay_unknown_without_independent_labels",
       "EvaluationTests.test_synthetic_reviews_cannot_be_passed_off_as_actual_human_labels",
       "EvaluationTests.test_wrong_seal_or_changed_card_content_is_refused"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_exploratory_runner_v001.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Exploratory FORGE runner V001: fake CLI replaying the real 2.1.302 stream vocabulary, temporary archives and a temporary fictional home; no process, network, credential or real account directory. Stream review V002: allowed_warning accepted only with isUsingOverage false; rejected, unknown, missing, overage and absent rate-limit events still fail closed.",
     "declared_tests": [
       "AuthorisationTests.test_refuses_incomplete_or_altered_authorisation_and_consumes_nothing",
       "BoundaryTests.test_cli_status_and_bad_plan_start_no_process",
@@ -159,12 +157,12 @@
       "StreamTests.test_deviations_stop_without_cards_or_retry",
       "StreamTests.test_timeout_and_post_run_drift_are_final",
       "StreamTests.test_unusable_answer_is_kept_invalid_and_budget_overrun_is_honest"
-    ]
+    ],
+    "reason": "Exploratory FORGE runner V001: fake CLI replaying the real 2.1.302 stream vocabulary, temporary archives and a temporary fictional home; no process, network, credential or real account directory. Stream review V002: allowed_warning accepted only with isUsingOverage false; rejected, unknown, missing, overage and absent rate-limit events still fail closed.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_hosted_readiness_v001.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "HostedReadinessProposalTests.test_check_cli_is_read_only_and_preserves_exact_artifacts",
       "HostedReadinessProposalTests.test_documented_shape_inspired_but_fictional_wrapper_is_not_native_acceptance",
@@ -175,12 +173,12 @@
       "HostedReadinessProposalTests.test_one_call_protocol_retains_r3_and_does_not_approve_missing_branches",
       "HostedReadinessProposalTests.test_package_reconstructs_exact_bytes_and_remains_unbound",
       "HostedReadinessProposalTests.test_removed_write_action_is_rejected_before_validation_without_mutation"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_n1_admission.py": {
     "baseline_ci": false,
-    "runner": "scout",
-    "reason": "Reviewed N1 V001 receiving contract: fictional V003 bytes/reviews, virtual observation windows, temporary bindings and fail-closed native refusal under existing Scout guards; no live observer/account/runtime claim.",
     "declared_tests": [
       "AdmissionTests.test_changed_originals_reviews_sources_and_missing_evidence_are_refused",
       "AdmissionTests.test_complete_baseline_owned_start_and_post_drain_cooldown",
@@ -194,23 +192,23 @@
       "AdmissionTests.test_runtime_policy_plan_consent_and_reservation_gates",
       "AdmissionTests.test_short_baseline_stale_missing_sequence_future_and_nonfinite_stop",
       "AdmissionTests.test_unknown_start_identity_cleanup_and_no_restart"
-    ]
+    ],
+    "reason": "Reviewed N1 V001 receiving contract: fictional V003 bytes/reviews, virtual observation windows, temporary bindings and fail-closed native refusal under existing Scout guards; no live observer/account/runtime claim.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_n1_collector_bindings.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "N1BindingTests.test_bad_bindings_or_consent_never_launch_or_consume",
       "N1BindingTests.test_changed_system_bytes_and_dirty_cwd_are_rejected",
       "N1BindingTests.test_native_templates_cannot_enter_fixture_launcher",
       "N1BindingTests.test_unchanged_review_proposal_and_unknown_native_semantics"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_n1_preflight_monitor.py": {
     "baseline_ci": false,
-    "runner": "scout",
-    "reason": "PR #15 reviewed fictional OS-event records, virtual clocks and mocked metadata/process APIs under v004_checks guards. Windows and Linux portable fixtures only; no native watcher, account sampling or live-validation claim.",
     "declared_tests": [
       "ObserverTests.test_changed_bytes_chain_sequence_and_timestamp_rejected",
       "ObserverTests.test_cli_cannot_accept_auth_executable_or_argv",
@@ -229,36 +227,36 @@
       "ObserverTests.test_stale_missing_unknown_or_extra_events_stop",
       "ObserverTests.test_v003_producer_reader_receipt_and_fixed_path_agree",
       "ObserverTests.test_virtual_end_to_end_normal_window_and_adversarial_failures"
-    ]
+    ],
+    "reason": "PR #15 reviewed fictional OS-event records, virtual clocks and mocked metadata/process APIs under v004_checks guards. Windows and Linux portable fixtures only; no native watcher, account sampling or live-validation claim.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_n1_preflight_v004.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Prospective metadata observer V004: fictional streams, mocked virtual reader and immutable historical-source pins; no real observation, account sampling or process launch.",
     "declared_tests": [
       "ProspectiveObserverTests.test_native_launch_remains_disabled",
       "ProspectiveObserverTests.test_new_contract_rejects_all_historical_headers_and_paths",
       "ProspectiveObserverTests.test_new_reader_retains_existing_virtual_safety_and_cooldown_regressions",
       "ProspectiveObserverTests.test_reader_is_exact_versioned_copy_and_historical_sources_are_pinned",
       "ProspectiveObserverTests.test_registered_v003_gap_remains_invalid_in_fictional_timing_replay"
-    ]
+    ],
+    "reason": "Prospective metadata observer V004: fictional streams, mocked virtual reader and immutable historical-source pins; no real observation, account sampling or process launch.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_n1_readiness.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "NativeReadinessTests.test_account_plan_cannot_impersonate_a_passed_window",
       "NativeReadinessTests.test_missing_fixture_or_mismatched_verification_is_rejected",
       "NativeReadinessTests.test_missing_owner_consent_and_fixture_success_cannot_enable_native",
       "NativeReadinessTests.test_registry_cannot_dirty_sterile_working_directory",
       "NativeReadinessTests.test_runtime_contract_consistency_is_not_authority"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_prompt_research.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "EvaluationResearchTests.test_balanced_frozen_order_and_fixed_denominators",
       "EvaluationResearchTests.test_duplicate_flags_are_not_scientific_novelty_or_M_decisions",
@@ -277,12 +275,12 @@
       "PromptResearchTests.test_same_lane_inputs_cutoff_and_full_schema_without_runtime_cap",
       "PromptResearchTests.test_v004_packages_and_default_prompt_inputs_remain_unchanged",
       "PromptResearchTests.test_valid_fictional_outputs_use_original_semantic_validator"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_research_pipeline_v001.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Research OS pipeline V001: offline end-to-end with fake Claude CLI, fake Codex JSONL and administrative commands through the bounded admin path, fake Gemini transport (and an in-process fake HTTPS origin handler) and SYNTHETIC FIXTURE critic answers in temporary directories; socket and process creation denied; no credential or account directory. Finalisation V002 tests crash only through patched in-process record writes; execution provenance reads fictional .git metadata files under a temporary directory and the checkout's own metadata, never launching git. Finalisation verification tests mutate copies of a synthetic run under the temporary directory only.",
     "declared_tests": [
       "BoundaryTests.test_a_redirect_never_carries_the_key_off_the_documented_host",
       "BoundaryTests.test_api_key_login_and_unattested_billing_stop_before_dispatch",
@@ -322,12 +320,12 @@
       "HardeningTests.test_first_executable_passing_never_authorises_a_failing_second",
       "HardeningTests.test_http_protocol_errors_become_recorded_transport_faults",
       "HardeningTests.test_identical_configuration_reuses_one_successful_preflight"
-    ]
+    ],
+    "reason": "Research OS pipeline V001: offline end-to-end with fake Claude CLI, fake Codex JSONL and administrative commands through the bounded admin path, fake Gemini transport (and an in-process fake HTTPS origin handler) and SYNTHETIC FIXTURE critic answers in temporary directories; socket and process creation denied; no credential or account directory. Finalisation V002 tests crash only through patched in-process record writes; execution provenance reads fictional .git metadata files under a temporary directory and the checkout's own metadata, never launching git. Finalisation verification tests mutate copies of a synthetic run under the temporary directory only.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_scan_v001.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Opportunity Scout scan V001 operator command: offline, reusing the pipeline fixtures (fake Claude CLI with administrative commands, fake Codex JSONL and bounded admin path, fake Gemini transport, SYNTHETIC FIXTURE critic answers) in temporary directories; socket and process creation denied; no credential, account directory or real archive. Development-account file changes are simulated inside the temporary home.",
     "declared_tests": [
       "ScanTests.test_blockers_stop_before_anything_is_claimed",
       "ScanTests.test_check_starts_only_administrative_commands_and_summarises_the_exact_plan",
@@ -337,12 +335,12 @@
       "ScanTests.test_existing_plan_like_pilot_002_runs_unchanged",
       "ScanTests.test_generation_budget_risk_is_reported_and_frozen_boundaries_hold",
       "ScanTests.test_wrong_or_missing_confirmation_starts_nothing"
-    ]
+    ],
+    "reason": "Opportunity Scout scan V001 operator command: offline, reusing the pipeline fixtures (fake Claude CLI with administrative commands, fake Codex JSONL and bounded admin path, fake Gemini transport, SYNTHETIC FIXTURE critic answers) in temporary directories; socket and process creation denied; no credential, account directory or real archive. Development-account file changes are simulated inside the temporary home.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_scout.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "ScoutTests.test_another_git_worktree_is_outside_scout_archive_scope",
       "ScoutTests.test_contradicted_assertion_is_preserved_and_never_promoted",
@@ -382,12 +380,12 @@
       "ScoutTests.test_three_lane_contexts_are_independent",
       "ScoutTests.test_unknown_cost_and_review_time_remain_unknown",
       "ScoutTests.test_unsafe_paths_output_overwrites_and_unterminated_event_fail_closed"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_shadow_review.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Jev shadow review after generation: synthetic fixture archives, Jev answers and labels in temporary directories; no provider call, network or credential.",
     "declared_tests": [
       "ShadowReviewTests.test_cli_imports_a_saved_response_unchanged_and_never_repairs_it",
       "ShadowReviewTests.test_cli_label_packet_and_compare_round_trip",
@@ -402,12 +400,12 @@
       "ShadowReviewTests.test_packet_seals_every_reviewer_facing_field",
       "ShadowReviewTests.test_trace_from_generation_to_handoff_with_jev_in_shadow",
       "ShadowReviewTests.test_without_labels_only_missing_records_are_reported"
-    ]
+    ],
+    "reason": "Jev shadow review after generation: synthetic fixture archives, Jev answers and labels in temporary directories; no provider call, network or credential.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v003.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "AdapterTests.test_account_env_is_child_only_and_drops_all_credential_provider_and_ide_overrides",
       "AdapterTests.test_actual_argv_fresh_context_medium_tools_and_machine_output",
@@ -441,12 +439,12 @@
       "ComparisonTests.test_template_false_approval_wrong_model_changed_files_and_future_dates_are_refused",
       "ComparisonTests.test_twelve_mocked_attempts_have_fresh_frozen_inputs_and_no_redispatch",
       "ComparisonTests.test_v003_human_review_contract_requires_independence_and_keeps_fixture_labels_separate"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v004_assurance.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "JournalAssuranceTests.test_complete_consumption_suffix_removal_is_detected",
       "JournalAssuranceTests.test_complete_result_suffix_removal_is_detected",
@@ -455,12 +453,12 @@
       "JournalAssuranceTests.test_original_handle_cannot_reselect_after_finish_interruption",
       "JournalAssuranceTests.test_raw_evidence_survives_evaluation_interruption",
       "JournalAssuranceTests.test_submission_witness_mutation_fails_closed"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v004_budget_review.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "CombinedBudgetReviewTests.test_active_prospective_protocol_and_accounting_do_not_drift",
       "CombinedBudgetReviewTests.test_all_three_input_categories_and_output_count_once",
@@ -473,12 +471,12 @@
       "CombinedBudgetReviewTests.test_output_guide_does_not_become_a_new_output_ceiling_or_target",
       "CombinedBudgetReviewTests.test_subscription_billing_and_provider_completeness_are_never_inferred",
       "CombinedBudgetReviewTests.test_unknown_thinking_does_not_invalidate_observed_total_output"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v004_diagnostics.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "DiagnosticsTests.test_cached_usage_is_counted_once_from_terminal_not_repeated_chunks",
       "DiagnosticsTests.test_designated_auth_status_and_error_type_are_recognised",
@@ -500,12 +498,12 @@
       "DiagnosticsTests.test_timeout_and_auth_failure_stop_remaining_probe_slots_without_retry",
       "DiagnosticsTests.test_type_mismatch_is_exposed_without_private_error_messages_or_repair",
       "DiagnosticsTests.test_uuids_plugin_names_and_generated_auth_text_never_imply_auth_failure"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v004_monitoring.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "MonitoringReviewTests.test_account_snapshot_never_opens_or_hashes_credential_contents",
       "MonitoringReviewTests.test_changed_file_and_replacement_are_guard_failures_without_attribution",
@@ -517,12 +515,12 @@
       "MonitoringReviewTests.test_same_size_and_times_do_not_prove_equal_contents",
       "MonitoringReviewTests.test_separate_development_process_contaminates_quiet_window",
       "MonitoringReviewTests.test_unobservable_or_incomplete_path_coverage_cannot_pass"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v004_r3.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "R3JournalPackageTests.test_complete_fictional_schedule_independent_component_and_condition_oracle",
       "R3JournalPackageTests.test_elevated_format_failure_consumed_then_next_frozen_slot",
@@ -554,12 +552,12 @@
       "R3TelemetryTests.test_emergency_evidence_survives_later_conflict_and_final_below_live",
       "R3TelemetryTests.test_no_live_meter_is_not_zero_or_measurement_failure",
       "R3TelemetryTests.test_untrusted_source_or_changed_session_cannot_issue_numeric_cancellation"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
   },
   "tests/opportunity_scout/test_v004_readiness.py": {
     "baseline_ci": true,
-    "runner": "scout",
-    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "declared_tests": [
       "ReadinessTests.test_60000_inclusive_and_output_guide_not_cap",
       "ReadinessTests.test_all_twelve_and_lane_validations_keep_fixed_denominators",
@@ -614,12 +612,169 @@
       "RecordedContractTests.test_old_frozen_directories_refused_for_new_output",
       "RecordedContractTests.test_surplus_stringified_and_duplicate_key_output_is_not_normalised",
       "RecordedContractTests.test_unknown_usage_and_numeric_bool_are_not_compliant"
-    ]
+    ],
+    "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
+    "runner": "scout"
+  },
+  "tests/test_armoury_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "ArmouryTests.test_duplicate_result_hash_is_not_a_second_finding",
+      "ArmouryTests.test_record_query_and_brief",
+      "ArmouryTests.test_tamper_and_bad_actor_are_refused"
+    ],
+    "reason": "Armoury V001 on synthetic stage results: hash-chained append, retrieval, brief, tamper refusal and refusal of a HUMAN actor label. No network, process creation, human record or live evidence.",
+    "runner": "additional"
+  },
+  "tests/test_battle_lab_bridge.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "BridgeTests.test_changed_handoff_or_status_is_refused",
+      "BridgeTests.test_freeze_is_create_once_and_a_revision_needs_a_supersede",
+      "BridgeTests.test_ineligible_candidate_is_refused",
+      "BridgeTests.test_state_preserves_the_confirmed_configuration",
+      "BridgeTests.test_verification_rederives_the_exact_state",
+      "ForwardPanelTests.test_generated_panel_is_forward_and_labelled_synthetic",
+      "LifecycleTests.test_lifecycle_keeps_the_forward_failure_visible",
+      "LifecycleTests.test_panel_that_reaches_the_decision_date_is_refused"
+    ],
+    "reason": "Confirmed-strategy bridge and prospective lifecycle on a synthetic campaign fixture built to the recorded Lab schema: every strategy-state field is read from a recorded artifact or the declared review file, a changed handoff or unconfirmed campaign refuses, a revision needs a supersede, verification re-derives the exact state, and the lifecycle freezes the state, scores a declared forecast family, monitors, writes memory and exports a non-authorising boundary once. No real data, provider call, capital or order.",
+    "runner": "additional"
+  },
+  "tests/test_battle_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "BattleTests.test_duplicate_and_backdated_freeze_refused",
+      "BattleTests.test_freeze_elapsed_observation_and_metrics",
+      "BattleTests.test_live_backfill_is_refused",
+      "BattleTests.test_tamper_and_second_observation_refused"
+    ],
+    "reason": "Battle V001 on synthetic forecasts: freeze, early-observation refusal, elapsed observation, metrics, duplicate refusal, backdated freeze refusal and tamper detection. No market feed, capital or order.",
+    "runner": "additional"
+  },
+  "tests/test_battle_v2.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "BoundPaperTests.test_paper_result_binds_the_strategy_state",
+      "ContractTests.test_campaign_hold_mode_is_recorded_and_only_drift_is_valued",
+      "ContractTests.test_forecast_representation_must_match_its_payload",
+      "ContractTests.test_observation_before_horizon_and_future_observation_refused",
+      "ContractTests.test_retrospective_state_may_be_frozen_after_as_of_but_live_may_not",
+      "ContractTests.test_revision_requires_supersedes_and_reason",
+      "ContractTests.test_strategy_refuses_weight_that_disagrees_with_its_rule",
+      "ContractTests.test_strategy_state_hash_is_path_independent_and_tamper_evident",
+      "ContractTests.test_v001_ledger_replays_and_v001_forecast_still_freezes",
+      "DemoTests.test_demo_end_to_end_keeps_the_prospective_failure",
+      "FamilyTests.test_family_kind_and_size_mismatch_refused",
+      "FamilyTests.test_family_members_must_share_subject_and_horizon",
+      "FamilyTests.test_family_quantile_grid_must_match",
+      "FamilyTests.test_family_size_is_declared_and_enforced",
+      "FamilyTests.test_family_with_only_missing_members_is_reported",
+      "FamilyTests.test_missing_outcome_is_explicit_and_counted",
+      "FeedbackAndExportTests.test_export_detects_tampering",
+      "FeedbackAndExportTests.test_export_is_versioned_and_cannot_authorise_execution",
+      "FeedbackAndExportTests.test_export_lists_pending_and_missing_forecasts",
+      "FeedbackAndExportTests.test_export_refuses_a_board_that_is_not_rederived",
+      "FeedbackAndExportTests.test_feedback_and_jev_carry_coverage_and_pending",
+      "FeedbackAndExportTests.test_feedback_classifies_failure_without_calling_it_mechanism_failure",
+      "FeedbackAndExportTests.test_prospective_aligned_requires_no_missing_outcome",
+      "MonitoringTests.test_alert_is_not_mechanism_failure_and_strategy_is_unchanged",
+      "MonitoringTests.test_boundaries_control_family_wise_error_by_simulation",
+      "MonitoringTests.test_boundary_is_conservative_early_and_ordered",
+      "MonitoringTests.test_declared_boundary_does_not_control_error_under_autocorrelation",
+      "MonitoringTests.test_dependence_diagnostics_are_reported_without_claiming_alpha",
+      "MonitoringTests.test_deterioration_crosses_and_stop_accrual_blocks_new_forecasts",
+      "MonitoringTests.test_improving_strategy_continues",
+      "MonitoringTests.test_monitoring_refuses_another_strategys_paper",
+      "MonitoringTests.test_plan_uses_declared_looks_and_refuses_a_missing_full_look",
+      "PaperTests.test_benchmark_exposure_and_attribution_are_reported",
+      "PaperTests.test_drifted_weights_and_rebalance_costs_are_accounted",
+      "PaperTests.test_forward_window_retrain_and_unadjusted_panel_refused",
+      "PaperTests.test_liquidity_cap_uses_the_declared_paper_notional",
+      "PaperTests.test_missing_price_and_no_fill",
+      "PaperTests.test_panel_date_must_be_iso",
+      "PaperTests.test_result_is_write_once_and_reproducible",
+      "ScoringTests.test_brier_and_direction_scoring",
+      "ScoringTests.test_crps_normal_matches_published_closed_form",
+      "ScoringTests.test_crps_quantiles_converges_to_the_normal_closed_form",
+      "ScoringTests.test_crps_quantiles_matches_a_hand_computed_grid",
+      "ScoringTests.test_family_gap_requires_a_comparable_family",
+      "ScoringTests.test_missing_outcome_never_enters_a_score",
+      "ScoringTests.test_pinball_loss_is_asymmetric_and_median_equals_mae",
+      "ScoringTests.test_pit_is_uniform_for_a_calibrated_forecast_and_biased_otherwise",
+      "ScoringTests.test_quantile_crps_integrates_the_declared_probability_grid",
+      "ScoringTests.test_quantile_grids_are_separate_score_groups",
+      "ScoringTests.test_rank_ic_detects_order_and_reversal",
+      "ScoringTests.test_scoreboard_refuses_to_pool_different_subjects",
+      "ScoringTests.test_scoreboard_scopes_to_one_strategy_and_keeps_fixtures_separate"
+    ],
+    "reason": "Battle V002 on synthetic fixtures: frozen strategy state, typed forecasts, declared forecast families, missing-outcome accounting, proper scoring against the normal closed form, group-sequential boundaries verified by simulation, forward paper accounting, pre-declared monitoring, memory feedback and the execution boundary. No market feed, capital, order or provider call.",
+    "runner": "additional"
+  },
+  "tests/test_campaign_connected_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "ConnectedTests.test_another_valid_export_cannot_replace_native_operator_input",
+      "ConnectedTests.test_changed_code_and_native_reference_require_reconciliation",
+      "ConnectedTests.test_changed_package_export_completion_and_checkpoint_are_refused",
+      "ConnectedTests.test_incomplete_retrieval_does_not_produce_connected_checkpoint",
+      "ConnectedTests.test_mismatched_source_campaign_branch_and_card_identity_refused",
+      "ConnectedTests.test_missing_completion_is_not_reconstructed_from_sealed_package",
+      "ConnectedTests.test_one_command_native_chain_keeps_same_original_and_human_blockers",
+      "ConnectedTests.test_read_only_reconstruction_seal_and_no_native_replay",
+      "ConnectedTests.test_stale_native_completion_is_observed_without_replaying_one_shots",
+      "ConnectedTests.test_unready_card_cannot_gain_anvil_candidate_from_completed_retrieval"
+    ],
+    "reason": "Connected campaign rehearsal on fictional standalone archives only: native Source Retrieval with injected in-memory transport, native custody completion, Quarry export, deterministic Jev and existing operator/Discovery blockers. Denies real network/process/transport; no real approval, acquisition, provider or research. Native custody is mandatory; no dependency skip or relaxation of the restricted runner. Windows GetShortPathNameW reads only the owned scratch directory's alias (no links, account reads or machine changes). Covers exact lineage, missing completion, changed packages, wrong export, incomplete retrieval, code drift, no replay and READY/branch gates.",
+    "runner": "additional"
+  },
+  "tests/test_campaign_continuity_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CampaignTests.test_campaign_chain_truncation_manifest_tamper_and_stale_lock_refused",
+      "CampaignTests.test_card_hash_version_and_native_branch_must_match",
+      "CampaignTests.test_changed_code_keeps_reports_readable_but_refuses_mutation",
+      "CampaignTests.test_completed_quarry_jev_continuation_is_referenced_without_native_replay",
+      "CampaignTests.test_current_scout_stop_overrides_an_old_ready_native_report",
+      "CampaignTests.test_duplicate_activity_and_branch_conflicts_do_not_append_or_reexecute",
+      "CampaignTests.test_guard_blocks_network_process_and_foreign_writes",
+      "CampaignTests.test_incubate_provisional_boundary_does_not_require_or_create_ready",
+      "CampaignTests.test_interrupted_campaign_observation_reconstructs_without_native_replay",
+      "CampaignTests.test_multiple_completed_runs_are_ambiguous_independent_of_attachment_order",
+      "CampaignTests.test_native_code_change_is_not_accepted_as_a_new_observation",
+      "CampaignTests.test_native_report_and_journal_tamper_never_become_valid_activity",
+      "CampaignTests.test_native_working_copy_review_can_advance_without_changing_original",
+      "CampaignTests.test_path_escape_and_invalid_campaign_location_refused",
+      "CampaignTests.test_stale_artifact_isolated_from_other_branch",
+      "CampaignTests.test_status_final_are_deterministic_and_read_only_without_native_operations",
+      "CampaignTests.test_two_branches_exact_identity_and_distinct_blockers_no_science_inferred",
+      "CampaignTests.test_unfinished_native_invocation_and_missing_receipt_are_not_replayed"
+    ],
+    "reason": "Campaign continuity V001 on temporary synthetic Scout/operator records only. No native replay, provider, network, process or credential access; tests deny external effects, preserve references and cover interrupted observation, drift and branch isolation.",
+    "runner": "additional"
+  },
+  "tests/test_campaign_evidence_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CampaignEvidenceTests.test_changed_native_completion_and_ambiguous_runs_remain_unresolved",
+      "CampaignEvidenceTests.test_duplicate_attempt_and_activity_conflicts_refused",
+      "CampaignEvidenceTests.test_interrupted_attempt_needs_native_verified_finalisation",
+      "CampaignEvidenceTests.test_legacy_bindings_companion_tamper_truncation_and_stale_lock",
+      "CampaignEvidenceTests.test_native_quarry_jev_and_discovery_reused_without_fake_source_link",
+      "CampaignEvidenceTests.test_negative_and_uncertain_statuses_are_not_collapsed",
+      "CampaignEvidenceTests.test_operator_human_wait_and_missing_ready_never_create_candidate",
+      "CampaignEvidenceTests.test_rehearsal_refusal_and_native_anvil_preview_are_explicit",
+      "CampaignEvidenceTests.test_source_result_receipt_body_and_journal_tampering_isolated",
+      "CampaignEvidenceTests.test_stale_card_and_code_refuse_mutation_without_rewriting_native_history",
+      "CampaignEvidenceTests.test_status_cli_and_refusals_are_deterministic_read_only_and_guarded",
+      "CampaignEvidenceTests.test_valid_native_reference_idempotent_and_campaign_bytes_unchanged",
+      "CampaignEvidenceTests.test_wrong_campaign_branch_card_version_and_archive_are_refused"
+    ],
+    "reason": "Campaign evidence companion V001: fictional native Source Retrieval records with injected transport, native synthetic offline operator stages and temporary standalone archives. No source/provider dispatch in production/rehearsal; tests deny network/process and probe the existing audit boundary. No real human scope, review, approval or private record. Covers immutable references, negative/finalised outcomes, custody seam, checklist blockers, stale/tampered records, ambiguity and branch isolation.",
+    "runner": "additional"
   },
   "tests/test_capabilities.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic population identity/pause failures; real paused entrypoints stop before transport.",
     "declared_tests": [
       "PauseTests.test_exp004_entrypoints_stop_before_io_credentials_or_network",
       "PauseTests.test_malformed_pause_file_fails_closed",
@@ -631,20 +786,20 @@
       "PopulationTests.test_order_independent_exact_population",
       "PopulationTests.test_pruning_and_equal_count_substitution_fail",
       "PopulationTests.test_unknown_capability_and_partial_evidence_fail"
-    ]
+    ],
+    "reason": "Synthetic population identity/pause failures; real paused entrypoints stop before transport.",
+    "runner": "additional"
   },
   "tests/test_congress_parquet_local.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "PyArrow and DuckDB on temporary fictional tables; no lake credentials.",
     "declared_tests": [
       "CongressionalParquetTests.test_real_arrow_naive_utc_conversion_and_duckdb_version_query"
-    ]
+    ],
+    "reason": "PyArrow and DuckDB on temporary fictional tables; no lake credentials.",
+    "runner": "additional"
   },
   "tests/test_congress_sprint.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "CongressSprintTests.test_confirmation_and_unfrozen_outcomes_denied",
       "CongressSprintTests.test_future_contributor_is_descriptive_only_and_filtered",
@@ -656,22 +811,55 @@
       "CongressSprintTests.test_same_security_entry_dedup_later_date_retained",
       "CongressSprintTests.test_second_later_open_after_modeled_eod_weekend_holiday_dst",
       "CongressSprintTests.test_source_matching_cannot_hide_action_or_date_disagreement"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_crucible_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CrucibleTests.test_cli_demo_is_synthetic_only",
+      "CrucibleTests.test_dataset_tamper_after_plan_is_refused",
+      "CrucibleTests.test_difference_in_means_profile",
+      "CrucibleTests.test_future_information_is_excluded_not_used",
+      "CrucibleTests.test_logit_profile",
+      "CrucibleTests.test_missing_value_refuse_policy",
+      "CrucibleTests.test_opposite_direction_is_contradicted",
+      "CrucibleTests.test_rank_deficient_design_is_refused",
+      "CrucibleTests.test_result_is_never_overwritten",
+      "CrucibleTests.test_supported_association_and_byte_reproduction",
+      "CrucibleTests.test_unknown_spec_field_is_refused"
+    ],
+    "reason": "Crucible V001 on synthetic CSV fixtures only: OLS, logit and difference in means; hash-bound plan and dataset; point-in-time exclusion; missingness, rank deficiency and overwrite refusals; byte-identical reproduction. No network, process creation, real data or owner record.",
+    "runner": "additional"
   },
   "tests/test_custom_exp002.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Pure synthetic publication visibility/ambiguity inputs.",
     "declared_tests": [
       "DisclosedVisibilityTests.test_backdated_observation_does_not_enter_before_publication",
       "DisclosedVisibilityTests.test_future_prefix_and_ambiguous_points",
       "DisclosedVisibilityTests.test_weekend_cutoff_and_delayed_observation"
-    ]
+    ],
+    "reason": "Pure synthetic publication visibility/ambiguity inputs.",
+    "runner": "additional"
+  },
+  "tests/test_dataset_custody_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CustodyTests.test_create_once",
+      "CustodyTests.test_custody_id_must_bind_dataset_and_version",
+      "CustodyTests.test_dataset_manifest_binds_the_record",
+      "CustodyTests.test_missing_fields_refused",
+      "CustodyTests.test_non_canonical_bytes_refused",
+      "CustodyTests.test_prohibited_use_is_recorded_not_hidden",
+      "CustodyTests.test_record_verify_and_rights",
+      "CustodyTests.test_terms_check_date_required"
+    ],
+    "reason": "Dataset-level custody V001: synthetic custody records in temporary directories; create-once, canonical form, rights refusal and manifest binding to the record hash. No vendor call or download.",
+    "runner": "additional"
   },
   "tests/test_discovery_lab.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "AnvilCrucibleBoundaryTests.test_current_campaign_authority_checks_existence_not_scope",
       "AnvilCrucibleBoundaryTests.test_current_clean_m_checklist_does_not_establish_a_falsifiable_study",
@@ -745,12 +933,39 @@
       "ReviewCorrectionTests.test_v001_gross_claim_with_evidenced_review_replays_but_cannot_support_a_new_pass",
       "ReviewCorrectionTests.test_v001_m_approval_is_never_promoted_to_a_v002_pass",
       "ReviewCorrectionTests.test_v001_source_revision_with_not_evidenced_review_replays_but_new_review_is_blocked"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_docs_index.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "DocsIndexTests.test_catalogue_extracts_title_date_summary_and_version",
+      "DocsIndexTests.test_check_accepts_a_current_index_and_rejects_staleness",
+      "DocsIndexTests.test_check_reports_a_broken_local_link",
+      "DocsIndexTests.test_render_lists_every_document_once_and_groups_older_versions",
+      "DocsIndexTests.test_repository_index_is_current_and_complete",
+      "DocsIndexTests.test_search_ranks_title_matches_and_finds_body_text"
+    ],
+    "reason": "Generated documentation index, local-link check and Markdown search over a temporary corpus and the tracked docs; no network, process, private data or human judgment.",
+    "runner": "public"
+  },
+  "tests/test_evidence_plan_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "PlanTests.test_access_ceiling_excludes_institutional",
+      "PlanTests.test_institutional_route_is_listed_but_unconfirmed",
+      "PlanTests.test_matches_documented_personal_source",
+      "PlanTests.test_no_known_source_is_named",
+      "PlanTests.test_non_point_in_time_is_refused_for_a_pit_requirement",
+      "PlanTests.test_plan_is_create_once_and_deterministic",
+      "PlanTests.test_unknown_feature_is_rejected_not_ignored"
+    ],
+    "reason": "Offline source planning: a fictional three-source catalogue in a temporary directory; access ceilings, institutional eligibility flags, no-known-source and create-once. No request, credential or network.",
+    "runner": "additional"
   },
   "tests/test_exp001.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic metric/calendar/parser inputs; private integration class explicitly excluded.",
     "declared_tests": [
       "FinalTestIntegrationTests.test_exactly_one_event_backed_close_for_each_test_session",
       "FinalTestIntegrationTests.test_existing_development_validation_outputs_and_definitions_unchanged",
@@ -779,44 +994,44 @@
     ],
     "exclude": {
       "FinalTestIntegrationTests": "Private raw EXP001 inputs; setUpClass calls process(workspace), rewriting canonical processed results/report. Never import this class via execution."
-    }
+    },
+    "reason": "Synthetic metric/calendar/parser inputs; private integration class explicitly excluded.",
+    "runner": "additional"
   },
   "tests/test_exp002_cohorts.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic amendment and cohort clocks.",
     "declared_tests": [
       "CohortAuditTests.test_cohort_uses_public_ny_date_deduplicates_managers",
       "CohortAuditTests.test_future_cutoff_and_immature_denominator",
       "CohortAuditTests.test_later_restatement_cannot_rewrite_earlier_state",
       "CohortAuditTests.test_missing_and_ambiguous_amendments_fail_closed"
-    ]
+    ],
+    "reason": "Synthetic amendment and cohort clocks.",
+    "runner": "additional"
   },
   "tests/test_exp002_coverage.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic coverage and identity inputs.",
     "declared_tests": [
       "CoverageAuditTests.test_absent_source_is_not_verified_zero_or_usable_coverage",
       "CoverageAuditTests.test_cutoff_and_ambiguous_identity_fail_closed",
       "CoverageAuditTests.test_ended_price_is_excluded_and_duplicate_month_is_rejected",
       "CoverageAuditTests.test_rename_joins_source_by_identity_and_staleness_expires"
-    ]
+    ],
+    "reason": "Synthetic coverage and identity inputs.",
+    "runner": "additional"
   },
   "tests/test_exp002_design.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Pure proposed evaluation accounting on literals.",
     "declared_tests": [
       "DesignPlanTests.test_ablation_families_do_not_repeat_irrelevant_axes",
       "DesignPlanTests.test_four_conditional_folds_and_three_remote_stresses_count_every_trial",
       "DesignPlanTests.test_undeclared_axis_and_duplicate_values_are_rejected"
-    ]
+    ],
+    "reason": "Pure proposed evaluation accounting on literals.",
+    "runner": "additional"
   },
   "tests/test_exp002_final_contracts.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic contracts, splits, bootstrap arrays and costs.",
     "declared_tests": [
       "FinalContracts.test_bootstrap_deterministic_and_invalid_inputs",
       "FinalContracts.test_cost_stress_counts_both_sides_and_never_fabricates_execution",
@@ -827,22 +1042,22 @@
       "FinalContracts.test_same_day_restatement_needs_explicit_amendment_sequence",
       "FinalContracts.test_session_freshness_cannot_cross_formation_cutoff",
       "FinalContracts.test_split_continuity_and_future_prefix"
-    ]
+    ],
+    "reason": "Synthetic contracts, splits, bootstrap arrays and costs.",
+    "runner": "additional"
   },
   "tests/test_exp002_identity.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic dated mappings and missing-observation checks.",
     "declared_tests": [
       "IdentityContractTests.test_conflicting_or_outside_mapping_never_first_wins",
       "IdentityContractTests.test_missing_identity_and_future_amendments_never_zero",
       "IdentityContractTests.test_requires_mapping_span_not_just_listing_span"
-    ]
+    ],
+    "reason": "Synthetic dated mappings and missing-observation checks.",
+    "runner": "additional"
   },
   "tests/test_exp003_design.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic identity/trial planning; read-only tracked specs/provenance/hash assertions.",
     "declared_tests": [
       "EXP003DesignTests.test_closed_EXP002_files_unchanged",
       "EXP003DesignTests.test_draft_cannot_freeze_from_placeholders",
@@ -850,12 +1065,12 @@
       "EXP003DesignTests.test_renames_and_ended_histories",
       "EXP003DesignTests.test_reused_tickers_and_type_ambiguity_fail_closed",
       "EXP003DesignTests.test_snapshot_aliases_staleness_and_ignored_filters"
-    ]
+    ],
+    "reason": "Synthetic identity/trial planning; read-only tracked specs/provenance/hash assertions.",
+    "runner": "additional"
   },
   "tests/test_exp003_readiness.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic policy inputs, local SDK authoring, tracked draft specs; no client.",
     "declared_tests": [
       "EXP003ReadinessTests.test_absent_events_without_certificate_never_zero",
       "EXP003ReadinessTests.test_audited_window_and_identity_required_for_zero",
@@ -866,12 +1081,12 @@
       "EXP003ReadinessTests.test_selection_fixed_sensitivity_then_turnover_ties",
       "EXP003ReadinessTests.test_shortfall_does_not_inflate_remaining_positions",
       "EXP003ReadinessTests.test_standalone_high_sharpe_cannot_qualify"
-    ]
+    ],
+    "reason": "Synthetic policy inputs, local SDK authoring, tracked draft specs; no client.",
+    "runner": "additional"
   },
   "tests/test_exp004_amendment.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic split inputs; amendment refusals operate on temporary stores/copies.",
     "declared_tests": [
       "AmendmentTests.test_aliases_group_by_stable_identity_not_ticker",
       "AmendmentTests.test_amendment_after_development_is_rejected",
@@ -881,12 +1096,12 @@
       "AmendmentTests.test_only_single_rule_may_change",
       "AmendmentTests.test_ordinary_and_same_factor_duplicate_are_unique_without_revision_history",
       "AmendmentTests.test_window_stays_unavailable_until_maximum_horizon_ages_out"
-    ]
+    ],
+    "reason": "Synthetic split inputs; amendment refusals operate on temporary stores/copies.",
+    "runner": "additional"
   },
   "tests/test_exp004_design.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic policy/SDK authoring and public tracked specs/processed-result hash assertions read-only; private coverage check excluded.",
     "declared_tests": [
       "EXP004DesignTests.test_closed_experiments_and_results_unchanged",
       "EXP004DesignTests.test_compiled_sdk_and_evaluation_ledger",
@@ -901,24 +1116,24 @@
     ],
     "exclude": {
       "EXP004DesignTests.test_existing_price_evidence_inception_and_determinism": "Reads private raw EXP003 coverage receipts; never probe local availability."
-    }
+    },
+    "reason": "Synthetic policy/SDK authoring and public tracked specs/processed-result hash assertions read-only; private coverage check excluded.",
+    "runner": "additional"
   },
   "tests/test_exp004_execution.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Temporary fictional published manifests; local SDK authoring; no submit.",
     "declared_tests": [
       "BindingTests.test_each_cell_uses_its_frozen_rank_and_shared_date_validity_schedule",
       "BindingTests.test_equal_weight_has_no_topk_and_spy_exact_run_inception",
       "BindingTests.test_no_held_out_or_extra_cells",
       "BindingTests.test_publication_freeze_mismatch_rejected",
       "BindingTests.test_silent_native_universe_pruning_cannot_be_submitted"
-    ]
+    ],
+    "reason": "Temporary fictional published manifests; local SDK authoring; no submit.",
+    "runner": "additional"
   },
   "tests/test_exp004_execution_gaps.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "ExecutionGapEvidenceTests.test_one_unresolved_case_prevents_amendment",
       "ExecutionGapEvidenceTests.test_provider_context_cannot_extend_into_sealed_market_dates",
@@ -926,24 +1141,24 @@
       "ExecutionGapEvidenceTests.test_scale_screen_does_not_accept_split_units_or_derive_price",
       "ExecutionGapEvidenceTests.test_scientific_budget_and_duplicate_submission",
       "ExecutionGapEvidenceTests.test_vendor_absence_or_zero_volume_does_not_certify_no_trade"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_exp004_frozen_price_bridge.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "FrozenPriceBridgeTests.test_all_frozen_rows_enriched_does_not_imply_execution_day_exists",
       "FrozenPriceBridgeTests.test_duplicate_and_missing_rows_fail",
       "FrozenPriceBridgeTests.test_enrichment_retains_frozen_identity_and_excludes_source_extra",
       "FrozenPriceBridgeTests.test_exact_close_and_positive_open_required",
       "FrozenPriceBridgeTests.test_price_only_plan_excludes_identity_join_and_sealed_dates"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_exp004_local_execution.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "LocalEXP004Tests.test_EW_and_SPY_once_and_initial_NAV",
       "LocalEXP004Tests.test_SPY_is_explicit_ETF_exception_not_a_CS_universe_filter",
@@ -963,54 +1178,54 @@
       "LocalEXP004Tests.test_split_preserves_value",
       "LocalEXP004Tests.test_stock_merger_evidenced_successor",
       "LocalEXP004Tests.test_unpaid_entitlement_cannot_fund_buys_and_no_leverage"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_exp004_preparation.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic numeric inputs and read-only tracked freeze/manifest assertions.",
     "declared_tests": [
       "EXP004PreparationTests.test_counts_do_not_create_numeric_rank_or_zero",
       "EXP004PreparationTests.test_duplicate_missing_future_and_ambiguous_inputs_fail",
       "EXP004PreparationTests.test_frozen_methodology_remains_exact",
       "EXP004PreparationTests.test_preparation_manifest_is_hashed_and_prevents_submissions",
       "EXP004PreparationTests.test_valid_fixture_generates_both_horizons_and_shortfall_targets"
-    ]
+    ],
+    "reason": "Synthetic numeric inputs and read-only tracked freeze/manifest assertions.",
+    "runner": "additional"
   },
   "tests/test_exp004_sources.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Pure request bounds/calendar/lineage; tracked freeze read-only.",
     "declared_tests": [
       "EXP004SourceTests.test_bound_queries_cannot_read_later_market_data",
       "EXP004SourceTests.test_calendar_and_availability_reuse_completed_contract",
       "EXP004SourceTests.test_same_date_actions_require_lineage_not_a_guessed_ratio",
       "EXP004SourceTests.test_source_work_never_changes_frozen_methodology"
-    ]
+    ],
+    "reason": "Pure request bounds/calendar/lineage; tracked freeze read-only.",
+    "runner": "additional"
   },
   "tests/test_exp004_supplement.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "SupplementTests.test_exact_Lake_allowlist_does_not_lift_backtest_pause",
       "SupplementTests.test_exact_keys_and_CLOSE_do_not_accept_equal_count_substitution",
       "SupplementTests.test_open_missing_nonpositive_and_nonfinite_fail_closed"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_exp004_vpg_identity.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "VPGIdentityTests.test_class_issuer_overlap_or_competing_record_blocks",
       "VPGIdentityTests.test_suffix_alone_cannot_establish_namespace_drift"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_fda_pilot.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "FDAFrameTests.test_approval_selection_is_not_repaired_by_unknown_alternative",
       "FDAFrameTests.test_document_scope_locators_do_not_become_denominator_certificate",
@@ -1021,12 +1236,12 @@
       "FDAFrameTests.test_original_bytes_and_access_stop_use_existing_archive",
       "FDAFrameTests.test_procurement_price_and_registration_routes_not_present",
       "FDAFrameTests.test_reviewed_redirect_keeps_stop_bytes_and_invalidates_on_new_error"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_graph.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: synthetic fixtures and read-only tracked contracts/history; temporary mutations only. Graph also uses local git history and throwaway git commits.",
     "declared_tests": [
       "GraphAIReviewTests.test_assessment_separates_mechanical_checks_from_economic_truth",
       "GraphAIReviewTests.test_audit_supported_requires_four_supported_findings",
@@ -1151,12 +1366,45 @@
       "GraphV11ConnectionClassTests.test_shared_allocation_blocker_and_next_questions_are_warnings_only",
       "GraphV11ConnectionClassTests.test_shared_document_is_not_corroboration_and_reused_citation_is_unsupported",
       "GraphV12HoldoutTests.test_holdout_record_is_current_and_results_are_as_registered"
-    ]
+    ],
+    "reason": "Existing public_checks: synthetic fixtures and read-only tracked contracts/history; temporary mutations only. Graph also uses local git history and throwaway git commits.",
+    "runner": "public"
+  },
+  "tests/test_guarded_shards_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "AuditTests.test_clean_results_pass",
+      "AuditTests.test_forbidden_operation_fails_the_run",
+      "AuditTests.test_missing_result_fails_the_run",
+      "AuditTests.test_module_reported_by_two_shards_fails_the_run",
+      "AuditTests.test_nonzero_exit_fails_even_with_a_valid_summary",
+      "AuditTests.test_run_not_planned_fails_the_run",
+      "AuditTests.test_shard_that_crashes_before_a_result_is_recorded",
+      "AuditTests.test_wrong_exclusion_total_fails_the_run",
+      "CommandTests.test_plan_only_can_write_its_summary",
+      "CommandTests.test_plan_only_prints_a_plan_and_returns_zero",
+      "CommandTests.test_zero_jobs_is_refused_by_the_command",
+      "ExpectedCountTests.test_prefix_exclusion_counts_every_method_in_the_class",
+      "ExpectedCountTests.test_stale_exclusion_is_reported",
+      "ExpectedCountTests.test_the_reviewed_inventory_is_internally_consistent",
+      "ExpectedCountTests.test_totals_equal_the_sum_over_modules",
+      "ExpectedCountTests.test_unreviewed_or_non_additional_module_is_refused",
+      "PlanTests.test_duplicate_module_is_refused",
+      "PlanTests.test_every_module_appears_exactly_once",
+      "PlanTests.test_missing_duration_falls_back_to_declared_count",
+      "PlanTests.test_non_positive_duration_is_refused",
+      "PlanTests.test_plan_is_stable_across_calls",
+      "PlanTests.test_plan_matches_the_static_expectation",
+      "PlanTests.test_zero_jobs_is_refused",
+      "RunShardTests.test_log_open_failure_is_recorded_not_raised",
+      "SummaryWriteTests.test_write_summary_creates_parent_directories"
+    ],
+    "exclude": {},
+    "reason": "Guarded shard driver: static planned and exclusion counts from the reviewed inventory, exact module coverage, stable plan, duplicate refusal and missing-result accounting. No subprocess, no sleep, no network.",
+    "runner": "additional"
   },
   "tests/test_house_source_validation.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "HouseValidationTests.test_asset_normalization_ignores_spacing_punctuation_only",
       "HouseValidationTests.test_checkbox_columns_extract_action_without_expected_action",
@@ -1173,12 +1421,27 @@
       "HouseValidationTests.test_source_action_date_disagreement_not_hidden_by_association",
       "HouseValidationTests.test_source_bitmap_checkbox_requires_one_unambiguous_cell",
       "HouseValidationTests.test_worker_rejects_new_original_or_expected_field"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_inference_calibration_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "DeflatedSharpeGateTests.test_gate_rises_with_the_trial_count",
+      "DeflatedSharpeGateTests.test_null_selection_family_rarely_passes_the_gate",
+      "DeflatedSharpeGateTests.test_planted_signal_passes_the_gate",
+      "InferenceCalibrationTests.test_block_length_longer_than_the_series_is_refused",
+      "InferenceCalibrationTests.test_hac_beats_iid_and_converges_with_the_series_length",
+      "InferenceCalibrationTests.test_hac_lags_must_cover_the_target_overlap",
+      "InferenceCalibrationTests.test_null_panel_rejects_rarely_under_hac",
+      "InferenceCalibrationTests.test_positive_control_is_detected_under_hac_and_blocks"
+    ],
+    "reason": "Calibrated null and positive controls for dependence-aware rank-IC inference and the deflation gate: null rejection counts under HAC, a positive control under HAC and a circular block bootstrap, measured size under AR(1) dependence, the horizon-overlap lag rule and the DSR gate on a known null. Synthetic panels only; no market data, network or model call.",
+    "runner": "additional"
   },
   "tests/test_integrations_v2.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "IntegrationTests.test_amended_version_cannot_leak_through_event_first_date",
       "IntegrationTests.test_comparison_budget_does_not_reset_per_provider",
@@ -1194,12 +1457,193 @@
       "IntegrationTests.test_stream_batch_state_capacity_and_reset",
       "IntegrationTests.test_ticker_source_member_missingness_preserved",
       "IntegrationTests.test_window_irregular_bucket_expiry_and_out_of_order"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_intelligence_completion.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "AdaptationTests.test_a_stage_budget_below_one_child_is_refused",
+      "AdaptationTests.test_a_tampered_variant_is_refused",
+      "AdaptationTests.test_an_undeclared_variant_is_skipped_and_the_valid_one_proposed",
+      "AdaptationTests.test_audit_refuses_a_contaminated_child",
+      "AdaptationTests.test_audit_reports_depth_and_refusals",
+      "AdaptationTests.test_budget_exhaustion_is_refused",
+      "AdaptationTests.test_child_links_the_parent_and_counts_as_a_trial",
+      "AdaptationTests.test_cleared_variant_evidence_is_refused",
+      "AdaptationTests.test_confirmation_contamination_is_refused",
+      "AdaptationTests.test_confirmation_untouched_is_unknown_without_a_confirmation",
+      "AdaptationTests.test_confirmatory_parent_cannot_adapt",
+      "AdaptationTests.test_confirmed_parent_has_no_failure_to_adapt",
+      "AdaptationTests.test_cost_ladder_beyond_the_cap_is_refused",
+      "AdaptationTests.test_cost_variant_requires_a_decomposition",
+      "AdaptationTests.test_ledger_rows_declare_the_trial",
+      "AdaptationTests.test_measurement_variant_requires_a_new_join",
+      "AdaptationTests.test_operational_parent_is_not_adapted",
+      "AdaptationTests.test_power_variant_requires_an_analysis",
+      "AdaptationTests.test_variant_refuses_an_inadmissible_dimension",
+      "AdaptationTests.test_variant_refuses_more_than_one_change",
+      "CliTests.test_compare_command_exits_zero",
+      "CliTests.test_loop_demo_command_exits_zero",
+      "CliTests.test_unknown_protocol_exits_two",
+      "ComparisonTests.test_an_arm_failure_is_recorded_not_dropped",
+      "ComparisonTests.test_designs_are_not_run_and_executable",
+      "ComparisonTests.test_efficiency_reports_calls_and_characters",
+      "ComparisonTests.test_generation_comparison_runs_every_arm",
+      "ComparisonTests.test_interpretation_reports_the_assisted_arm",
+      "ComparisonTests.test_interpretation_with_labels_is_descriptive",
+      "ComparisonTests.test_interpretation_without_labels_is_not_run",
+      "ComparisonTests.test_memory_comparison_shows_the_prompt_difference",
+      "ComparisonTests.test_paired_comparison_produces_a_contrast",
+      "ComparisonTests.test_score_refuses_a_model_source",
+      "ComparisonTests.test_score_without_ratings_is_not_run",
+      "ComparisonTests.test_seal_hides_the_arm_and_keeps_a_separate_key",
+      "ComparisonTests.test_unknown_protocol_is_refused",
+      "ConsumerTests.test_campaign_report_is_advisory_and_keeps_confirmation",
+      "ConsumerTests.test_compose_guards_every_output",
+      "ConsumerTests.test_guard_accepts_a_linked_evidence_hash",
+      "ConsumerTests.test_guard_refuses_a_false_advisory_flag",
+      "ConsumerTests.test_guard_refuses_a_mismatched_failure_class",
+      "ConsumerTests.test_guard_refuses_a_restated_classification",
+      "ConsumerTests.test_guard_refuses_an_unlinked_evidence_hash",
+      "ConsumerTests.test_guard_refuses_authority",
+      "ConsumerTests.test_guard_refuses_weakened_confirmation",
+      "ConsumerTests.test_owner_queue_uses_the_declared_priority",
+      "ConsumerTests.test_scout_feedback_carries_blockers_and_open_questions",
+      "ConsumerTests.test_with_advisory_keeps_the_deterministic_label",
+      "ConsumerTests.test_with_advisory_refuses_an_unlabelled_reply",
+      "DemoTests.test_demo_is_create_once",
+      "DemoTests.test_demo_loop_completes_and_shows_memory_influence",
+      "ObjectiveTests.test_a_feasibility_stop_blocks_an_accessible_route",
+      "ObjectiveTests.test_campaign_budget_is_validated",
+      "ObjectiveTests.test_confirmatory_mode_is_declared",
+      "ObjectiveTests.test_empty_catalogue_is_refused",
+      "ObjectiveTests.test_objective_records_the_measurement_context",
+      "ObjectiveTests.test_one_catalogue_cannot_declare_a_route_both_ways",
+      "ObjectiveTests.test_stopped_source_cannot_be_accessible",
+      "OperationalScoutTests.test_a_critic_cannot_reassign_its_dimension",
+      "OperationalScoutTests.test_batch_duplicate_fingerprint_is_deferred",
+      "OperationalScoutTests.test_duplicate_and_concentration_control_run_without_criticism",
+      "OperationalScoutTests.test_duplicate_of_a_supported_prior_result_is_deferred",
+      "OperationalScoutTests.test_feasibility_context_reaches_the_prompt_but_not_the_direct_baseline",
+      "OperationalScoutTests.test_feedback_note_is_prepended_and_hashed",
+      "OperationalScoutTests.test_forge_m_prompt_carries_the_prior_record",
+      "OperationalScoutTests.test_forge_m_refuses_without_memory",
+      "OperationalScoutTests.test_handoff_field_set_matches_the_lab_validator",
+      "OperationalScoutTests.test_handoff_validation_refuses_an_unknown_field",
+      "OperationalScoutTests.test_handoff_validation_requires_a_plan_for_every_experiment",
+      "OperationalScoutTests.test_hypothesis_identity_is_stable_across_campaigns",
+      "OperationalScoutTests.test_ingested_batch_records_the_lane_and_plan",
+      "OperationalScoutTests.test_plan_forge_m_requires_an_index",
+      "OperationalScoutTests.test_prior_near_duplicates_are_recorded_not_rejected",
+      "OperationalScoutTests.test_retained_hard_criticism_defers_the_card",
+      "OperationalScoutTests.test_run_is_create_once",
+      "OperationalScoutTests.test_run_produces_a_validated_handoff",
+      "OperationalScoutTests.test_single_call_lanes_make_one_provider_call",
+      "ProviderTests.test_a_live_provider_is_refused",
+      "ProviderTests.test_fixture_provider_refuses_a_repeat_call",
+      "ProviderTests.test_usage_estimates_tokens_and_keeps_the_basis"
+    ],
+    "reason": "Intelligence completion layer: operational Scout handoff, Jev consumers, bounded adaptation and the offline comparison harness. Synthetic fixtures only; no provider call, human label or live evidence.",
+    "runner": "additional"
+  },
+  "tests/test_intelligence_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CliTests.test_check_and_taxonomy_exit_zero",
+      "EvaluationTests.test_blind_hides_arm_and_shuffles_deterministically",
+      "EvaluationTests.test_blinded_item_contains_the_measurement_plan",
+      "EvaluationTests.test_evaluate_reports_per_arm_and_interval",
+      "EvaluationTests.test_funnel_report_rates",
+      "EvaluationTests.test_protocol_requires_two_arms_and_declares_not_run",
+      "EvaluationTests.test_rating_with_arm_is_refused",
+      "EvaluationTests.test_retrieval_report_with_labels",
+      "EvaluationTests.test_two_raters_required",
+      "JevTests.test_abstains_without_result_hash",
+      "JevTests.test_advisory_import_is_not_evidence",
+      "JevTests.test_baseline_is_label_only",
+      "JevTests.test_compare_with_human_labels",
+      "JevTests.test_design_weaknesses_detect_weak_baseline_and_embargo",
+      "JevTests.test_diagnosis_never_changes_conclusion",
+      "JevTests.test_measurement_failure_lists_alternatives_and_follow_up",
+      "JevTests.test_mechanism_falsification_is_not_insufficient_evidence",
+      "KnowledgeTests.test_brief_omits_unrelated_unresolved_questions",
+      "KnowledgeTests.test_brief_separates_closed_from_failures",
+      "KnowledgeTests.test_conflicts_detect_success_and_failure_of_same_fingerprint",
+      "KnowledgeTests.test_cross_stage_success_does_not_close_a_cost_failure",
+      "KnowledgeTests.test_derive_reads_fingerprint_from_tags_and_blockers",
+      "KnowledgeTests.test_derive_refuses_unmapped_classification",
+      "KnowledgeTests.test_evidence_standing_is_tentative_with_one_dataset",
+      "KnowledgeTests.test_failed_experiment_does_not_falsify_mechanism",
+      "KnowledgeTests.test_load_jsonl_refuses_malformed_line",
+      "KnowledgeTests.test_query_ranks_exact_fingerprint_first",
+      "KnowledgeTests.test_query_returns_score_components",
+      "KnowledgeTests.test_source_reliability_needs_three_attempts",
+      "KnowledgeTests.test_unresolved_excludes_fingerprint_with_later_success",
+      "LifecycleTests.test_armoury_brief_places_the_exact_hypothesis_first",
+      "LifecycleTests.test_declaration_matches_lab_experiment_contract",
+      "LifecycleTests.test_declaration_refuses_incomplete_measurement",
+      "LifecycleTests.test_demo_end_to_end",
+      "LifecycleTests.test_forge_m_generation_requires_matched_memory",
+      "LifecycleTests.test_memory_entry_is_appendable_by_armoury",
+      "LifecycleTests.test_record_memory_requires_proposal",
+      "ProviderTests.test_batch_cost_is_half_and_rounded_up",
+      "ProviderTests.test_prices_match_verified_pages",
+      "ProviderTests.test_selection_is_a_declared_arm_not_a_ranking",
+      "ProviderTests.test_stale_registry_requires_review",
+      "ProviderTests.test_unknown_model_or_adapter",
+      "ScoutLaneTests.test_changed_response_must_change_the_field",
+      "ScoutLaneTests.test_critique_anchor_must_exist",
+      "ScoutLaneTests.test_forge_control_is_one_memory_free_call",
+      "ScoutLaneTests.test_forge_m_includes_memory_rules",
+      "ScoutLaneTests.test_forge_m_refuses_empty_memory",
+      "ScoutLaneTests.test_hard_finding_requires_response",
+      "ScoutLaneTests.test_ingest_control_writes_once",
+      "ScoutLaneTests.test_ingest_preserves_lane_and_brief_hash",
+      "ScoutLaneTests.test_measure_lane_is_two_stage",
+      "ScoutLaneTests.test_mechanism_report_detects_repeat_and_concentration",
+      "ScoutLaneTests.test_refinement_writes_new_version_and_keeps_parent",
+      "TaxonomyTests.test_classification_table_maps_known_outcomes",
+      "TaxonomyTests.test_economic_immateriality_is_its_own_class",
+      "TaxonomyTests.test_reason_code_takes_precedence",
+      "TaxonomyTests.test_reconsideration_conditions_are_concrete",
+      "TaxonomyTests.test_success_has_no_failure_class",
+      "TaxonomyTests.test_unknown_classification_is_refused"
+    ],
+    "reason": "Intelligence layer V001 on synthetic records only: deterministic failure taxonomy, typed derived memory retrieval with score components, FORGE control and FORGE-M lanes with a memory requirement, anchored two-critic review and refinement, Jev diagnosis with abstention and baseline comparison, blinded two-rater evaluation with a paired bootstrap, a verified provider registry, and the Lab experiment declaration contract. No network, provider call, real card, human judgment, campaign run or authority.",
+    "runner": "additional"
+  },
+  "tests/test_investigation_handoff_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "HandoffTests.test_a_changed_review_record_is_refused",
+      "HandoffTests.test_a_confirmatory_claim_needs_a_study_packet_not_a_lab_campaign",
+      "HandoffTests.test_a_documentary_claim_with_human_records_can_reach_the_lab",
+      "HandoffTests.test_a_review_record_needs_a_named_human",
+      "HandoffTests.test_a_software_record_cannot_close_a_human_check",
+      "HandoffTests.test_a_tier_label_is_not_a_review",
+      "HandoffTests.test_changed_spec_after_handoff_is_detected",
+      "HandoffTests.test_confirmatory_claim_selects_the_confirmatory_tier",
+      "HandoffTests.test_confirmatory_requires_eight_checks",
+      "HandoffTests.test_documentary_claim_keeps_the_six_requirements",
+      "HandoffTests.test_documentary_claim_selects_the_documentary_tier",
+      "HandoffTests.test_edited_claim_is_refused",
+      "HandoffTests.test_edited_handoff_is_refused",
+      "HandoffTests.test_edited_tier_is_refused",
+      "HandoffTests.test_failed_dataset_quality_blocks_readiness",
+      "HandoffTests.test_handoff_never_authorises",
+      "HandoffTests.test_missing_evidence_blocks_readiness",
+      "HandoffTests.test_ready_handoff_binds_every_identity",
+      "HandoffTests.test_spec_bound_to_another_dataset_is_refused",
+      "HandoffTests.test_tier_name_and_execution_are_declared",
+      "HandoffTests.test_unbound_spec_is_refused"
+    ],
+    "reason": "Investigation handoff V001: a synthetic PIT panel, three stub stage specs and evidence tables in temporary directories; readiness, blockers, seal, claim hash, tier and M profile, spec binding and post-hoc change detection. No model or provider call.",
+    "runner": "additional"
   },
   "tests/test_item202_availability.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "AcceptanceRemedyTests.test_adjusted_earlier_filed_date_cannot_advance_acceptance_anchor",
       "AcceptanceRemedyTests.test_bound_later_than_every_candidate_public_unknown",
@@ -1215,12 +1659,12 @@
       "AcceptanceRemedyTests.test_source_calendar_hash_and_mourning_close",
       "AcceptanceRemedyTests.test_source_conflict_and_invalid_timestamp",
       "AcceptanceRemedyTests.test_v001_and_old_global_policy_history"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_item202_closure.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "Item202ClosureTests.test_adjusted_date_can_make_rule_precede_acceptance",
       "Item202ClosureTests.test_approval_and_missing_evidence_do_not_activate_policy",
@@ -1229,12 +1673,12 @@
       "Item202ClosureTests.test_next_open_strictly_excludes_filing_date",
       "Item202ClosureTests.test_public_stop_receipts_retain_unknowns_and_conditional_authority",
       "Item202ClosureTests.test_weekend_and_full_day_holiday_calendar"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_item202_cover.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "CoverTests.test_body_table_cannot_repair_missing_cover",
       "CoverTests.test_continuous_path_needs_no_full_history",
@@ -1254,12 +1698,12 @@
       "CoverTests.test_standalone_common_is_a_source_class_title",
       "CoverTests.test_terminal_path_not_dropped",
       "CoverTests.test_whitespace_unicode_and_spacers"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_item202_date_bound.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "DateBoundTests.test_all_confusion_cells_and_unknown",
       "DateBoundTests.test_confirmation_cannot_enter_envelope",
@@ -1282,12 +1726,12 @@
       "DateBoundTests.test_raw_midnight_candidates_not_collapsed",
       "DateBoundTests.test_same_day_equal_open_and_unknown_public_time",
       "DateBoundTests.test_streaming_oldload_selects_only_declared_header"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_item202_identity.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "IdentityTests.test_amendment_never_signal_or_control",
       "IdentityTests.test_confirmation_and_post_event_unreachable",
@@ -1298,12 +1742,12 @@
       "IdentityTests.test_only_confirmed_events_and_controls",
       "IdentityTests.test_provider_price_route_refused_before_transport",
       "IdentityTests.test_unknown_excluded_symmetrically"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_item202_population.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "PopulationTests.test_cofiler_header_requires_each_legal_filer_not_accession_alone",
       "PopulationTests.test_conflicting_same_filer_accession_kept",
@@ -1326,24 +1770,60 @@
       "PopulationTests.test_reviewed_404_is_document_missingness_and_denial_still_stops",
       "PopulationTests.test_span_contains_event_exclusive_end",
       "PopulationTests.test_union_and_each_neutral_population_state"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_item202_source.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "SourceClosureTests.test_cutoff_and_wrong_quarter_fail",
       "SourceClosureTests.test_full_period_census_determinism_and_forms",
       "SourceClosureTests.test_future_metadata_fields_not_read",
       "SourceClosureTests.test_metadata_missing_not_zero_and_labels_are_not_primary_certificates",
       "SourceClosureTests.test_raw_alias_and_double_conversion_not_silently_repaired"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_jev_navigation_integration_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "IntegrationTests.test_account_evidence_and_freshness_required",
+      "IntegrationTests.test_changed_payload_raw_and_quarry_package_are_detected",
+      "IntegrationTests.test_complete_offline_demo_with_injected_provider_transport",
+      "IntegrationTests.test_direct_transport_uses_single_fixed_post_and_never_follows_redirects",
+      "IntegrationTests.test_disabled_before_credentials_account_or_network",
+      "IntegrationTests.test_exact_official_payload_questions_and_source_versions",
+      "IntegrationTests.test_holdout_freezes_opaque_label_hashes_before_dispatch_and_reuses_budget_metrics",
+      "IntegrationTests.test_http_denial_redirect_and_invalid_json_remain_failures",
+      "IntegrationTests.test_incomplete_http_capture_retains_partial_bytes_privately",
+      "IntegrationTests.test_interruption_is_not_reported_as_success_and_never_resumed",
+      "IntegrationTests.test_invalid_reply_preserves_recognised_identity_without_claiming_runtime_identity",
+      "IntegrationTests.test_live_evaluation_gate_refuses_missing_or_synthetic_holdout",
+      "IntegrationTests.test_malformed_raw_is_preserved_without_repair",
+      "IntegrationTests.test_memory_and_workflow_tasks_reuse_existing_contracts_and_stop_priority",
+      "IntegrationTests.test_model_drift_is_retained_invalid_and_never_ranked",
+      "IntegrationTests.test_oversize_capture_is_preserved_bounded_and_unparsed",
+      "IntegrationTests.test_payload_and_classification_authorisation_mismatch_fail_before_claim",
+      "IntegrationTests.test_provider_metadata_is_whitelisted_bounded_and_raw_is_unchanged",
+      "IntegrationTests.test_quarry_collection_refuses_duplicate_ids_and_mixed_questions",
+      "IntegrationTests.test_raw_response_provenance_ranking_and_pending_human_inspection",
+      "IntegrationTests.test_report_rejects_unsafe_metadata_even_with_an_updated_completion_hash",
+      "IntegrationTests.test_result_metadata_tampering_and_missing_completion_are_not_success",
+      "IntegrationTests.test_single_attempt_global_claim_and_no_replacement",
+      "IntegrationTests.test_synthetic_authority_cannot_activate_live_transport",
+      "IntegrationTests.test_synthetic_evaluation_cannot_be_reported_as_independent_human_accuracy",
+      "IntegrationTests.test_transport_failure_retains_partial_bytes_without_exception_text_or_retry",
+      "IntegrationTests.test_unusable_attempts_never_receive_model_ranking_or_abstention_metrics",
+      "IntegrationTests.test_wrong_question_unknown_fields_and_invalid_usage_refused",
+      "IntegrationTests.test_yes_no_unsure_and_tied_maximum_remain_distinct"
+    ],
+    "reason": "Disabled provider gates and injected TypeSafe-shaped synthetic transport only; portable Quarry provenance, retained failures, stop precedence and frozen holdout diagnostics. Temporary synthetic account evidence; no real credential, account, HTTP, human label or scientific action.",
+    "runner": "additional"
   },
   "tests/test_jev_navigation_v1.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Jev Navigation V001: pinned supplied synthetic evidence, existing public memory catalogue/Graph search, temporary synthetic Discovery state, saved scripted classifications and prospective legacy retirement guards. No model, process, credential, source acquisition, human decision or historical mutation.",
     "declared_tests": [
       "MemoryNavigationTests.test_changed_catalogue_citation_is_refused_without_touching_history",
       "MemoryNavigationTests.test_exact_existing_document_reference_is_distinct_from_a_causal_connection",
@@ -1385,12 +1865,76 @@
       "WorkflowNavigationTests.test_pinned_forge_or_memory_context_is_visible_but_cannot_grant_authority",
       "WorkflowNavigationTests.test_superseded_candidate_version_is_refused",
       "WorkflowNavigationTests.test_v001_history_keeps_v002_blockers_despite_contrary_classifications"
-    ]
+    ],
+    "reason": "Jev Navigation V001: pinned supplied synthetic evidence, existing public memory catalogue/Graph search, temporary synthetic Discovery state, saved scripted classifications and prospective legacy retirement guards. No model, process, credential, source acquisition, human decision or historical mutation.",
+    "runner": "additional"
+  },
+  "tests/test_lab_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CampaignTests.test_budget_reservation_separates_the_counts",
+      "CampaignTests.test_campaign_pbo_screen_is_not_any_pass",
+      "CampaignTests.test_campaign_requires_declared_inference_and_hold_mode",
+      "CampaignTests.test_candidate_pbo_group_controls_eligibility",
+      "CampaignTests.test_candidate_set_is_invariant_to_execution_order",
+      "CampaignTests.test_check_refuses_before_approval_and_signals_it",
+      "CampaignTests.test_comparison_family_policy_mismatch_is_refused",
+      "CampaignTests.test_confirmation_folds_apply_horizon_gap",
+      "CampaignTests.test_demo_end_to_end",
+      "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
+      "CampaignTests.test_hundred_experiment_plan_fits_a_declared_budget",
+      "CampaignTests.test_panel_hac_is_refused_by_the_contract",
+      "CampaignTests.test_pbo_failure_blocks_confirmation",
+      "CampaignTests.test_pbo_groups_follow_the_declared_family_and_policy",
+      "CampaignTests.test_selection_family_is_order_invariant",
+      "CampaignTests.test_stage_budget_is_refused_before_the_run",
+      "CampaignTests.test_status_rejects_changed_confirmation_range",
+      "CampaignTests.test_status_rejects_changed_pbo_result_body",
+      "CampaignTests.test_status_rejects_changed_trial_accounting",
+      "CampaignTests.test_status_rejects_swapped_final_evaluation",
+      "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
+      "DatasetTests.test_build_and_verify",
+      "DatasetTests.test_duplicate_key_refused",
+      "DatasetTests.test_future_availability_refused",
+      "DatasetTests.test_slice_after_parent",
+      "DatasetTests.test_slice_refuses_tampered_parent",
+      "DatasetTests.test_tamper_refused",
+      "DatasetTests.test_tampered_range_refused",
+      "DeflatedSharpeTests.test_paper_example",
+      "DeflatedSharpeTests.test_unknown_dispersion_is_labelled",
+      "InferenceGuardTests.test_panel_hac_is_refused",
+      "LedgerTests.test_append_count_and_verify",
+      "LedgerTests.test_fields_refused",
+      "LedgerTests.test_tamper_refused",
+      "MemoryTests.test_fingerprint_is_stable",
+      "MemoryTests.test_query_and_brief",
+      "PolicyTests.test_adaptive_explores_unseen_first_and_is_deterministic",
+      "PolicyTests.test_adaptive_ranks_a_passing_family_first",
+      "PolicyTests.test_fixed_preserves_order",
+      "PolicyTests.test_policy_never_invents",
+      "ScoutTests.test_ingest_requires_measurement",
+      "ScoutTests.test_kappa",
+      "ScoutTests.test_placeholder_measurement_is_refused",
+      "ScoutTests.test_prompts_include_memory"
+    ],
+    "reason": "Lab V001: one bounded campaign on temporary synthetic fixtures. Dataset builder and tamper refusal, hash-chained trial ledger, fixed and adaptive declared-order policies, derived memory query, provider-free measurement-first Scout, grouped PBO over all completed comparable variants including failures, candidate-specific PBO eligibility, complete selection-family DSR rerun, per-fold confirmation retuning, frozen declared-order confirmation selection, and status refusal of changed PBO bodies, swapped final evaluations and changed confirmation ranges. No real data, provider call, capital or order.",
+    "runner": "additional"
+  },
+  "tests/test_loop_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "LoopTests.test_changed_dataset_is_refused_by_check",
+      "LoopTests.test_changed_stage_result_is_not_reported_complete",
+      "LoopTests.test_closed_loop_handoff_hpo_and_adaptive_failure",
+      "LoopTests.test_live_is_refused_before_approval",
+      "LoopTests.test_one_approval_is_required",
+      "LoopTests.test_tampered_summary_is_not_reported_complete"
+    ],
+    "reason": "Research Loop V001 on synthetic fixtures only: one owner approval, an automatic Whetstone-to-Temper prediction handoff, a Temper-to-PBO return matrix, training-only tuning, a child experiment selected from a real stage failure, Armoury memory, an offline Jev navigation report and live-input refusal. No real data, provider, model call, capital or order.",
+    "runner": "additional"
   },
   "tests/test_merger_pilot.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "MergerPilotTests.test_complete_predecision_evidence_before_gate2",
       "MergerPilotTests.test_error_bytes_immutable_cached_and_stop_not_reviewed_away",
@@ -1401,20 +1945,20 @@
       "MergerPilotTests.test_three_family_exhaustion_never_launches_candidate_four",
       "MergerPilotTests.test_treatment_only_is_not_repaired_by_unknown_alternative",
       "MergerPilotTests.test_twelfth_start_ceiling_persists_before_dispatch"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_nexus_local_installed.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Pinned installed SDK literal HTML projection only; no client.",
     "declared_tests": [
       "InstalledLocalHelperTests.test_pinned_html_projection_offline"
-    ]
+    ],
+    "reason": "Pinned installed SDK literal HTML projection only; no client.",
+    "runner": "additional"
   },
   "tests/test_offline_checks.py": {
     "baseline_ci": false,
-    "runner": "guard-tests",
-    "reason": "Dedicated guard self-tests with fictional paths and denied operations; run separately so expected denials do not contaminate the suite latch.",
     "declared_tests": [
       "GuardTests.test_allowed_fixture_reads_and_scratch_atomic_writes",
       "GuardTests.test_credentials_even_when_accidentally_allowlisted",
@@ -1425,22 +1969,73 @@
       "GuardTests.test_swallowed_violation_still_latched",
       "LinuxGuardTests.test_native_fd_relative_cleanup_where_supported",
       "WindowsGuardTests.test_native_windows_extended_paths_use_same_boundary"
-    ]
+    ],
+    "reason": "Dedicated guard self-tests with fictional paths and denied operations; run separately so expected denials do not contaminate the suite latch.",
+    "runner": "guard-tests"
+  },
+  "tests/test_operational_integration_v1.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "BriefBindingTests.test_forged_brief_hash_is_refused",
+      "FinalEvaluationTests.test_candidate_cannot_use_another_group_pass",
+      "FinalEvaluationTests.test_group_reports_cross_trial_sharpe_dispersion",
+      "ManifestIdentityTests.test_relabelled_fixture_is_refused",
+      "MemoryRowTests.test_campaign_ledger_row_is_indexed",
+      "MemoryRowTests.test_recorded_failure_class_cannot_override_the_taxonomy",
+      "TuningPurgeTests.test_inner_training_rows_cannot_reach_the_outer_test"
+    ],
+    "reason": "Integrated operational corrections: synthetic return matrices for grouped PBO dispersion and candidate eligibility, an instrumented inner tuning split, campaign-shaped ledger rows for memory, a forged brief hash, and a relabelled point-in-time manifest. Temporary directories only; no network, provider or real data.",
+    "runner": "additional"
+  },
+  "tests/test_operations_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "IndexTests.test_a_hundred_runs_are_indexed_in_one_pass",
+      "IndexTests.test_states_are_distinguished",
+      "IndexTests.test_the_index_counts_bytes_and_can_filter_by_kind",
+      "IndexTests.test_the_index_never_raises_on_a_broken_run",
+      "LockTests.test_a_lock_is_reported_and_kept",
+      "LockTests.test_recovery_refuses_a_locked_run_and_keeps_the_lock",
+      "RecoveryTests.test_a_changed_bound_artifact_is_not_certified",
+      "RecoveryTests.test_a_complete_run_is_complete",
+      "RecoveryTests.test_a_complete_run_with_a_missing_artifact_is_refused",
+      "RecoveryTests.test_a_crash_rehearsal_changes_nothing_and_create_once_still_refuses",
+      "RecoveryTests.test_a_missing_run_is_refused",
+      "RecoveryTests.test_an_empty_run_has_nothing_to_recover",
+      "RecoveryTests.test_an_interrupted_run_is_not_resumed_in_place",
+      "ResourceAndDiagnosisTests.test_a_known_refusal_gets_one_next_action",
+      "ResourceAndDiagnosisTests.test_an_unknown_refusal_is_not_guessed",
+      "ResourceAndDiagnosisTests.test_resources_report_bytes_and_recorded_durations"
+    ],
+    "exclude": {},
+    "reason": "Operations: run states, index verification of a bound artifact, lock reporting without removal, a crash rehearsal that changes nothing, create-once still refusing, resource totals and refusal diagnosis.",
+    "runner": "additional"
+  },
+  "tests/test_pbo_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "PBOTests.test_csv_matrix",
+      "PBOTests.test_degenerate_matrices_are_refused",
+      "PBOTests.test_matches_an_independent_split_by_split_reference",
+      "PBOTests.test_noise_is_near_one_half_and_deterministic",
+      "PBOTests.test_real_edge_reduces_pbo",
+      "PBOTests.test_shape_and_block_refusals"
+    ],
+    "reason": "PBO V001 on synthetic return matrices only: noise near one half, a planted edge, determinism, shape/block refusals and CSV parsing. No market data, selection, network, capital or order.",
+    "runner": "additional"
   },
   "tests/test_phase3_final.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "CommonFactorObstructionTests.test_common_component_cancels_from_residual_variance_but_not_mean",
       "CommonFactorObstructionTests.test_incomplete_or_nonfinite_group_algebra_fails_closed",
       "CommonFactorObstructionTests.test_unseen_common_variance_enters_weighted_mean_quadratic_form"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3c.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Fake HTTP transports, tracked cohort contract, synthetic numeric arrays; temporary receipts.",
     "declared_tests": [
       "ChainTests.test_concept_context_basis_perimeter_and_version_fail",
       "ChainTests.test_missing_comparative_and_precision_intervals",
@@ -1461,30 +2056,30 @@
       "SourceTests.test_source_registry_classification_and_missing_fields",
       "StageTests.test_existing_pause_and_absent_experiment_no_state_writes",
       "StageTests.test_sealed_stage_source_control_and_certificate_isolation"
-    ]
+    ],
+    "reason": "Fake HTTP transports, tracked cohort contract, synthetic numeric arrays; temporary receipts.",
+    "runner": "additional"
   },
   "tests/test_phase3c_parser.py": {
     "baseline_ci": false,
-    "runner": "excluded",
-    "reason": "Developer-local .research/sec-pilot-venv/Scripts/python.exe with pinned EdgarTools 5.62.0; subprocess not covered by runner guards. SEC test self-skips if absent; Phase3C does not. No source acquisition needed by literals, but portable isolated environment not yet provisioned.",
     "declared_tests": [
       "IsolatedOriginalTests.test_original_namespace_scale_unit_and_aggregate_rejection_offline"
-    ]
+    ],
+    "reason": "Developer-local .research/sec-pilot-venv/Scripts/python.exe with pinned EdgarTools 5.62.0; subprocess not covered by runner guards. SEC test self-skips if absent; Phase3C does not. No source acquisition needed by literals, but portable isolated environment not yet provisioned.",
+    "runner": "excluded"
   },
   "tests/test_phase3d_approval.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "PilotApprovalTests.test_exact_owner_scope_accepted_without_clock_or_activation_promotion",
       "PilotApprovalTests.test_missing_decision_unapproved_and_changed_policy_lineage_rejected",
       "PilotApprovalTests.test_owner_reply_and_original_review_packet_cannot_change"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3d_certification.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "CertificationTests.test_dated_identity_endpoints_overlap_and_ticker_reuse",
       "CertificationTests.test_no_fuzzy_extension_segment_or_instant",
@@ -1492,34 +2087,34 @@
       "CertificationTests.test_review_is_exact_source_value_and_trusted_receipt",
       "CertificationTests.test_reviewed_mapping_and_three_original_contract",
       "CertificationTests.test_terminal_review_is_not_delisting_zero_fill"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3d_closure_inference.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "ClosureInferenceTests.test_compiler_refuses_impossible_design_with_unchanged_certified_status",
       "ClosureInferenceTests.test_git_difference_is_distinct_from_code_difference",
       "ClosureInferenceTests.test_hac_white_noise_variance_and_studentized_determinism",
       "ClosureInferenceTests.test_resolution_blocks_old_sign_design_and_low_power"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3d_closure_sources.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "ClosureSourceTests.test_entity_span_preserves_original_encoded_length",
       "ClosureSourceTests.test_lifecycle_cutoff_rejects_future_bodies_without_losing_cases",
       "ClosureSourceTests.test_markup_split_heading_and_original_locator",
       "ClosureSourceTests.test_missing_sources_generate_unavailable_packet_not_review_receipt"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3d_execution.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "ExecutionTests.test_action_order_and_receivable_unknowns_fail",
       "ExecutionTests.test_actual_turnover_fees_and_cash_no_hidden_scale",
@@ -1533,54 +2128,54 @@
       "ExecutionTests.test_rename_keeps_stable_identity_and_population",
       "ExecutionTests.test_split_keeps_economic_value",
       "ExecutionTests.test_stock_conversion_and_explicit_cancellation"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3d_inference.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "InferenceTests.test_exact_enumeration_discreteness_and_holm_power_ceiling",
       "InferenceTests.test_inversion_coverage_under_all_sign_assignments",
       "InferenceTests.test_paired_alignment_dependence_scope_and_determinism"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3d_proof.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "ProofTests.test_authority_manifest_and_environment_mutations",
       "ProofTests.test_deterministic_immutable_manifest_and_exact_replay",
       "ProofTests.test_every_referenced_role_mutation_fails",
       "ProofTests.test_missing_contract_gate_terminal_and_future_source",
       "ProofTests.test_unapproved_policy_and_inference_even_with_updated_hash"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3e_feasibility.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "Phase3EFeasibilityTests.test_contributor_bound_is_not_a_signal_or_certified_chain",
       "Phase3EFeasibilityTests.test_date_coverage_does_not_grant_authority_and_stages_cannot_overlap",
       "Phase3EFeasibilityTests.test_legacy_programme_cannot_fit_pilot_approval"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3er_design.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "RedesignBoundaryTests.test_calendar_extension_is_separate_and_elapsed_only",
       "RedesignBoundaryTests.test_dst_rollover_contradiction_and_cutoff_are_unavailable",
       "RedesignBoundaryTests.test_source_route_rejects_prices_full_submissions_and_company_facts"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
   },
   "tests/test_phase3er_inference.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "RedesignInferenceTests.test_failed_correction_run_restores_frozen_generator",
       "RedesignInferenceTests.test_generator_correction_is_analytic_and_non_ar_unchanged",
@@ -1588,12 +2183,106 @@
       "RedesignInferenceTests.test_sign_discreteness_and_unbounded95_cannot_advance",
       "RedesignInferenceTests.test_student_reference_and_unequal_session_weights",
       "RedesignInferenceTests.test_zero_variance_nan_and_missing_groups_fail_closed"
-    ]
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_pipeline_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "PipelineTests.test_all_three_stages_pass_in_one_pipeline",
+      "PipelineTests.test_artifact_helpers_have_one_owner",
+      "PipelineTests.test_bad_forecast_is_refused_before_output",
+      "PipelineTests.test_changed_dataset_on_resume_is_refused",
+      "PipelineTests.test_changed_forecast_on_resume_is_refused",
+      "PipelineTests.test_changed_manifest_is_refused",
+      "PipelineTests.test_check_is_ready_without_output",
+      "PipelineTests.test_dataset_hash_mismatch_is_refused_before_output",
+      "PipelineTests.test_deleted_manifest_is_refused",
+      "PipelineTests.test_deleted_report_is_repaired",
+      "PipelineTests.test_forecast_swap_is_refused_before_output",
+      "PipelineTests.test_forward_binding_must_name_a_search_hypothesis",
+      "PipelineTests.test_full_chain_rule_rejects_a_partial_campaign",
+      "PipelineTests.test_full_pipeline_runs_and_resumes",
+      "PipelineTests.test_missing_pbo_artifact_on_resume_is_refused",
+      "PipelineTests.test_missing_pbo_matrix_is_refused",
+      "PipelineTests.test_pbo_matrix_swap_is_refused_before_output",
+      "PipelineTests.test_pbo_screen_is_not_applicable_without_a_candidate",
+      "PipelineTests.test_real_pbo_fail_changes_the_reported_state",
+      "PipelineTests.test_screen_logic_can_fail",
+      "PipelineTests.test_screen_uses_the_bound_hypothesis",
+      "PipelineTests.test_search_only_pipeline_marks_unrun_parts",
+      "PipelineTests.test_status_reports_changed_forecast_as_stale_input",
+      "PipelineTests.test_status_reports_missing_evidence",
+      "PipelineTests.test_status_reports_stale_input",
+      "PipelineTests.test_summary_binding_tamper_is_refused",
+      "PipelineTests.test_summary_scope_and_status_tamper_is_refused",
+      "PipelineTests.test_summary_screen_tamper_is_refused",
+      "PipelineTests.test_unknown_binding_is_refused"
+    ],
+    "reason": "Pipeline V001 on synthetic fixtures only: a full Crucible-Whetstone-Temper chain, PBO, a real PBO FAIL, forecast freeze, resume, Search-only mode, hypothesis binding, source-root stale-input reporting, changed-manifest refusal, shared artifact ownership and missing-matrix refusal. No live data, training, network, capital or order.",
+    "runner": "additional"
+  },
+  "tests/test_pit_dataset_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "AsOfTests.test_delisting_return_is_carried_on_the_last_row",
+      "AsOfTests.test_restatement_is_not_used_early",
+      "AsOfTests.test_row_availability_never_exceeds_the_decision_date",
+      "AsOfTests.test_split_is_removed_from_the_return",
+      "AsOfTests.test_still_listed_rows_carry_no_delisting_return",
+      "AsOfTests.test_target_clock_is_explicit_and_blank_where_unrealised",
+      "AsOfTests.test_unexplained_disappearance_is_blank_not_zero",
+      "BuildTests.test_ambiguous_and_early_vintage_refused",
+      "BuildTests.test_build_and_verify",
+      "BuildTests.test_changed_input_refused",
+      "BuildTests.test_clock_order_refused",
+      "BuildTests.test_duplicate_and_conflicting_key_refused",
+      "BuildTests.test_future_availability_refused",
+      "BuildTests.test_identifier_reuse_is_detected",
+      "BuildTests.test_licensed_vendor_needs_custody",
+      "BuildTests.test_link_window_refused",
+      "BuildTests.test_missing_price_refused",
+      "BuildTests.test_price_after_delisting_refused",
+      "BuildTests.test_rebuild_is_byte_identical",
+      "BuildTests.test_tampered_panel_refused",
+      "QualityTests.test_gate_report_is_content_only",
+      "QualityTests.test_missing_delisting_is_detected_not_repaired",
+      "QualityTests.test_undated_corporate_action_is_detected",
+      "QualityTests.test_weak_coverage_is_detected",
+      "SliceTests.test_slice_outside_parent_refused",
+      "SliceTests.test_slice_re_derives_from_parent",
+      "SliceTests.test_slice_tamper_refused"
+    ],
+    "reason": "PIT dataset V002: synthetic CSV fixtures in temporary directories; seeded defects for future availability, duplicate and conflicting keys, link windows, identifier reuse, delistings, splits, restatements and missing prices. No network, vendor extract, credential or model call.",
+    "runner": "additional"
+  },
+  "tests/test_pit_eligibility_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "EligibilityTests.test_a_weaker_purpose_cannot_relabel_a_live_grade_panel",
+      "EligibilityTests.test_campaign_plan_records_the_grade",
+      "EligibilityTests.test_campaign_refuses_an_ineligible_dataset",
+      "EligibilityTests.test_declared_absent_delistings_refuse_a_live_pilot",
+      "EligibilityTests.test_declared_defect_refuses_a_live_pilot",
+      "EligibilityTests.test_eligibility_is_deterministic",
+      "EligibilityTests.test_feature_claim_needs_a_vintage",
+      "EligibilityTests.test_legacy_panel_cannot_reach_a_pilot",
+      "EligibilityTests.test_placeholder_licence_is_refused",
+      "EligibilityTests.test_public_point_in_time_panel_is_live_eligible",
+      "EligibilityTests.test_quality_failure_is_refused_for_every_purpose",
+      "EligibilityTests.test_slice_inherits_the_parent_gates",
+      "EligibilityTests.test_slice_inherits_the_parent_quality",
+      "EligibilityTests.test_synthetic_panel_is_demo_grade_only",
+      "EligibilityTests.test_unknown_purpose_is_refused",
+      "EligibilityTests.test_unknown_survivorship_refuses_a_live_pilot"
+    ],
+    "exclude": {},
+    "reason": "Dataset eligibility: purpose-based refusal rules, an intrinsic grade, legacy refusal, adversarial defects, PIT gates, and a slice inheriting the verified parent gates.",
+    "runner": "additional"
   },
   "tests/test_pit_signals.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Fictional PIT rows and temporary signal export; publication refusal only.",
     "declared_tests": [
       "CustomExportTests.test_deterministic_points_immutable_version",
       "CustomExportTests.test_duplicate_missing_decisions_and_future_contributors_rejected",
@@ -1610,12 +2299,12 @@
       "PITSignalTests.test_quarter_buffer_holiday_and_dst_cutoff",
       "PITSignalTests.test_security_rename_uses_effective_stable_identity",
       "PITSignalTests.test_unknown_purchase_quantity_is_not_certified_zero"
-    ]
+    ],
+    "reason": "Fictional PIT rows and temporary signal export; publication refusal only.",
+    "runner": "additional"
   },
   "tests/test_procurement_pilot.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "declared_tests": [
       "ProcurementPilotTests.test_date_only_is_not_observed_timestamp_or_filing_policy",
       "ProcurementPilotTests.test_earliest_is_complete_source_order_not_amount_or_recipient",
@@ -1626,12 +2315,170 @@
       "ProcurementPilotTests.test_redirect_and_interruption_count_and_fail_closed",
       "ProcurementPilotTests.test_retry_reservations_and_total_ceiling_persist",
       "ProcurementPilotTests.test_unavailable_slots_and_private_ambiguous_cases_are_not_dropped"
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_provider_transport_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Authorised provider pathway: an in-process fake transport only, with a fictional credential under a patched environment. No socket, process, real key or spend; the money ceiling is a reservation, never an invoice.",
+    "declared_tests": [
+      "AuditTests.test_the_audit_record_holds_metadata_only",
+      "AuthorisationTests.test_an_unsupported_adapter_or_model_is_refused",
+      "AuthorisationTests.test_authorisation_is_hash_bound_and_a_change_is_refused",
+      "AuthorisationTests.test_retries_are_bounded_at_declaration",
+      "BudgetTests.test_a_reported_usage_replaces_the_reservation",
+      "BudgetTests.test_a_role_outside_the_authorisation_is_refused",
+      "BudgetTests.test_call_token_and_spend_ceilings_all_refuse",
+      "BudgetTests.test_the_worst_case_reservation_is_never_released",
+      "CredentialTests.test_a_missing_variable_refuses_and_a_present_one_never_prints",
+      "CredentialTests.test_the_credential_reaches_only_the_transport",
+      "FailureTests.test_a_final_failure_is_classified_recorded_and_never_falls_back",
+      "FailureTests.test_a_non_retryable_failure_is_not_retried",
+      "FailureTests.test_one_retryable_failure_is_retried_once_and_counted",
+      "ReplayTests.test_a_recorded_reply_replays_and_a_changed_prompt_is_refused",
+      "ReplayTests.test_an_empty_store_is_refused",
+      "ReplyTests.test_structured_replies_are_accepted_and_prose_is_refused",
+      "ScoutBoundaryTests.test_a_tampered_authorisation_is_refused_by_the_scout",
+      "ScoutBoundaryTests.test_the_scout_still_refuses_an_authorised_provider_without_the_flag"
     ]
+  },
+  "tests/test_quarry_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "QuarryTests.test_acquisition_plan_is_disabled_and_exact_with_no_dispatcher",
+      "QuarryTests.test_binary_original_with_explicit_unverified_text_extraction",
+      "QuarryTests.test_escape_private_paths_and_network_paths_are_refused_before_read",
+      "QuarryTests.test_exact_excerpt_offsets_and_locations_required",
+      "QuarryTests.test_export_is_portable_and_originals_distinct_from_excerpts",
+      "QuarryTests.test_failed_import_is_partial_and_cannot_be_retried",
+      "QuarryTests.test_full_offline_flow_ranks_supplied_records_and_keeps_authority_pending",
+      "QuarryTests.test_historical_v001_handoff_is_still_valid_without_new_assurances",
+      "QuarryTests.test_human_passport_and_manifest_membership_are_rederived",
+      "QuarryTests.test_missing_metadata_fails_before_claim_and_unknown_stays_unknown",
+      "QuarryTests.test_original_and_metadata_tamper_are_detected",
+      "QuarryTests.test_oversize_owner_file_is_refused_without_reading_payload",
+      "QuarryTests.test_preserved_original_and_unknown_authenticity",
+      "QuarryTests.test_resealed_restriction_removal_and_wrong_source_are_refused",
+      "QuarryTests.test_stopped_route_copy_remains_stopped_through_jev",
+      "QuarryTests.test_stops_and_restrictions_cannot_be_overridden_by_scope",
+      "QuarryTests.test_unavailable_is_negative_record_not_falsification",
+      "QuarryTests.test_unrelated_private_or_expanded_acquisition_routes_are_refused",
+      "QuarryTests.test_wrong_source_asset_and_hash_are_retained_but_not_exported"
+    ],
+    "reason": "Offline supplied-file custody, negative outcomes, portable inspection exports and existing Jev synthetic ranking; temporary fictional sources only, no network, credentials, processes or human judgments.",
+    "runner": "additional"
+  },
+  "tests/test_reproducibility_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "ClassifyTests.test_a_binding_to_a_clock_bearing_result_is_bindings_only",
+      "ClassifyTests.test_a_bindings_only_file_reports_what_survived",
+      "ClassifyTests.test_a_changed_value_is_refused",
+      "ClassifyTests.test_a_clock_only_is_runtime_metadata",
+      "ClassifyTests.test_a_comparison_never_authorises",
+      "ClassifyTests.test_a_different_checkout_location_is_not_a_difference",
+      "ClassifyTests.test_a_file_on_one_side_is_reported",
+      "ClassifyTests.test_a_file_with_no_substantive_content_is_not_certified",
+      "ClassifyTests.test_a_ledger_line_change_is_refused",
+      "ClassifyTests.test_an_empty_tree_is_refused",
+      "ClassifyTests.test_identical_bytes",
+      "DatasetReproductionTests.test_a_tampered_panel_fails_reproduction",
+      "DatasetReproductionTests.test_a_tree_with_nothing_to_verify_is_refused",
+      "DatasetReproductionTests.test_a_verified_tree_is_reproduced",
+      "DatasetReproductionTests.test_the_manifest_differs_only_in_its_clock",
+      "DatasetReproductionTests.test_two_independent_builds_agree_on_every_substantive_file",
+      "RecordTests.test_a_changed_tree_against_a_record_is_refused",
+      "RecordTests.test_a_record_is_written_once",
+      "RecordTests.test_a_record_round_trip_matches_an_unchanged_tree"
+    ],
+    "exclude": {},
+    "reason": "Independent reproducibility: three-level comparison, runtime metadata versus substantive results, a digest-only file that is not certified, and a clean-checkout replay.",
+    "runner": "additional"
+  },
+  "tests/test_research_lifecycle_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Integrated lifecycle: the real Scout workflow on an injected fixture provider, the real campaign consumer, the real Crucible/Whetstone/Temper engines on the Lab synthetic dataset, and Jev and memory over the recorded result. Synthetic fixture data only; no market claim, provider call or human label.",
+    "declared_tests": [
+      "FullLifecycleTests.test_a_second_campaign_from_the_same_handoff_is_refused",
+      "FullLifecycleTests.test_scout_handoff_runs_a_real_campaign_and_feeds_jev_and_memory",
+      "HandoffConsumerTests.test_a_changed_handoff_is_refused",
+      "HandoffConsumerTests.test_a_missing_spec_binding_is_refused",
+      "HandoffConsumerTests.test_a_session_is_accepted_as_its_own_recorded_handoff",
+      "HandoffConsumerTests.test_the_consumer_never_changes_an_experiment"
+    ]
+  },
+  "tests/test_research_operator_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "OperatorTests.test_boundary_denies_network_processes_credentials_and_foreign_writes",
+      "OperatorTests.test_boundary_violation_leaves_a_truthful_readable_status",
+      "OperatorTests.test_changed_feasibility_refuses_the_old_export",
+      "OperatorTests.test_changed_original_critic_workspace_blocks_continue_before_research_stages",
+      "OperatorTests.test_changed_original_scout_ledger_blocks_continue_before_research_stages",
+      "OperatorTests.test_changed_run_artifact_fails_the_stage_without_crashing_the_invocation",
+      "OperatorTests.test_cli_plan_status_and_refusals",
+      "OperatorTests.test_complete_synthetic_chain_stops_at_human_gates",
+      "OperatorTests.test_continue_never_replays_one_shot_stages",
+      "OperatorTests.test_discovery_writes_are_limited_to_the_synthetic_preview",
+      "OperatorTests.test_draft_mapping_never_removes_a_mechanical_blocker",
+      "OperatorTests.test_failed_preflight_prevents_custody_and_every_research_stage",
+      "OperatorTests.test_implementation_drift_blocks_continue_until_explicit_acceptance",
+      "OperatorTests.test_input_changed_after_its_hash_was_recorded_is_never_consumed",
+      "OperatorTests.test_interrupted_one_shot_stage_is_never_retried",
+      "OperatorTests.test_invocations_groups_and_internal_gate_kinds_are_unambiguous",
+      "OperatorTests.test_journal_tamper_and_lock_are_refused",
+      "OperatorTests.test_legacy_report_bytes_and_saved_files_are_preserved",
+      "OperatorTests.test_legacy_scout_and_selected_subject_critic_v1_counts_stay_separate",
+      "OperatorTests.test_missing_input_and_invalid_evidence_fabricate_nothing",
+      "OperatorTests.test_missing_referenced_run_artifact_fails_closed",
+      "OperatorTests.test_observation_first_preview_refusal_is_preserved",
+      "OperatorTests.test_only_permitted_component_commands_are_callable",
+      "OperatorTests.test_original_archive_unchanged_and_working_copy_byte_identical",
+      "OperatorTests.test_plan_lists_cards_when_no_idea_is_named",
+      "OperatorTests.test_plan_separates_a_recorded_ready_review_from_current_handoff_eligibility",
+      "OperatorTests.test_refused_handoff_is_preserved_without_any_human_record",
+      "OperatorTests.test_report_is_deterministic_from_retained_records",
+      "OperatorTests.test_search_abstention_reaches_json_and_markdown_without_new_retrieval",
+      "OperatorTests.test_stale_export_that_differs_from_current_authority_is_never_used",
+      "OperatorTests.test_supplied_ledger_needs_a_human_crosswalk_to_the_forge_card",
+      "OperatorTests.test_synthetic_approval_is_never_promoted_to_a_human_decision",
+      "OperatorTests.test_unready_card_never_links_a_supplied_ledger_even_with_a_valid_crosswalk",
+      "OperatorTests.test_unrelated_candidate_is_unlinked_and_a_wrong_crosswalk_is_refused",
+      "OperatorTests.test_withdrawn_ready_review_refuses_the_old_export"
+    ],
+    "reason": "Research OS operator V001 on SYNTHETIC fixtures: temporary Scout archives, fictional Quarry inputs, synthetic Discovery ledgers and crosswalk fixtures in the scratch directory; delegated components run in-process under the operator boundary. Covers stale handoffs, admission without a current handoff, original drift before continue, plan eligibility, command-argument limits, Forge-to-Anvil binding, preflight, implementation drift, changed inputs and boundary violations. Git metadata reads are patched; no network, process, model, credential, human judgment or private archive.",
+    "runner": "additional"
+  },
+  "tests/test_research_operator_v1_links.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "LinkTests.test_boundary_resolves_links_before_allowing_a_write",
+      "LinkTests.test_link_added_after_a_run_blocks_continue_and_writes_nothing_through_it",
+      "LinkTests.test_preexisting_link_in_a_run_directory_stops_before_custody"
+    ],
+    "reason": "Research OS operator V001 link adversarial cases: a junction (Windows) or symlink (POSIX) created inside a temporary run directory must stop preflight and never redirect a write. In the public runner because the restricted runner denies link creation itself. Synthetic fixtures only; no network, process, model or human judgment.",
+    "runner": "public"
+  },
+  "tests/test_research_operator_v1_pilot001.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "Pilot001HypothesisBTests.test_f1_copy_validates_as_hypothesis_b_v1",
+      "Pilot001HypothesisBTests.test_f1_criticism_is_reported_without_an_economic_judgment",
+      "Pilot001HypothesisBTests.test_f1d_legacy_pipeline_receipt_is_never_verified",
+      "Pilot001HypothesisBTests.test_f2_f3_v1_ready_refusal_is_preserved",
+      "Pilot001HypothesisBTests.test_g0_original_archive_and_critic_workspace_unchanged",
+      "Pilot001HypothesisBTests.test_meaningful_blocked_state_deterministic_report_and_no_replay",
+      "Pilot001HypothesisBTests.test_no_request_model_call_or_promotion",
+      "Pilot001HypothesisBTests.test_r1_r2_armoury_retrieval"
+    ],
+    "reason": "Developer-local only: needs the private Forge Pilot 001 archive and critic workspace named by RESEARCH_OS_PILOT001_ARCHIVE (outside the checkout); the module skips without it. Read-and-hash only on the original, run workspace in a temporary directory; no network, process, model or human judgment.",
+    "runner": "excluded"
   },
   "tests/test_research_os.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "EXP999 temporary stores and fake SDK/MCP; tracked schema/pricing; OS font renderer explicitly excluded.",
     "declared_tests": [
       "AnalysisTests.test_actual_dynamic_builder_and_cost_gate",
       "AnalysisTests.test_aurora_roles_blocked_and_quality_not_return",
@@ -1688,12 +2535,58 @@
     ],
     "exclude": {
       "ReportingTests.test_report_cards_charts_and_benchmark_differences": "Figure rendering enumerates machine system fonts (Windows font files / Linux fontconfig subprocess); outside the current restricted IO profile. Needs a separately reviewed bundled-font fixture, not a scientific validation gap."
-    }
+    },
+    "reason": "EXP999 temporary stores and fake SDK/MCP; tracked schema/pricing; OS font renderer explicitly excluded.",
+    "runner": "additional"
+  },
+  "tests/test_review_tiers_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "TierAssessmentTests.test_a_failed_mechanical_check_stops_the_tier",
+      "TierAssessmentTests.test_a_label_alone_is_not_a_review",
+      "TierAssessmentTests.test_an_unexpected_check_is_refused",
+      "TierAssessmentTests.test_an_unknown_mechanical_mode_is_refused",
+      "TierAssessmentTests.test_complete_human_records_still_do_not_approve",
+      "TierAssessmentTests.test_deferred_mechanical_checks_are_named_not_passed",
+      "TierAssessmentTests.test_mechanical_checks_alone_leave_the_human_check_open",
+      "TierAssessmentTests.test_software_cannot_fill_a_human_check",
+      "TierAssessmentTests.test_tier_specs_carry_no_clock",
+      "TierDefinitionTests.test_confirmatory_tier_keeps_every_check",
+      "TierDefinitionTests.test_exploratory_tier_matches_the_existing_profile",
+      "TierDefinitionTests.test_mechanical_and_human_checks_are_disjoint",
+      "TierDefinitionTests.test_three_tiers_with_growing_requirements",
+      "TierDefinitionTests.test_tier_is_derived_from_the_claim_and_the_mode",
+      "TierDefinitionTests.test_unknown_tier_or_mode_is_refused"
+    ],
+    "exclude": {},
+    "reason": "Three review tiers: check sets, a derived tier, mechanical versus human checks, deferred mechanical checks, and the refusal of a tier label or a software review as a completed review.",
+    "runner": "additional"
+  },
+  "tests/test_scout_automation_admin_process_assurance.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "CodexAdminProcessTests.test_combined_stdout_and_stderr_flood_stops_the_tree_during_capture",
+      "CodexAdminProcessTests.test_hung_command_is_stopped_at_the_administrative_timeout",
+      "CodexAdminProcessTests.test_real_pipes_carry_a_stderr_login_result_through_the_preflight"
+    ],
+    "reason": "Research OS pipeline V001 Codex administrative commands: real fixed local Python children (with a heartbeating grandchild) stand in for one Codex administrative command through the real bounded capture; a combined stdout/stderr flood and a hang stop the process tree before any critic process; temporary archives and fictional home. No CLI, model, network or account. Portable.",
+    "runner": "process"
+  },
+  "tests/test_scout_exploratory_capture_process_assurance.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "BoundedCaptureTests.test_flood_stops_the_process_tree_and_keeps_a_bounded_prefix",
+      "BoundedCaptureTests.test_normal_output_and_input_are_captured_exactly",
+      "BoundedCaptureTests.test_timeout_also_stops_the_process_tree",
+      "OutputLimitRunTests.test_administrative_limit_stops_preflight_before_the_model",
+      "OutputLimitRunTests.test_model_stream_limit_stops_during_capture_and_preserves_raw_bytes",
+      "OutputLimitRunTests.test_postflight_auth_status_limit_is_named_and_closes_without_cards"
+    ],
+    "reason": "Exploratory runner V001 bounded capture: real fixed local Python children that flood or hang (with a heartbeating grandchild); size limits and timeout stop the process tree; temporary archives and fictional home. No CLI, model, network or account. Portable.",
+    "runner": "process"
   },
   "tests/test_scout_n1_collector_process_assurance.py": {
     "baseline_ci": true,
-    "runner": "process",
-    "reason": "Existing CI: fixed Python pipe fixtures and temporary captures; native Windows PID/creation-time/Job handling. Keep Windows execution; Linux native assurance not established.",
     "declared_tests": [
       "N1ProcessTests.test_audit_is_read_only_and_detects_raw_and_journal_tampering",
       "N1ProcessTests.test_closed_stdin_cannot_be_reported_as_complete",
@@ -1726,12 +2619,12 @@
       "N1ProcessTests.test_trailing_data_after_terminal_looking_text_is_retained",
       "N1ProcessTests.test_two_processes_racing_sole_reservation_launch_only_once",
       "N1ProcessTests.test_unknown_eof_channel_is_not_a_completion_fact"
-    ]
+    ],
+    "reason": "Existing CI: fixed Python pipe fixtures and temporary captures; native Windows PID/creation-time/Job handling. Keep Windows execution; Linux native assurance not established.",
+    "runner": "process"
   },
   "tests/test_scout_n1_preflight_process_assurance.py": {
     "baseline_ci": false,
-    "runner": "process",
-    "reason": "PR #15 Windows-only native PowerShell queue assurance using fixed unprivileged synthetic events/inert or local timer subscriptions; never executes watcher body, WMI, account sampling or Claude. Explicit Windows workflow conditions and skipUnless(os.name == nt); deliberately excluded on Linux, never counted there.",
     "declared_tests": [
       "QueueAssuranceTests.test_concurrent_sources_acknowledge_each_visible_object_once",
       "QueueAssuranceTests.test_duplicate_identifiers_preserve_both_objects_and_unrelated_event",
@@ -1742,51 +2635,41 @@
       "QueueAssuranceTests.test_shutdown_unsubscribe_failure_retains_events_and_cannot_end",
       "QueueAssuranceTests.test_shutdown_write_failure_retains_events_and_cannot_end",
       "QueueAssuranceTests.test_v004_virtual_heartbeat_deadlines_and_exact_ack_burst"
-    ]
-  },
-  "tests/test_scout_automation_admin_process_assurance.py": {
-    "baseline_ci": true,
-    "runner": "process",
-    "reason": "Research OS pipeline V001 Codex administrative commands: real fixed local Python children (with a heartbeating grandchild) stand in for one Codex administrative command through the real bounded capture; a combined stdout/stderr flood and a hang stop the process tree before any critic process; temporary archives and fictional home. No CLI, model, network or account. Portable.",
-    "declared_tests": [
-      "CodexAdminProcessTests.test_combined_stdout_and_stderr_flood_stops_the_tree_during_capture",
-      "CodexAdminProcessTests.test_hung_command_is_stopped_at_the_administrative_timeout",
-      "CodexAdminProcessTests.test_real_pipes_carry_a_stderr_login_result_through_the_preflight"
-    ]
-  },
-  "tests/test_scout_exploratory_capture_process_assurance.py": {
-    "baseline_ci": true,
-    "runner": "process",
-    "reason": "Exploratory runner V001 bounded capture: real fixed local Python children that flood or hang (with a heartbeating grandchild); size limits and timeout stop the process tree; temporary archives and fictional home. No CLI, model, network or account. Portable.",
-    "declared_tests": [
-      "BoundedCaptureTests.test_flood_stops_the_process_tree_and_keeps_a_bounded_prefix",
-      "BoundedCaptureTests.test_normal_output_and_input_are_captured_exactly",
-      "BoundedCaptureTests.test_timeout_also_stops_the_process_tree",
-      "OutputLimitRunTests.test_administrative_limit_stops_preflight_before_the_model",
-      "OutputLimitRunTests.test_model_stream_limit_stops_during_capture_and_preserves_raw_bytes",
-      "OutputLimitRunTests.test_postflight_auth_status_limit_is_named_and_closes_without_cards"
-    ]
+    ],
+    "reason": "PR #15 Windows-only native PowerShell queue assurance using fixed unprivileged synthetic events/inert or local timer subscriptions; never executes watcher body, WMI, account sampling or Claude. Explicit Windows workflow conditions and skipUnless(os.name == nt); deliberately excluded on Linux, never counted there.",
+    "runner": "process"
   },
   "tests/test_scout_v004_process_assurance.py": {
     "baseline_ci": true,
-    "runner": "process",
-    "reason": "Existing CI: real fixed local Python children, fictional temporary journals; lock races, kill, stale locks. Portable.",
     "declared_tests": [
       "CrossProcessAssuranceTests.test_competing_processes_cannot_consume_two_slots",
       "CrossProcessAssuranceTests.test_killed_holder_leaves_stale_lock_and_no_auto_recovery",
       "CrossProcessAssuranceTests.test_other_process_cannot_enter_held_lock_then_release_allows_one_slot"
-    ]
+    ],
+    "reason": "Existing CI: real fixed local Python children, fictional temporary journals; lock races, kill, stale locks. Portable.",
+    "runner": "process"
   },
   "tests/test_scout_v004_r3_process_assurance.py": {
     "baseline_ci": true,
-    "runner": "process",
+    "declared_tests": [],
     "reason": "Existing CI: real fixed local Python children, fictional temporary journals; lock races, kill, stale locks. Portable.",
-    "declared_tests": []
+    "runner": "process"
+  },
+  "tests/test_search_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "SearchTests.test_campaign_runs_continues_after_failure_and_records_memory",
+      "SearchTests.test_changed_manifest_and_lock_safety",
+      "SearchTests.test_cli_refuses_bad_manifest",
+      "SearchTests.test_deleted_summary_recomputes_candidate_count",
+      "SearchTests.test_stage_budget_is_enforced_inside_a_hypothesis",
+      "SearchTests.test_status_and_unknown_field"
+    ],
+    "reason": "Search V001 on two synthetic Crucible branches: ordered execution, continuation after a stopped branch, Armoury recording, resumability, status and manifest refusal. No hypothesis generation, network, model call or authority.",
+    "runner": "additional"
   },
   "tests/test_sec_certification.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Synthetic timestamps, units, semantic facts and proposed-policy inputs.",
     "declared_tests": [
       "ClassTests.test_classes_rename_reuse_delisting_merger_overlap_and_missing",
       "PolicyTests.test_all_contributors_future_and_pinned_approvals",
@@ -1797,82 +2680,172 @@
       "TimestampTests.test_est_edt_after_hours_and_unresolved_are_separate",
       "TimestampTests.test_invalid_nonexistent_and_ambiguous_wall_times_rejected",
       "TimestampTests.test_weekend_holiday_buffer_and_calendar_failure"
-    ]
+    ],
+    "reason": "Synthetic timestamps, units, semantic facts and proposed-policy inputs.",
+    "runner": "additional"
   },
   "tests/test_sec_certification_reporting.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Read-only tracked evidence render ordering; no private source audit.",
     "declared_tests": [
       "CertificationReportingTests.test_reports_ignore_json_object_insertion_order"
-    ]
+    ],
+    "reason": "Read-only tracked evidence render ordering; no private source audit.",
+    "runner": "additional"
   },
   "tests/test_sec_inline_certification.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Literal inline HTML fixtures; no external parser/runtime.",
     "declared_tests": [
       "InlineTests.test_explicit_scale_original_position_and_determinism",
       "InlineTests.test_wrong_context_wrong_scale_and_nested_rendering_not_certified"
-    ]
+    ],
+    "reason": "Literal inline HTML fixtures; no external parser/runtime.",
+    "runner": "additional"
   },
   "tests/test_sec_phase3b_planning.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Read-only tracked public clock candidates plus local calendars.",
     "declared_tests": [
       "Phase3BPlanningTests.test_archived_timestamp_candidates_preserve_unknowns_and_policy",
       "Phase3BPlanningTests.test_holiday_dst_and_invalid_calendar_fail_closed",
       "Phase3BPlanningTests.test_midnight_counterexample_and_filing_date_mask"
-    ]
+    ],
+    "reason": "Read-only tracked public clock candidates plus local calendars.",
+    "runner": "additional"
   },
   "tests/test_sec_pilot_acquisition.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "All transports injected fakes; temp archives, threads and refusal/error receipts.",
     "declared_tests": [
       "ArchiveTests.test_concurrent_idempotence_and_changed_versions",
       "ArchiveTests.test_path_escape",
       "TransportTests.test_bounded_restriction_receipts_and_redaction",
       "TransportTests.test_exact_allowlist_before_transport_and_redirects",
       "TransportTests.test_short_body_and_interrupted_requests_never_succeed"
-    ]
+    ],
+    "reason": "All transports injected fakes; temp archives, threads and refusal/error receipts.",
+    "runner": "additional"
   },
   "tests/test_sec_pilot_parsing.py": {
     "baseline_ci": false,
-    "runner": "excluded",
-    "reason": "Developer-local .research/sec-pilot-venv/Scripts/python.exe with pinned EdgarTools 5.62.0; subprocess not covered by runner guards. SEC test self-skips if absent; Phase3C does not. No source acquisition needed by literals, but portable isolated environment not yet provisioned.",
     "declared_tests": [
       "OfflineParserTests.test_conflicting_facts_retained",
       "OfflineParserTests.test_determinism_clocks_contexts_and_zero",
       "OfflineParserTests.test_fiscal_period_nil_and_missing_are_not_calendar_or_zero",
       "OfflineParserTests.test_malformed_future_and_external_entity_rejected"
-    ]
+    ],
+    "reason": "Developer-local .research/sec-pilot-venv/Scripts/python.exe with pinned EdgarTools 5.62.0; subprocess not covered by runner guards. SEC test self-skips if absent; Phase3C does not. No source acquisition needed by literals, but portable isolated environment not yet provisioned.",
+    "runner": "excluded"
   },
   "tests/test_sec_pilot_provenance.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Pure fictional clock/version/security binding records.",
     "declared_tests": [
       "ProvenanceTests.test_class_ambiguity_rename_reuse_end_and_missing",
       "ProvenanceTests.test_dst_after_hours_and_naive_timestamp",
       "ProvenanceTests.test_later_amendment_and_metadata_cannot_mutate_pinned_snapshot",
       "ProvenanceTests.test_unknown_missing_ambiguous_and_future_fail_closed"
-    ]
+    ],
+    "reason": "Pure fictional clock/version/security binding records.",
+    "runner": "additional"
   },
   "tests/test_sec_pilot_reconciliation.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Temporary synthetic Parquet/DuckDB facts and literal index HTML.",
     "declared_tests": [
       "ReconciliationTests.test_exact_cross_store_and_count_preserving_substitution",
       "ReconciliationTests.test_index_selects_only_primary_and_instance_and_rejects_escape"
-    ]
+    ],
+    "reason": "Temporary synthetic Parquet/DuckDB facts and literal index HTML.",
+    "runner": "additional"
+  },
+  "tests/test_source_custody_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "CustodyTests.test_altered_receipts_bodies_scopes_and_mismatched_identity_are_refused",
+      "CustodyTests.test_cli_reports_preflight_and_refusals_without_network",
+      "CustodyTests.test_custody_output_is_create_only_and_one_package_per_receipt",
+      "CustodyTests.test_existing_v001_supplies_imports_and_exports_are_unchanged",
+      "CustodyTests.test_failed_denied_and_robots_responses_never_become_documents",
+      "CustodyTests.test_final_imported_registry_must_be_the_native_approved_registry",
+      "CustodyTests.test_final_invented_native_records_cannot_create_v002_custody",
+      "CustodyTests.test_final_portable_claims_are_schema_and_field_validated",
+      "CustodyTests.test_incorrect_extraction_byte_ranges_are_refused",
+      "CustodyTests.test_interrupted_not_started_unanchored_and_inconsistent_attempts_are_refused",
+      "CustodyTests.test_partial_and_unverified_transfers_keep_their_limits",
+      "CustodyTests.test_pdf_bytes_need_an_explicitly_supplied_extraction",
+      "CustodyTests.test_review_1_direct_quarry_import_cannot_claim_system_retrieved_custody",
+      "CustodyTests.test_review_2_custody_status_detects_marker_changes_and_incomplete_imports",
+      "CustodyTests.test_review_3_exact_claims_record_survives_in_package_and_export",
+      "CustodyTests.test_source_changed_after_preflight_imports_nothing",
+      "CustodyTests.test_verified_target_becomes_quarry_package_export_and_jev_input"
+    ],
+    "reason": "Source Custody V001 and QUARRY_SUPPLY_V002 on fictional hosts: Source Retrieval fixtures with injected fake transports and fictional owner, attester and claims records in temporary directories; socket, DNS and process creation denied. Covers retrieval to Quarry package to export to existing Jev workspace, PDF extraction requirement, byte ranges, partial/unverified coverage, failed/robots responses, interrupted/not-started/unanchored attempts, altered records, identity/route/URL mismatches, create-only single custody, change after preflight and unchanged V001 contracts. PR #46 review: direct V002 import refused and forged retained records rejected; marker field changes and interrupted imports reported; exact claims record retained in package and export. Final trust boundary: a fully self-consistent invented native record set cannot create V002 custody through import_retrieved (native verification and byte equality at creation); portable retained claims are schema-, name- and timezone-validated. The imported registry must be byte-identical to the native approved registry (changed restrictions, stops or expected fields refused).",
+    "runner": "additional"
+  },
+  "tests/test_source_first.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "SourceFirstTests.test_exact_surface_cap_and_no_expansion",
+      "SourceFirstTests.test_freeze_route_before_probe",
+      "SourceFirstTests.test_global_ceiling_across_per_surface_ledgers",
+      "SourceFirstTests.test_neutral_sample_preserves_source_order_and_missingness",
+      "SourceFirstTests.test_no_mechanism_before_access_and_hard_gate_evidence",
+      "SourceFirstTests.test_no_performance_or_old_pilot_dispatch",
+      "SourceFirstTests.test_outcome_and_current_state_blocks_are_distinct",
+      "SourceFirstTests.test_predictive_is_not_a_causal_certificate",
+      "SourceFirstTests.test_surface_failure_does_not_reset_global_budget_or_retry_denial",
+      "SourceFirstTests.test_timing_never_approves_or_activates_policy"
+    ],
+    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
+    "runner": "public"
+  },
+  "tests/test_source_retrieval_transport_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "TransportTests.test_byte_ceiling_stops_a_real_stream",
+      "TransportTests.test_chunked_unframed_and_partial_transfers",
+      "TransportTests.test_non_200_success_unexpected_encoding_conflicts_and_redirects",
+      "TransportTests.test_request_framing_and_framed_complete_response",
+      "TransportTests.test_tls_hostname_and_certificate_are_verified"
+    ],
+    "reason": "Source Retrieval V001 real HttpsTransport and fetch against a loopback-only local TLS server (127.0.0.1, ephemeral port) with fictional offline-test certificates; DNS denied and every connection asserted to target loopback. Opens sockets, so it runs as its own explicit CI step on Windows and Linux, not under the restricted runner. No external host or source URL is contacted.",
+    "runner": "process"
+  },
+  "tests/test_source_retrieval_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "SourceRetrievalTests.test_403_and_429_create_host_stops_and_end_the_attempt",
+      "SourceRetrievalTests.test_404_is_unavailable_with_a_route_stop",
+      "SourceRetrievalTests.test_altered_receipts_bodies_results_and_journals_are_detected",
+      "SourceRetrievalTests.test_campaign_interface_fields_and_component_boundaries",
+      "SourceRetrievalTests.test_check_is_read_only_and_cli_reports_without_dispatch",
+      "SourceRetrievalTests.test_complete_attempt_retains_original_bytes_with_receipts_and_custody_handoff",
+      "SourceRetrievalTests.test_dns_failure_stops_without_connection_or_stop_finding",
+      "SourceRetrievalTests.test_duplicate_attempts_and_concurrent_dispatch_are_refused",
+      "SourceRetrievalTests.test_final_1_every_dns_answer_is_validated_before_any_truncation",
+      "SourceRetrievalTests.test_final_2_no_request_or_connection_starts_after_the_time_has_expired",
+      "SourceRetrievalTests.test_interrupted_attempt_keeps_locks_and_finalises_record_only",
+      "SourceRetrievalTests.test_oversized_responses_stop_at_the_ceiling",
+      "SourceRetrievalTests.test_partial_transfer_is_unknown_and_stops_the_host",
+      "SourceRetrievalTests.test_pinned_https_connection_uses_validated_address_and_url_host",
+      "SourceRetrievalTests.test_private_and_non_public_addresses_are_refused_before_any_connection",
+      "SourceRetrievalTests.test_quarry_route_stops_and_cumulative_scope_reservations_hold",
+      "SourceRetrievalTests.test_redirects_are_refused_never_followed",
+      "SourceRetrievalTests.test_review_1_finalised_interrupted_result_is_bound_by_a_finalisation_record",
+      "SourceRetrievalTests.test_review_2_stop_finding_lost_in_a_crash_is_reconstructed_from_receipts",
+      "SourceRetrievalTests.test_review_3_only_verified_complete_200_responses_become_complete_originals",
+      "SourceRetrievalTests.test_review_4_equivalent_urls_cannot_be_dispatched_twice",
+      "SourceRetrievalTests.test_review_5_pre_claim_failures_are_distinct_from_refusals_and_claims",
+      "SourceRetrievalTests.test_review_6_forged_but_rechained_results_and_receipts_fail_closed",
+      "SourceRetrievalTests.test_review_7_route_stops_are_exact_and_stale_snapshots_are_refused",
+      "SourceRetrievalTests.test_robots_crawl_delay_paces_within_the_wall_budget",
+      "SourceRetrievalTests.test_robots_policy_is_checked_before_targets",
+      "SourceRetrievalTests.test_scope_violations_are_refused_before_claim",
+      "SourceRetrievalTests.test_stop_snapshot_requires_named_human_attestation_and_is_additive",
+      "SourceRetrievalTests.test_stopped_hosts_and_routes_refuse_before_claim",
+      "SourceRetrievalTests.test_time_ceiling_and_byte_budget_are_enforced"
+    ],
+    "reason": "Source Retrieval V001 on fictional hosts with injected fake transports, a fake clock and temporary records; socket, DNS and process creation denied (also patched in each test). Covers private and non-public addresses, refused redirects, DNS failures, stopped hosts and routes, 401/403/429/404/5xx, oversized and partial transfers, time and byte budgets, duplicate and concurrent attempts, interruption with record-only finalisation, altered receipts/bodies/results/journals, scope violations, Quarry route stops, cumulative scope reservations, robots.txt policy and Crawl-delay and named-human stop attestation. No real retrieval, owner scope or attestation exists. PR #44 review regressions: finalised-result binding, stops lost in a crash reconstructed idempotently, non-200/encoded/unframed/conflicting responses never COMPLETE, equivalent URLs and ambiguous routes, pre-claim failure states, consistently re-chained forgeries, exact route stops and stale snapshots. Final edge cases: every DNS answer validated before truncation (forbidden, oversized and malformed answers never connect); no request or connection after the wall budget or request deadline has expired, including an overrunning pacing sleep and slow DNS.",
+    "runner": "additional"
   },
   "tests/test_source_search_v1.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Source-search offline V001: in-memory fictional Codex JSONL, Responses snapshots and supplied baseline outputs only. Per-test filesystem-open, socket/DNS, shell and subprocess denial, plus the restricted runner audit hook. No provider SDK, source retrieval, credential, native dispatch or human record. Parser and candidate validation with exact hashes, invalid/negative retention and provenance distinctions.",
     "declared_tests": [
       "SourceSearchTests.test_baseline_capture_is_distinct_and_supplied_data_never_implies_retrieval",
       "SourceSearchTests.test_capture_and_event_bounds_retain_exact_oversize_and_partial_artifacts",
@@ -1895,38 +2868,12 @@
       "SourceSearchTests.test_unexpected_tool_events_are_rejected_even_if_output_looks_valid",
       "SourceSearchTests.test_urls_refuse_credentials_private_literals_controls_and_wrong_domains",
       "SourceSearchTests.test_valid_capture_identity_provenance_and_exact_artifact_hashes"
-    ]
-  },
-  "tests/test_source_first.py": {
-    "baseline_ci": true,
-    "runner": "public",
-    "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
-    "declared_tests": [
-      "SourceFirstTests.test_exact_surface_cap_and_no_expansion",
-      "SourceFirstTests.test_freeze_route_before_probe",
-      "SourceFirstTests.test_global_ceiling_across_per_surface_ledgers",
-      "SourceFirstTests.test_neutral_sample_preserves_source_order_and_missingness",
-      "SourceFirstTests.test_no_mechanism_before_access_and_hard_gate_evidence",
-      "SourceFirstTests.test_no_performance_or_old_pilot_dispatch",
-      "SourceFirstTests.test_outcome_and_current_state_blocks_are_distinct",
-      "SourceFirstTests.test_predictive_is_not_a_causal_certificate",
-      "SourceFirstTests.test_surface_failure_does_not_reset_global_budget_or_retry_denial",
-      "SourceFirstTests.test_timing_never_approves_or_activates_policy"
-    ]
-  },
-  "tests/test_support_case.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Temporary synthetic EXP004-shaped receipts, redaction and tampering checks.",
-    "declared_tests": [
-      "SupportCaseTests.test_complete_population_failure_and_allowlist",
-      "SupportCaseTests.test_hash_tampering_and_incomplete_pages_fail"
-    ]
+    ],
+    "reason": "Source-search offline V001: in-memory fictional Codex JSONL, Responses snapshots and supplied baseline outputs only. Per-test filesystem-open, socket/DNS, shell and subprocess denial, plus the restricted runner audit hook. No provider SDK, source retrieval, credential, native dispatch or human record. Parser and candidate validation with exact hashes, invalid/negative retention and provenance distinctions.",
+    "runner": "additional"
   },
   "tests/test_study_readiness.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Additive Level A readiness: synthetic exact-byte packets, adversarial mechanical refusals, explicitly mocked review stand-ins and read-only historical ledger replay.",
     "declared_tests": [
       "HistoricalCompatibilityTests.test_six_historical_ledgers_replay_185_events_with_identical_bytes",
       "ReadinessTests.test_a_source_route_forecast_is_not_a_realized_outcome",
@@ -1986,402 +2933,47 @@
       "ReviewCorrectionTests.test_v001_discovery_approvals_are_not_promoted_into_readiness",
       "ReviewCorrectionTests.test_verified_output_keeps_the_fixture_class",
       "ReviewCorrectionTests.test_wrong_json_shapes_are_blocked_not_tracebacks"
-    ]
+    ],
+    "reason": "Additive Level A readiness: synthetic exact-byte packets, adversarial mechanical refusals, explicitly mocked review stand-ins and read-only historical ledger replay.",
+    "runner": "public"
   },
   "tests/test_study_readiness_signature.py": {
     "baseline_ci": true,
-    "runner": "public",
-    "reason": "Native OpenSSH signature verification using disposable SYNTHETIC keys in fixture scratch only; no account key, network, credential or real approval. Runs in guarded public suite on Windows and Linux, outside process-denying additional runner.",
     "declared_tests": [
       "NativeSignatureTests.test_disposable_signature_accepts_exact_review_and_refuses_forgery",
       "NativeSignatureTests.test_non_ascii_note_verifies_only_when_the_exact_signing_bytes_are_signed"
-    ]
+    ],
+    "reason": "Native OpenSSH signature verification using disposable SYNTHETIC keys in fixture scratch only; no account key, network, credential or real approval. Runs in guarded public suite on Windows and Linux, outside process-denying additional runner.",
+    "runner": "public"
   },
-  "tests/test_quarry_v1.py": {
+  "tests/test_study_readiness_tiers.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Offline supplied-file custody, negative outcomes, portable inspection exports and existing Jev synthetic ranking; temporary fictional sources only, no network, credentials, processes or human judgments.",
     "declared_tests": [
-      "QuarryTests.test_acquisition_plan_is_disabled_and_exact_with_no_dispatcher",
-      "QuarryTests.test_binary_original_with_explicit_unverified_text_extraction",
-      "QuarryTests.test_escape_private_paths_and_network_paths_are_refused_before_read",
-      "QuarryTests.test_exact_excerpt_offsets_and_locations_required",
-      "QuarryTests.test_export_is_portable_and_originals_distinct_from_excerpts",
-      "QuarryTests.test_failed_import_is_partial_and_cannot_be_retried",
-      "QuarryTests.test_full_offline_flow_ranks_supplied_records_and_keeps_authority_pending",
-      "QuarryTests.test_historical_v001_handoff_is_still_valid_without_new_assurances",
-      "QuarryTests.test_human_passport_and_manifest_membership_are_rederived",
-      "QuarryTests.test_missing_metadata_fails_before_claim_and_unknown_stays_unknown",
-      "QuarryTests.test_original_and_metadata_tamper_are_detected",
-      "QuarryTests.test_oversize_owner_file_is_refused_without_reading_payload",
-      "QuarryTests.test_preserved_original_and_unknown_authenticity",
-      "QuarryTests.test_resealed_restriction_removal_and_wrong_source_are_refused",
-      "QuarryTests.test_stopped_route_copy_remains_stopped_through_jev",
-      "QuarryTests.test_stops_and_restrictions_cannot_be_overridden_by_scope",
-      "QuarryTests.test_unavailable_is_negative_record_not_falsification",
-      "QuarryTests.test_unrelated_private_or_expanded_acquisition_routes_are_refused",
-      "QuarryTests.test_wrong_source_asset_and_hash_are_retained_but_not_exported"
-    ]
+      "TierTests.test_confirmatory_tier_keeps_eight",
+      "TierTests.test_default_profile_is_unchanged",
+      "TierTests.test_exploratory_packet_refuses_the_full_eight",
+      "TierTests.test_exploratory_tier_needs_three_checks",
+      "TierTests.test_mode_must_match_the_packet",
+      "TierTests.test_unknown_mode_is_refused"
+    ],
+    "reason": "Review tiers: a fake Level A packet and a temporary fictional trust/signature pair; the tier rule is exercised, the signature check is patched out and no key, human record or real packet is used.",
+    "runner": "additional"
   },
-  "tests/test_jev_navigation_integration_v1.py": {
+  "tests/test_support_case.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Disabled provider gates and injected TypeSafe-shaped synthetic transport only; portable Quarry provenance, retained failures, stop precedence and frozen holdout diagnostics. Temporary synthetic account evidence; no real credential, account, HTTP, human label or scientific action.",
     "declared_tests": [
-      "IntegrationTests.test_account_evidence_and_freshness_required",
-      "IntegrationTests.test_changed_payload_raw_and_quarry_package_are_detected",
-      "IntegrationTests.test_complete_offline_demo_with_injected_provider_transport",
-      "IntegrationTests.test_direct_transport_uses_single_fixed_post_and_never_follows_redirects",
-      "IntegrationTests.test_disabled_before_credentials_account_or_network",
-      "IntegrationTests.test_exact_official_payload_questions_and_source_versions",
-      "IntegrationTests.test_holdout_freezes_opaque_label_hashes_before_dispatch_and_reuses_budget_metrics",
-      "IntegrationTests.test_http_denial_redirect_and_invalid_json_remain_failures",
-      "IntegrationTests.test_incomplete_http_capture_retains_partial_bytes_privately",
-      "IntegrationTests.test_interruption_is_not_reported_as_success_and_never_resumed",
-      "IntegrationTests.test_invalid_reply_preserves_recognised_identity_without_claiming_runtime_identity",
-      "IntegrationTests.test_live_evaluation_gate_refuses_missing_or_synthetic_holdout",
-      "IntegrationTests.test_malformed_raw_is_preserved_without_repair",
-      "IntegrationTests.test_memory_and_workflow_tasks_reuse_existing_contracts_and_stop_priority",
-      "IntegrationTests.test_model_drift_is_retained_invalid_and_never_ranked",
-      "IntegrationTests.test_oversize_capture_is_preserved_bounded_and_unparsed",
-      "IntegrationTests.test_payload_and_classification_authorisation_mismatch_fail_before_claim",
-      "IntegrationTests.test_provider_metadata_is_whitelisted_bounded_and_raw_is_unchanged",
-      "IntegrationTests.test_quarry_collection_refuses_duplicate_ids_and_mixed_questions",
-      "IntegrationTests.test_raw_response_provenance_ranking_and_pending_human_inspection",
-      "IntegrationTests.test_report_rejects_unsafe_metadata_even_with_an_updated_completion_hash",
-      "IntegrationTests.test_result_metadata_tampering_and_missing_completion_are_not_success",
-      "IntegrationTests.test_single_attempt_global_claim_and_no_replacement",
-      "IntegrationTests.test_synthetic_authority_cannot_activate_live_transport",
-      "IntegrationTests.test_synthetic_evaluation_cannot_be_reported_as_independent_human_accuracy",
-      "IntegrationTests.test_transport_failure_retains_partial_bytes_without_exception_text_or_retry",
-      "IntegrationTests.test_unusable_attempts_never_receive_model_ranking_or_abstention_metrics",
-      "IntegrationTests.test_wrong_question_unknown_fields_and_invalid_usage_refused",
-      "IntegrationTests.test_yes_no_unsure_and_tied_maximum_remain_distinct"
-    ]
-  },
-  "tests/test_research_operator_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Research OS operator V001 on SYNTHETIC fixtures: temporary Scout archives, fictional Quarry inputs, synthetic Discovery ledgers and crosswalk fixtures in the scratch directory; delegated components run in-process under the operator boundary. Covers stale handoffs, admission without a current handoff, original drift before continue, plan eligibility, command-argument limits, Forge-to-Anvil binding, preflight, implementation drift, changed inputs and boundary violations. Git metadata reads are patched; no network, process, model, credential, human judgment or private archive.",
-    "declared_tests": [
-      "OperatorTests.test_boundary_denies_network_processes_credentials_and_foreign_writes",
-      "OperatorTests.test_boundary_violation_leaves_a_truthful_readable_status",
-      "OperatorTests.test_changed_feasibility_refuses_the_old_export",
-      "OperatorTests.test_changed_original_critic_workspace_blocks_continue_before_research_stages",
-      "OperatorTests.test_changed_original_scout_ledger_blocks_continue_before_research_stages",
-      "OperatorTests.test_changed_run_artifact_fails_the_stage_without_crashing_the_invocation",
-      "OperatorTests.test_cli_plan_status_and_refusals",
-      "OperatorTests.test_complete_synthetic_chain_stops_at_human_gates",
-      "OperatorTests.test_continue_never_replays_one_shot_stages",
-      "OperatorTests.test_discovery_writes_are_limited_to_the_synthetic_preview",
-      "OperatorTests.test_draft_mapping_never_removes_a_mechanical_blocker",
-      "OperatorTests.test_failed_preflight_prevents_custody_and_every_research_stage",
-      "OperatorTests.test_implementation_drift_blocks_continue_until_explicit_acceptance",
-      "OperatorTests.test_input_changed_after_its_hash_was_recorded_is_never_consumed",
-      "OperatorTests.test_interrupted_one_shot_stage_is_never_retried",
-      "OperatorTests.test_invocations_groups_and_internal_gate_kinds_are_unambiguous",
-      "OperatorTests.test_journal_tamper_and_lock_are_refused",
-      "OperatorTests.test_legacy_report_bytes_and_saved_files_are_preserved",
-      "OperatorTests.test_legacy_scout_and_selected_subject_critic_v1_counts_stay_separate",
-      "OperatorTests.test_missing_input_and_invalid_evidence_fabricate_nothing",
-      "OperatorTests.test_missing_referenced_run_artifact_fails_closed",
-      "OperatorTests.test_observation_first_preview_refusal_is_preserved",
-      "OperatorTests.test_only_permitted_component_commands_are_callable",
-      "OperatorTests.test_original_archive_unchanged_and_working_copy_byte_identical",
-      "OperatorTests.test_plan_lists_cards_when_no_idea_is_named",
-      "OperatorTests.test_plan_separates_a_recorded_ready_review_from_current_handoff_eligibility",
-      "OperatorTests.test_refused_handoff_is_preserved_without_any_human_record",
-      "OperatorTests.test_report_is_deterministic_from_retained_records",
-      "OperatorTests.test_search_abstention_reaches_json_and_markdown_without_new_retrieval",
-      "OperatorTests.test_stale_export_that_differs_from_current_authority_is_never_used",
-      "OperatorTests.test_supplied_ledger_needs_a_human_crosswalk_to_the_forge_card",
-      "OperatorTests.test_synthetic_approval_is_never_promoted_to_a_human_decision",
-      "OperatorTests.test_unready_card_never_links_a_supplied_ledger_even_with_a_valid_crosswalk",
-      "OperatorTests.test_unrelated_candidate_is_unlinked_and_a_wrong_crosswalk_is_refused",
-      "OperatorTests.test_withdrawn_ready_review_refuses_the_old_export"
-    ]
-  },
-  "tests/test_research_operator_v1_pilot001.py": {
-    "baseline_ci": false,
-    "runner": "excluded",
-    "reason": "Developer-local only: needs the private Forge Pilot 001 archive and critic workspace named by RESEARCH_OS_PILOT001_ARCHIVE (outside the checkout); the module skips without it. Read-and-hash only on the original, run workspace in a temporary directory; no network, process, model or human judgment.",
-    "declared_tests": [
-      "Pilot001HypothesisBTests.test_f1_copy_validates_as_hypothesis_b_v1",
-      "Pilot001HypothesisBTests.test_f1_criticism_is_reported_without_an_economic_judgment",
-      "Pilot001HypothesisBTests.test_f1d_legacy_pipeline_receipt_is_never_verified",
-      "Pilot001HypothesisBTests.test_f2_f3_v1_ready_refusal_is_preserved",
-      "Pilot001HypothesisBTests.test_g0_original_archive_and_critic_workspace_unchanged",
-      "Pilot001HypothesisBTests.test_meaningful_blocked_state_deterministic_report_and_no_replay",
-      "Pilot001HypothesisBTests.test_no_request_model_call_or_promotion",
-      "Pilot001HypothesisBTests.test_r1_r2_armoury_retrieval"
-    ]
-  },
-  "tests/test_research_operator_v1_links.py": {
-    "baseline_ci": false,
-    "runner": "public",
-    "reason": "Research OS operator V001 link adversarial cases: a junction (Windows) or symlink (POSIX) created inside a temporary run directory must stop preflight and never redirect a write. In the public runner because the restricted runner denies link creation itself. Synthetic fixtures only; no network, process, model or human judgment.",
-    "declared_tests": [
-      "LinkTests.test_boundary_resolves_links_before_allowing_a_write",
-      "LinkTests.test_link_added_after_a_run_blocks_continue_and_writes_nothing_through_it",
-      "LinkTests.test_preexisting_link_in_a_run_directory_stops_before_custody"
-    ]
-  },
-  "tests/test_campaign_connected_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Connected campaign rehearsal on fictional standalone archives only: native Source Retrieval with injected in-memory transport, native custody completion, Quarry export, deterministic Jev and existing operator/Discovery blockers. Denies real network/process/transport; no real approval, acquisition, provider or research. Native custody is mandatory; no dependency skip or relaxation of the restricted runner. Windows GetShortPathNameW reads only the owned scratch directory's alias (no links, account reads or machine changes). Covers exact lineage, missing completion, changed packages, wrong export, incomplete retrieval, code drift, no replay and READY/branch gates.",
-    "declared_tests": [
-      "ConnectedTests.test_another_valid_export_cannot_replace_native_operator_input",
-      "ConnectedTests.test_changed_code_and_native_reference_require_reconciliation",
-      "ConnectedTests.test_changed_package_export_completion_and_checkpoint_are_refused",
-      "ConnectedTests.test_incomplete_retrieval_does_not_produce_connected_checkpoint",
-      "ConnectedTests.test_mismatched_source_campaign_branch_and_card_identity_refused",
-      "ConnectedTests.test_missing_completion_is_not_reconstructed_from_sealed_package",
-      "ConnectedTests.test_one_command_native_chain_keeps_same_original_and_human_blockers",
-      "ConnectedTests.test_read_only_reconstruction_seal_and_no_native_replay",
-      "ConnectedTests.test_stale_native_completion_is_observed_without_replaying_one_shots",
-      "ConnectedTests.test_unready_card_cannot_gain_anvil_candidate_from_completed_retrieval"
-    ]
-  },
-  "tests/test_campaign_evidence_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Campaign evidence companion V001: fictional native Source Retrieval records with injected transport, native synthetic offline operator stages and temporary standalone archives. No source/provider dispatch in production/rehearsal; tests deny network/process and probe the existing audit boundary. No real human scope, review, approval or private record. Covers immutable references, negative/finalised outcomes, custody seam, checklist blockers, stale/tampered records, ambiguity and branch isolation.",
-    "declared_tests": [
-      "CampaignEvidenceTests.test_changed_native_completion_and_ambiguous_runs_remain_unresolved",
-      "CampaignEvidenceTests.test_duplicate_attempt_and_activity_conflicts_refused",
-      "CampaignEvidenceTests.test_interrupted_attempt_needs_native_verified_finalisation",
-      "CampaignEvidenceTests.test_legacy_bindings_companion_tamper_truncation_and_stale_lock",
-      "CampaignEvidenceTests.test_native_quarry_jev_and_discovery_reused_without_fake_source_link",
-      "CampaignEvidenceTests.test_negative_and_uncertain_statuses_are_not_collapsed",
-      "CampaignEvidenceTests.test_operator_human_wait_and_missing_ready_never_create_candidate",
-      "CampaignEvidenceTests.test_rehearsal_refusal_and_native_anvil_preview_are_explicit",
-      "CampaignEvidenceTests.test_source_result_receipt_body_and_journal_tampering_isolated",
-      "CampaignEvidenceTests.test_stale_card_and_code_refuse_mutation_without_rewriting_native_history",
-      "CampaignEvidenceTests.test_status_cli_and_refusals_are_deterministic_read_only_and_guarded",
-      "CampaignEvidenceTests.test_valid_native_reference_idempotent_and_campaign_bytes_unchanged",
-      "CampaignEvidenceTests.test_wrong_campaign_branch_card_version_and_archive_are_refused"
-    ]
-  },
-  "tests/test_campaign_continuity_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Campaign continuity V001 on temporary synthetic Scout/operator records only. No native replay, provider, network, process or credential access; tests deny external effects, preserve references and cover interrupted observation, drift and branch isolation.",
-    "declared_tests": [
-      "CampaignTests.test_campaign_chain_truncation_manifest_tamper_and_stale_lock_refused",
-      "CampaignTests.test_card_hash_version_and_native_branch_must_match",
-      "CampaignTests.test_changed_code_keeps_reports_readable_but_refuses_mutation",
-      "CampaignTests.test_completed_quarry_jev_continuation_is_referenced_without_native_replay",
-      "CampaignTests.test_current_scout_stop_overrides_an_old_ready_native_report",
-      "CampaignTests.test_duplicate_activity_and_branch_conflicts_do_not_append_or_reexecute",
-      "CampaignTests.test_guard_blocks_network_process_and_foreign_writes",
-      "CampaignTests.test_incubate_provisional_boundary_does_not_require_or_create_ready",
-      "CampaignTests.test_interrupted_campaign_observation_reconstructs_without_native_replay",
-      "CampaignTests.test_multiple_completed_runs_are_ambiguous_independent_of_attachment_order",
-      "CampaignTests.test_native_code_change_is_not_accepted_as_a_new_observation",
-      "CampaignTests.test_native_report_and_journal_tamper_never_become_valid_activity",
-      "CampaignTests.test_native_working_copy_review_can_advance_without_changing_original",
-      "CampaignTests.test_path_escape_and_invalid_campaign_location_refused",
-      "CampaignTests.test_stale_artifact_isolated_from_other_branch",
-      "CampaignTests.test_status_final_are_deterministic_and_read_only_without_native_operations",
-      "CampaignTests.test_two_branches_exact_identity_and_distinct_blockers_no_science_inferred",
-      "CampaignTests.test_unfinished_native_invocation_and_missing_receipt_are_not_replayed"
-    ]
-  },
-  "tests/test_source_retrieval_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Source Retrieval V001 on fictional hosts with injected fake transports, a fake clock and temporary records; socket, DNS and process creation denied (also patched in each test). Covers private and non-public addresses, refused redirects, DNS failures, stopped hosts and routes, 401/403/429/404/5xx, oversized and partial transfers, time and byte budgets, duplicate and concurrent attempts, interruption with record-only finalisation, altered receipts/bodies/results/journals, scope violations, Quarry route stops, cumulative scope reservations, robots.txt policy and Crawl-delay and named-human stop attestation. No real retrieval, owner scope or attestation exists. PR #44 review regressions: finalised-result binding, stops lost in a crash reconstructed idempotently, non-200/encoded/unframed/conflicting responses never COMPLETE, equivalent URLs and ambiguous routes, pre-claim failure states, consistently re-chained forgeries, exact route stops and stale snapshots. Final edge cases: every DNS answer validated before truncation (forbidden, oversized and malformed answers never connect); no request or connection after the wall budget or request deadline has expired, including an overrunning pacing sleep and slow DNS.",
-    "declared_tests": [
-      "SourceRetrievalTests.test_403_and_429_create_host_stops_and_end_the_attempt",
-      "SourceRetrievalTests.test_404_is_unavailable_with_a_route_stop",
-      "SourceRetrievalTests.test_altered_receipts_bodies_results_and_journals_are_detected",
-      "SourceRetrievalTests.test_campaign_interface_fields_and_component_boundaries",
-      "SourceRetrievalTests.test_check_is_read_only_and_cli_reports_without_dispatch",
-      "SourceRetrievalTests.test_complete_attempt_retains_original_bytes_with_receipts_and_custody_handoff",
-      "SourceRetrievalTests.test_dns_failure_stops_without_connection_or_stop_finding",
-      "SourceRetrievalTests.test_duplicate_attempts_and_concurrent_dispatch_are_refused",
-      "SourceRetrievalTests.test_final_1_every_dns_answer_is_validated_before_any_truncation",
-      "SourceRetrievalTests.test_final_2_no_request_or_connection_starts_after_the_time_has_expired",
-      "SourceRetrievalTests.test_interrupted_attempt_keeps_locks_and_finalises_record_only",
-      "SourceRetrievalTests.test_oversized_responses_stop_at_the_ceiling",
-      "SourceRetrievalTests.test_partial_transfer_is_unknown_and_stops_the_host",
-      "SourceRetrievalTests.test_pinned_https_connection_uses_validated_address_and_url_host",
-      "SourceRetrievalTests.test_private_and_non_public_addresses_are_refused_before_any_connection",
-      "SourceRetrievalTests.test_quarry_route_stops_and_cumulative_scope_reservations_hold",
-      "SourceRetrievalTests.test_redirects_are_refused_never_followed",
-      "SourceRetrievalTests.test_review_1_finalised_interrupted_result_is_bound_by_a_finalisation_record",
-      "SourceRetrievalTests.test_review_2_stop_finding_lost_in_a_crash_is_reconstructed_from_receipts",
-      "SourceRetrievalTests.test_review_3_only_verified_complete_200_responses_become_complete_originals",
-      "SourceRetrievalTests.test_review_4_equivalent_urls_cannot_be_dispatched_twice",
-      "SourceRetrievalTests.test_review_5_pre_claim_failures_are_distinct_from_refusals_and_claims",
-      "SourceRetrievalTests.test_review_6_forged_but_rechained_results_and_receipts_fail_closed",
-      "SourceRetrievalTests.test_review_7_route_stops_are_exact_and_stale_snapshots_are_refused",
-      "SourceRetrievalTests.test_robots_crawl_delay_paces_within_the_wall_budget",
-      "SourceRetrievalTests.test_robots_policy_is_checked_before_targets",
-      "SourceRetrievalTests.test_scope_violations_are_refused_before_claim",
-      "SourceRetrievalTests.test_stop_snapshot_requires_named_human_attestation_and_is_additive",
-      "SourceRetrievalTests.test_stopped_hosts_and_routes_refuse_before_claim",
-      "SourceRetrievalTests.test_time_ceiling_and_byte_budget_are_enforced"
-    ]
-  },
-  "tests/test_source_retrieval_transport_v1.py": {
-    "baseline_ci": false,
-    "runner": "process",
-    "reason": "Source Retrieval V001 real HttpsTransport and fetch against a loopback-only local TLS server (127.0.0.1, ephemeral port) with fictional offline-test certificates; DNS denied and every connection asserted to target loopback. Opens sockets, so it runs as its own explicit CI step on Windows and Linux, not under the restricted runner. No external host or source URL is contacted.",
-    "declared_tests": [
-      "TransportTests.test_byte_ceiling_stops_a_real_stream",
-      "TransportTests.test_chunked_unframed_and_partial_transfers",
-      "TransportTests.test_non_200_success_unexpected_encoding_conflicts_and_redirects",
-      "TransportTests.test_request_framing_and_framed_complete_response",
-      "TransportTests.test_tls_hostname_and_certificate_are_verified"
-    ]
-  },
-  "tests/test_source_custody_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Source Custody V001 and QUARRY_SUPPLY_V002 on fictional hosts: Source Retrieval fixtures with injected fake transports and fictional owner, attester and claims records in temporary directories; socket, DNS and process creation denied. Covers retrieval to Quarry package to export to existing Jev workspace, PDF extraction requirement, byte ranges, partial/unverified coverage, failed/robots responses, interrupted/not-started/unanchored attempts, altered records, identity/route/URL mismatches, create-only single custody, change after preflight and unchanged V001 contracts. PR #46 review: direct V002 import refused and forged retained records rejected; marker field changes and interrupted imports reported; exact claims record retained in package and export. Final trust boundary: a fully self-consistent invented native record set cannot create V002 custody through import_retrieved (native verification and byte equality at creation); portable retained claims are schema-, name- and timezone-validated. The imported registry must be byte-identical to the native approved registry (changed restrictions, stops or expected fields refused).",
-    "declared_tests": [
-      "CustodyTests.test_altered_receipts_bodies_scopes_and_mismatched_identity_are_refused",
-      "CustodyTests.test_cli_reports_preflight_and_refusals_without_network",
-      "CustodyTests.test_custody_output_is_create_only_and_one_package_per_receipt",
-      "CustodyTests.test_existing_v001_supplies_imports_and_exports_are_unchanged",
-      "CustodyTests.test_failed_denied_and_robots_responses_never_become_documents",
-      "CustodyTests.test_final_imported_registry_must_be_the_native_approved_registry",
-      "CustodyTests.test_final_invented_native_records_cannot_create_v002_custody",
-      "CustodyTests.test_final_portable_claims_are_schema_and_field_validated",
-      "CustodyTests.test_incorrect_extraction_byte_ranges_are_refused",
-      "CustodyTests.test_interrupted_not_started_unanchored_and_inconsistent_attempts_are_refused",
-      "CustodyTests.test_partial_and_unverified_transfers_keep_their_limits",
-      "CustodyTests.test_pdf_bytes_need_an_explicitly_supplied_extraction",
-      "CustodyTests.test_review_1_direct_quarry_import_cannot_claim_system_retrieved_custody",
-      "CustodyTests.test_review_2_custody_status_detects_marker_changes_and_incomplete_imports",
-      "CustodyTests.test_review_3_exact_claims_record_survives_in_package_and_export",
-      "CustodyTests.test_source_changed_after_preflight_imports_nothing",
-      "CustodyTests.test_verified_target_becomes_quarry_package_export_and_jev_input"
-    ]
-  },
-  "tests/test_armoury_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Armoury V001 on synthetic stage results: hash-chained append, retrieval, brief, tamper refusal and refusal of a HUMAN actor label. No network, process creation, human record or live evidence.",
-    "declared_tests": [
-      "ArmouryTests.test_duplicate_result_hash_is_not_a_second_finding",
-      "ArmouryTests.test_record_query_and_brief",
-      "ArmouryTests.test_tamper_and_bad_actor_are_refused"
-    ]
-  },
-  "tests/test_battle_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Battle V001 on synthetic forecasts: freeze, early-observation refusal, elapsed observation, metrics, duplicate refusal, backdated freeze refusal and tamper detection. No market feed, capital or order.",
-    "declared_tests": [
-      "BattleTests.test_duplicate_and_backdated_freeze_refused",
-      "BattleTests.test_freeze_elapsed_observation_and_metrics",
-      "BattleTests.test_live_backfill_is_refused",
-      "BattleTests.test_tamper_and_second_observation_refused"
-    ]
-  },
-  "tests/test_pipeline_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Pipeline V001 on synthetic fixtures only: a full Crucible-Whetstone-Temper chain, PBO, a real PBO FAIL, forecast freeze, resume, Search-only mode, hypothesis binding, source-root stale-input reporting, changed-manifest refusal, shared artifact ownership and missing-matrix refusal. No live data, training, network, capital or order.",
-    "declared_tests": [
-      "PipelineTests.test_all_three_stages_pass_in_one_pipeline",
-      "PipelineTests.test_artifact_helpers_have_one_owner",
-      "PipelineTests.test_bad_forecast_is_refused_before_output",
-      "PipelineTests.test_changed_dataset_on_resume_is_refused",
-      "PipelineTests.test_changed_forecast_on_resume_is_refused",
-      "PipelineTests.test_changed_manifest_is_refused",
-      "PipelineTests.test_check_is_ready_without_output",
-      "PipelineTests.test_dataset_hash_mismatch_is_refused_before_output",
-      "PipelineTests.test_deleted_manifest_is_refused",
-      "PipelineTests.test_deleted_report_is_repaired",
-      "PipelineTests.test_forecast_swap_is_refused_before_output",
-      "PipelineTests.test_forward_binding_must_name_a_search_hypothesis",
-      "PipelineTests.test_full_chain_rule_rejects_a_partial_campaign",
-      "PipelineTests.test_full_pipeline_runs_and_resumes",
-      "PipelineTests.test_missing_pbo_artifact_on_resume_is_refused",
-      "PipelineTests.test_missing_pbo_matrix_is_refused",
-      "PipelineTests.test_pbo_matrix_swap_is_refused_before_output",
-      "PipelineTests.test_pbo_screen_is_not_applicable_without_a_candidate",
-      "PipelineTests.test_real_pbo_fail_changes_the_reported_state",
-      "PipelineTests.test_screen_logic_can_fail",
-      "PipelineTests.test_screen_uses_the_bound_hypothesis",
-      "PipelineTests.test_search_only_pipeline_marks_unrun_parts",
-      "PipelineTests.test_status_reports_changed_forecast_as_stale_input",
-      "PipelineTests.test_status_reports_missing_evidence",
-      "PipelineTests.test_status_reports_stale_input",
-      "PipelineTests.test_summary_binding_tamper_is_refused",
-      "PipelineTests.test_summary_scope_and_status_tamper_is_refused",
-      "PipelineTests.test_summary_screen_tamper_is_refused",
-      "PipelineTests.test_unknown_binding_is_refused"
-    ]
-  },
-  "tests/test_search_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Search V001 on two synthetic Crucible branches: ordered execution, continuation after a stopped branch, Armoury recording, resumability, status and manifest refusal. No hypothesis generation, network, model call or authority.",
-    "declared_tests": [
-      "SearchTests.test_campaign_runs_continues_after_failure_and_records_memory",
-      "SearchTests.test_changed_manifest_and_lock_safety",
-      "SearchTests.test_cli_refuses_bad_manifest",
-      "SearchTests.test_deleted_summary_recomputes_candidate_count",
-      "SearchTests.test_stage_budget_is_enforced_inside_a_hypothesis",
-      "SearchTests.test_status_and_unknown_field"
-    ]
-  },
-  "tests/test_loop_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Research Loop V001 on synthetic fixtures only: one owner approval, an automatic Whetstone-to-Temper prediction handoff, a Temper-to-PBO return matrix, training-only tuning, a child experiment selected from a real stage failure, Armoury memory, an offline Jev navigation report and live-input refusal. No real data, provider, model call, capital or order.",
-    "declared_tests": [
-      "LoopTests.test_changed_dataset_is_refused_by_check",
-      "LoopTests.test_changed_stage_result_is_not_reported_complete",
-      "LoopTests.test_closed_loop_handoff_hpo_and_adaptive_failure",
-      "LoopTests.test_live_is_refused_before_approval",
-      "LoopTests.test_one_approval_is_required",
-      "LoopTests.test_tampered_summary_is_not_reported_complete"
-    ]
-  },
-  "tests/test_crucible_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Crucible V001 on synthetic CSV fixtures only: OLS, logit and difference in means; hash-bound plan and dataset; point-in-time exclusion; missingness, rank deficiency and overwrite refusals; byte-identical reproduction. No network, process creation, real data or owner record.",
-    "declared_tests": [
-      "CrucibleTests.test_cli_demo_is_synthetic_only",
-      "CrucibleTests.test_dataset_tamper_after_plan_is_refused",
-      "CrucibleTests.test_difference_in_means_profile",
-      "CrucibleTests.test_future_information_is_excluded_not_used",
-      "CrucibleTests.test_logit_profile",
-      "CrucibleTests.test_missing_value_refuse_policy",
-      "CrucibleTests.test_opposite_direction_is_contradicted",
-      "CrucibleTests.test_rank_deficient_design_is_refused",
-      "CrucibleTests.test_result_is_never_overwritten",
-      "CrucibleTests.test_supported_association_and_byte_reproduction",
-      "CrucibleTests.test_unknown_spec_field_is_refused"
-    ]
-  },
-  "tests/test_whetstone_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and test-overlap refusals, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
-    "declared_tests": [
-      "WhetstoneTests.test_cli_demo_is_synthetic_only",
-      "WhetstoneTests.test_dataset_tamper_is_refused",
-      "WhetstoneTests.test_embargo_violation_is_refused",
-      "WhetstoneTests.test_noise_has_no_supported_skill",
-      "WhetstoneTests.test_per_fold_parameters_are_applied_by_fold",
-      "WhetstoneTests.test_signal_detected_and_reproduced",
-      "WhetstoneTests.test_test_overlap_is_refused"
-    ]
+      "SupportCaseTests.test_complete_population_failure_and_allowlist",
+      "SupportCaseTests.test_hash_tampering_and_incomplete_pages_fail"
+    ],
+    "reason": "Temporary synthetic EXP004-shaped receipts, redaction and tampering checks.",
+    "runner": "additional"
   },
   "tests/test_temper_v1.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Temper V001 on synthetic panels only: equal-weight long-short, inverse-volatility weights, turnover and borrow costs, reversed signal, high-cost failure, duplicate-row refusal and byte reproduction. No network, process creation, market data, capital or order.",
     "declared_tests": [
+      "TemperTests.test_benchmark_and_capacity_are_reported",
       "TemperTests.test_cli_demo_is_synthetic_only",
+      "TemperTests.test_drift_trades_back_to_target_and_costs_more",
       "TemperTests.test_duplicate_date_entity_is_refused",
       "TemperTests.test_high_costs_remove_performance",
       "TemperTests.test_inverse_volatility_puts_less_weight_on_high_volatility",
@@ -2395,65 +2987,26 @@
       "TemperTests.test_risk_parity_runs_end_to_end",
       "TemperTests.test_trailing_volatility_uses_only_prior_returns",
       "TemperTests.test_unknown_field_is_refused"
-    ]
+    ],
+    "reason": "Temper V001 on synthetic panels only: equal-weight long-short, inverse-volatility weights, turnover and borrow costs, reversed signal, high-cost failure, duplicate-row refusal and byte reproduction. No network, process creation, market data, capital or order.",
+    "runner": "additional"
   },
-  "tests/test_pbo_v1.py": {
+  "tests/test_whetstone_v1.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "PBO V001 on synthetic return matrices only: noise near one half, a planted edge, determinism, shape/block refusals and CSV parsing. No market data, selection, network, capital or order.",
     "declared_tests": [
-      "PBOTests.test_csv_matrix",
-      "PBOTests.test_degenerate_matrices_are_refused",
-      "PBOTests.test_matches_an_independent_split_by_split_reference",
-      "PBOTests.test_noise_is_near_one_half_and_deterministic",
-      "PBOTests.test_real_edge_reduces_pbo",
-      "PBOTests.test_shape_and_block_refusals"
-    ]
-  },
-  "tests/test_docs_index.py": {
-    "baseline_ci": true,
-    "runner": "public",
-    "reason": "Generated documentation index, local-link check and Markdown search over a temporary corpus and the tracked docs; no network, process, private data or human judgment.",
-    "declared_tests": [
-      "DocsIndexTests.test_catalogue_extracts_title_date_summary_and_version",
-      "DocsIndexTests.test_check_accepts_a_current_index_and_rejects_staleness",
-      "DocsIndexTests.test_check_reports_a_broken_local_link",
-      "DocsIndexTests.test_render_lists_every_document_once_and_groups_older_versions",
-      "DocsIndexTests.test_repository_index_is_current_and_complete",
-      "DocsIndexTests.test_search_ranks_title_matches_and_finds_body_text"
-    ]
-  },
-  "tests/test_lab_v1.py": {
-    "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Lab V001: one bounded campaign on temporary synthetic fixtures. Dataset builder and tamper refusal, hash-chained trial ledger, fixed and adaptive declared-order policies, derived memory query, provider-free measurement-first Scout, one-approval campaign and one disjoint confirmation run. No real data, provider call, capital or order.",
-    "declared_tests": [
-      "CampaignTests.test_demo_end_to_end",
-      "CampaignTests.test_panel_hac_is_refused_by_the_contract",
-      "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
-      "DatasetTests.test_build_and_verify",
-      "DatasetTests.test_duplicate_key_refused",
-      "DatasetTests.test_future_availability_refused",
-      "DatasetTests.test_slice_after_parent",
-      "DatasetTests.test_slice_refuses_tampered_parent",
-      "DatasetTests.test_tamper_refused",
-      "DatasetTests.test_tampered_range_refused",
-      "DeflatedSharpeTests.test_paper_example",
-      "DeflatedSharpeTests.test_unknown_dispersion_is_labelled",
-      "InferenceGuardTests.test_panel_hac_is_refused",
-      "LedgerTests.test_append_count_and_verify",
-      "LedgerTests.test_fields_refused",
-      "LedgerTests.test_tamper_refused",
-      "MemoryTests.test_fingerprint_is_stable",
-      "MemoryTests.test_query_and_brief",
-      "PolicyTests.test_adaptive_explores_unseen_first_and_is_deterministic",
-      "PolicyTests.test_adaptive_ranks_a_passing_family_first",
-      "PolicyTests.test_fixed_preserves_order",
-      "PolicyTests.test_policy_never_invents",
-      "ScoutTests.test_ingest_requires_measurement",
-      "ScoutTests.test_kappa",
-      "ScoutTests.test_placeholder_measurement_is_refused",
-      "ScoutTests.test_prompts_include_memory"
-    ]
+      "WhetstoneTests.test_block_bootstrap_ic_inference_is_deterministic",
+      "WhetstoneTests.test_cli_demo_is_synthetic_only",
+      "WhetstoneTests.test_dataset_tamper_is_refused",
+      "WhetstoneTests.test_embargo_violation_is_refused",
+      "WhetstoneTests.test_hac_ic_inference_is_deterministic",
+      "WhetstoneTests.test_linear_baseline_is_declared_and_used",
+      "WhetstoneTests.test_noise_has_no_supported_skill",
+      "WhetstoneTests.test_per_fold_parameters_are_applied_by_fold",
+      "WhetstoneTests.test_signal_detected_and_reproduced",
+      "WhetstoneTests.test_target_horizon_purge_excludes_crossing_labels",
+      "WhetstoneTests.test_test_overlap_is_refused"
+    ],
+    "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and target-horizon purge, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
+    "runner": "additional"
   }
 }

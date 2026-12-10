@@ -1,5 +1,5 @@
 {
-  "schema": "LAB_CAMPAIGN_V001",
+  "schema": "LAB_CAMPAIGN_V002",
   "campaign_id": "LAB-PILOT-001",
   "fixture": "RETROSPECTIVE",
   "question": "State the one question this campaign tests.",
@@ -15,6 +15,8 @@
       "id": "EXP-001",
       "hypothesis_id": "HYP-001",
       "family": "FAMILY_NAME",
+      "comparison_family": "COMPARABLE-DECISION-NAME",
+      "review_tier": "STANDARD",
       "specs": {
         "crucible": "specs/crucible-001.json",
         "whetstone": "specs/whetstone-001.json",
@@ -24,7 +26,11 @@
   ],
   "rules": {
     "max_experiments": 10,
-    "max_stage_runs": 30,
+    "max_stage_runs": 400,
+    "max_model_fits": 4000,
+    "max_tuning_configurations": 400,
+    "max_cost_stress_runs": 40,
+    "maximum_pbo": 0.5,
     "confirmation": {
       "enabled": true,
       "manifest": "data/confirmation/manifest.json"

@@ -119,7 +119,7 @@ def _limitations(spec, analysis):
         out.append("The dataset is synthetic; no real-world predictive claim follows.")
     if spec["fixture"] == "RETROSPECTIVE":
         out.append("The dataset is retrospective; historical availability and selection are not certified.")
-    if analysis["metrics"]["ic_periods"] < 10:
+    if analysis["metrics"]["ic_periods"] < analysis["metrics"].get("ic_periods_minimum", 24):
         out.append("Fewer than ten test periods; the rank-IC inference is unstable.")
     if spec["model"]["primary"] in {"RANDOM_FOREST", "GRADIENT_BOOSTING"}:
         out.append("Tree importance is not a causal attribution and can be unstable across folds.")

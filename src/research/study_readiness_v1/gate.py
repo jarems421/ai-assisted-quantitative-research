@@ -20,6 +20,16 @@ SCHEMA = 'LEVEL_A_READINESS_V001'
 REVIEW_SCHEMA = 'LEVEL_A_INDEPENDENT_REVIEW_V001'
 CHECKS = ('source_meaning', 'independence', 'historical_join', 'selection_history',
           'forge_mapping', 'study_design', 'm_reaffirmation', 'owner_scope')
+# A labelled exploratory association cannot authorise anything, so it needs the three
+# checks that decide whether the construction can be read. A confirmatory study keeps
+# all eight plus external trust. The tier is declared before results, never after.
+REVIEW_TIERS = {'EXPLORATORY': ('source_meaning', 'historical_join', 'selection_history'),
+                'CONFIRMATORY': CHECKS}
+
+
+def required_checks(mode):
+    require(mode in REVIEW_TIERS, 'STUDY_MODE_REQUIRED')
+    return REVIEW_TIERS[mode]
 DESIGN_TEXT = ('question', 'falsifier', 'eligible_population', 'observation_unit',
                'baseline', 'competing_explanations', 'temporal_order', 'reconstruction_limits',
                'missingness', 'duplicates', 'dependence', 'uncertainty', 'inference',

@@ -19,19 +19,25 @@ from pathlib import Path
 
 from src.research.armoury_v1 import memory as A
 from src.research.artifact_v1 import read_json, write_once
+from src.research.crucible_v1 import contract as CC
 from src.research.spec import canonical, digest
+from src.research.temper_v1 import contract as TC
 from src.research.temper_v1 import pbo as P
 from src.research.whetstone_v1 import contract as WHC
 
 from . import BANNER, LabError, SCHEMA, need
+from . import accounting as ACC
 from . import dataset as D
 from . import ledger as L
+from . import memory as M
 from . import policy as POL
 
 STAGE_SUCCESS = {"crucible": "SUPPORTED_ASSOCIATION",
                  "whetstone": "INCREMENTAL_SKILL_SUPPORTED",
                  "temper": "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
 TIERS = {"STANDARD", "HIGH"}
+CONFIRMATION_PROCEDURE = "RETUNE_EACH_CONFIRMATION_FOLD"
+CONFIRMATION_SELECTION = "FIRST_ELIGIBLE_IN_DECLARED_ORDER"
 
 
 def _now():
@@ -50,6 +56,42 @@ def _spec_path(base, value, where):
     return path
 
 
+def _load_specs(experiment, base):
+    """Read and validate the three stage specs of one declared experiment."""
+    loaded = {}
+    for stage, value in experiment["specs"].items():
+        path = _spec_path(base, value, f"{experiment['id']}_{stage.upper()}")
+        loaded[stage] = (path, read_json(path))
+    # All three stages are validated before the plan hash is computed, so an
+    # owner cannot approve a plan whose spec would fail after approval. A stage
+    # error becomes a LabError, so the CLI reports a refusal instead of a crash.
+    for stage, validate in (("crucible", CC.validate_spec), ("whetstone", WHC.validate_spec),
+                            ("temper", TC.validate_spec)):
+        try:
+            validate(loaded[stage][1])
+        except LabError:
+            raise
+        except Exception as error:
+            need(False, f"{experiment['id']}_{stage.upper()}_INVALID: {error}")
+    return loaded
+
+
+def _policy(experiment, loaded):
+    """Campaign-level scientific policy for one experiment's stage specs."""
+    whetstone = loaded["whetstone"][1]
+    temper = loaded["temper"][1]
+    inference = (whetstone["metrics"].get("ic_inference") or {})
+    need(inference.get("method") in {"HAC", "BLOCK_BOOTSTRAP"},
+         f"{experiment['id']}_INFERENCE_METHOD: a campaign needs a declared dependence-aware test")
+    need(whetstone["metrics"].get("baseline") in {"TRAIN_MEAN", "LINEAR"},
+         f"{experiment['id']}_BASELINE: declare the baseline explicitly")
+    hold = temper["portfolio"].get("hold_mode", "FIXED_WEIGHTS")
+    need(hold == "DRIFT", f"{experiment['id']}_HOLD_MODE: a campaign needs drifted weights")
+    return {"ic_inference": inference["method"], "baseline": whetstone["metrics"]["baseline"],
+            "hold_mode": hold, "folds": len(whetstone["validation"]["folds"]),
+            "portfolio": temper["portfolio"], "costs": temper["costs"]}
+
+
 def _validate(manifest, base):
     need(isinstance(manifest, dict), "MANIFEST_OBJECT")
     need(manifest.get("schema") == SCHEMA, "MANIFEST_SCHEMA")
@@ -63,16 +105,49 @@ def _validate(manifest, base):
     verified = D.verify(dataset_path)
     need(verified["sha256"] == dataset.get("sha256"), "DATASET_HASH_MISMATCH")
     need(verified["fixture"] == manifest["fixture"], "DATASET_FIXTURE_MISMATCH")
+    # A verified panel is not an eligible panel. The campaign refuses a dataset
+    # that fails eligibility for the purpose its fixture can support, so a FAIL
+    # quality report or an unbound legacy manifest cannot enter a campaign.
+    from . import eligibility as E
+    eligible = E.evaluate(dataset_path, E.purpose_for_fixture(manifest["fixture"]))
+    need(eligible["status"] != "REFUSED",
+         "DATASET_NOT_ELIGIBLE:" + ",".join(eligible["refusals"]))
+    manifest["_eligibility"] = eligible
+    memory = manifest.get("memory")
+    if memory is not None:
+        need(isinstance(memory, dict) and set(memory) == {"root"}, "MEMORY")
+        _text(memory.get("root"), "MEMORY_ROOT", 500)
+        need((base / memory["root"]).is_dir(), "MEMORY_ROOT_MISSING")
+    handoff = manifest.get("handoff")
+    if handoff is not None:
+        need(isinstance(handoff, dict) and set(handoff) <= {"path", "sha256"}, "HANDOFF")
+        path = (base / _text(handoff.get("path"), "HANDOFF_PATH")).resolve()
+        need(path.is_file(), "HANDOFF_MISSING")
+        from . import investigation as INV
+        checked = INV.verify(path)
+        need(checked["status"] == "VERIFIED", "HANDOFF_NOT_VERIFIED")
+        need(checked["readiness"] == "READY_FOR_LAB", "HANDOFF_NOT_READY")
+        # The tier declares its execution route. A confirmatory handoff belongs to
+        # a Level A study packet, never to a Lab campaign with no signed packet.
+        need(checked.get("execution") == "LAB_CAMPAIGN", "HANDOFF_REVIEW_ROUTE_NOT_LAB")
+        need(checked["dataset_sha256"] == verified["sha256"], "HANDOFF_DATASET_MISMATCH")
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if handoff.get("sha256") is not None:
+            need(handoff["sha256"] == actual, "HANDOFF_CHANGED")
+        handoff["_sha256"] = actual
     experiments = manifest.get("experiments")
     need(isinstance(experiments, list) and 1 <= len(experiments) <= 100, "EXPERIMENTS")
-    seen = set()
+    seen, families = set(), {}
     for index, experiment in enumerate(experiments):
         need(isinstance(experiment, dict), f"EXPERIMENT_{index}_OBJECT")
-        allowed = {"id", "hypothesis_id", "family", "specs", "review_tier", "tags", "tuning",
-                   "hypothesis"}
+        allowed = {"id", "hypothesis_id", "family", "comparison_family", "specs", "review_tier",
+                   "tags", "tuning", "hypothesis"}
         need(set(experiment) <= allowed, f"EXPERIMENT_{index}_FIELDS:{sorted(set(experiment) - allowed)}")
-        for key in ("id", "hypothesis_id", "family", "specs"):
+        for key in ("id", "hypothesis_id", "family", "comparison_family", "specs"):
             need(experiment.get(key), f"EXPERIMENT_{index}_{key.upper()}")
+        need(isinstance(experiment["comparison_family"], str)
+             and 1 <= len(experiment["comparison_family"]) <= 60,
+             f"EXPERIMENT_{index}_COMPARISON_FAMILY")
         need(experiment["id"] not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
         seen.add(experiment["id"])
         need(experiment.get("review_tier", "STANDARD") in TIERS, f"EXPERIMENT_{index}_REVIEW_TIER")
@@ -97,14 +172,27 @@ def _validate(manifest, base):
              f"EXPERIMENT_{index}_SPECS")
         for stage, value in specs.items():
             _spec_path(base, value, f"EXPERIMENT_{index}_{stage.upper()}")
+        loaded = _load_specs(experiment, base)
+        policy = _policy(experiment, loaded)
+        experiment["_policy"] = policy
+        # A comparison family must be declared before results and must hold the
+        # portfolio and cost policy fixed. PBO then compares signal and model
+        # alternatives, not two different risk designs.
+        identity = {"portfolio": policy["portfolio"], "costs": policy["costs"]}
+        previous = families.setdefault(experiment["comparison_family"], identity)
+        need(previous == identity,
+             f"EXPERIMENT_{index}_COMPARISON_FAMILY_POLICY:{experiment['comparison_family']}")
     selection = manifest.get("selection", {"policy": "FIXED"})
     need(selection.get("policy") in POL.POLICIES, "SELECTION_POLICY")
     rules = manifest.get("rules")
     need(isinstance(rules, dict), "RULES")
     need(isinstance(rules.get("max_experiments"), int) and 1 <= rules["max_experiments"] <= 100,
          "MAX_EXPERIMENTS")
-    need(isinstance(rules.get("max_stage_runs"), int) and 1 <= rules["max_stage_runs"] <= 300,
-         "MAX_STAGE_RUNS")
+    need(isinstance(rules.get("max_stage_runs"), int)
+         and 1 <= rules["max_stage_runs"] <= ACC.MAX_STAGE_RUNS, "MAX_STAGE_RUNS")
+    for key in ("max_model_fits", "max_tuning_configurations", "max_cost_stress_runs"):
+        if rules.get(key) is not None:
+            need(type(rules[key]) is int and 1 <= rules[key] <= 1000000, key.upper())
     multipliers = rules.get("cost_multipliers", [1.0])
     need(isinstance(multipliers, list) and 1 <= len(multipliers) <= 6,
          "COST_MULTIPLIERS")
@@ -113,8 +201,8 @@ def _validate(manifest, base):
     need(multipliers[0] == 1.0, "COST_BASE_MUST_BE_FIRST")
     maximum_pbo = rules.get("maximum_pbo", 0.5)
     need(type(maximum_pbo) in (int, float) and 0.0 <= maximum_pbo <= 1.0, "MAXIMUM_PBO")
-    need(type(rules.get("max_signal_age_days", 5)) is int and 0 <= rules["max_signal_age_days"] <= 365,
-         "MAX_SIGNAL_AGE")
+    signal_age = rules.get("max_signal_age_days", 5)
+    need(type(signal_age) is int and 0 <= signal_age <= 365, "MAX_SIGNAL_AGE")
     confirmation = rules.get("confirmation")
     if confirmation is not None:
         need(isinstance(confirmation, dict) and confirmation.get("enabled") is True, "CONFIRMATION")
@@ -156,12 +244,17 @@ def _plan_value(manifest):
             specs[stage] = {"sha256": digest(read_json(path)), "path": value}
         experiments.append({
             "id": experiment["id"], "hypothesis_id": experiment["hypothesis_id"],
-            "family": experiment["family"], "review_tier": experiment.get("review_tier", "STANDARD"),
+            "family": experiment["family"],
+            "comparison_family": experiment["comparison_family"],
+            "review_tier": experiment.get("review_tier", "STANDARD"),
             "tags": experiment.get("tags", []), "hypothesis": experiment.get("hypothesis"),
             "tuning": experiment.get("tuning"), "specs": specs,
         })
     rules = {"max_experiments": manifest["rules"]["max_experiments"],
              "max_stage_runs": manifest["rules"]["max_stage_runs"],
+             "max_model_fits": manifest["rules"].get("max_model_fits"),
+             "max_tuning_configurations": manifest["rules"].get("max_tuning_configurations"),
+             "max_cost_stress_runs": manifest["rules"].get("max_cost_stress_runs"),
              "cost_multipliers": manifest["rules"].get("cost_multipliers", [1.0]),
              "maximum_pbo": manifest["rules"].get("maximum_pbo", 0.5),
              "max_signal_age_days": manifest["rules"].get("max_signal_age_days", 5)}
@@ -169,17 +262,47 @@ def _plan_value(manifest):
     if confirmation and confirmation.get("enabled"):
         rules["confirmation"] = {"enabled": True, "manifest": confirmation["manifest"],
                                  "sha256": confirmation["_sha256"],
-                                 "range": confirmation["_range"]}
+                                 "range": confirmation["_range"],
+                                 "procedure": CONFIRMATION_PROCEDURE,
+                                 "selection": CONFIRMATION_SELECTION}
     if manifest["rules"].get("battle") is not None:
         battle = manifest["rules"]["battle"]
         rules["battle"] = {key: battle.get(key) for key in
                            ("ledger", "subject", "as_of", "horizon_end", "forecast", "notes")}
-    return {"schema": "LAB_CAMPAIGN_PLAN_V002", "campaign_id": manifest["campaign_id"],
+    value = {"schema": "LAB_CAMPAIGN_PLAN_V002", "campaign_id": manifest["campaign_id"],
             "question": manifest["question"], "fixture": manifest["fixture"],
             "dataset": {"manifest": manifest["dataset"]["manifest"],
-                        "sha256": manifest["dataset"]["sha256"]},
+                        "sha256": manifest["dataset"]["sha256"],
+                        "eligibility": {
+                            key: manifest["_eligibility"][key] for key in
+                            ("status", "purpose", "evidence_grade", "refusals", "warnings")}},
             "experiments": experiments, "selection": manifest.get("selection", {"policy": "FIXED"}),
             "rules": rules, "authorises": []}
+    if manifest.get("memory") is not None:
+        value["memory"] = {"root": manifest["memory"]["root"]}
+    if manifest.get("handoff") is not None:
+        value["handoff"] = {"path": manifest["handoff"]["path"],
+                            "sha256": manifest["handoff"]["_sha256"]}
+    return value
+
+
+def budget_reservation(manifest):
+    """The exact operational reservation for this plan, and its verdict."""
+    experiments = manifest["experiments"]
+    reservation = ACC.reserve(
+        experiments, manifest["rules"].get("cost_multipliers", [1.0]),
+        bool(manifest["rules"].get("confirmation")),
+        lambda experiment: experiment["_policy"]["folds"],
+        lambda experiment: experiment["_policy"]["baseline"])
+    verdict = ACC.budget_verdict(reservation, manifest["rules"])
+    return reservation, verdict
+
+
+def _require_budget(manifest):
+    reservation, verdict = budget_reservation(manifest)
+    need(verdict["status"] == "FEASIBLE",
+         f"STAGE_BUDGET: {sorted(verdict['breaches'])} exceeds the declared limits")
+    return reservation, verdict
 
 
 def check(manifest_path):
@@ -187,9 +310,13 @@ def check(manifest_path):
     manifest = _validate(read_json(manifest_path), manifest_path.parent)
     manifest["_base"] = str(manifest_path.parent)
     value = _plan_value(manifest)
-    return {"status": "READY", "campaign_id": manifest["campaign_id"],
+    reservation, verdict = budget_reservation(manifest)
+    return {"status": "READY" if verdict["status"] == "FEASIBLE" else "REFUSED",
+            "campaign_id": manifest["campaign_id"],
             "plan_sha256": digest(value), "dataset_sha256": value["dataset"]["sha256"],
             "experiments": len(value["experiments"]), "policy": value["selection"]["policy"],
+            "budget": verdict, "reservation": reservation,
+            "selection_unit": ACC.SELECTION_UNIT,
             "authorises": []}
 
 
@@ -233,6 +360,11 @@ def _append(ledger, campaign_id, experiment, stage, configuration_id, parameters
 def _armoury(memory, experiment, stage, result):
     if stage == "WHETSTONE_TUNE":
         return "SKIPPED"
+    hypothesis = experiment.get("hypothesis") or {}
+    fingerprint = (M.fingerprint(hypothesis["mechanism"], hypothesis["predictor"],
+                               hypothesis["outcome"])
+                   if all(hypothesis.get(key) for key in ("mechanism", "predictor", "outcome"))
+                   else None)
     for entry in memory.load():
         value = entry["entry"]
         if (value.get("result_sha256") == result.get("result_sha256")
@@ -241,22 +373,51 @@ def _armoury(memory, experiment, stage, result):
     value = A.from_result(result, lesson=f"{stage} {result['classification']}.",
                           tags=[experiment["family"], *experiment.get("tags", [])][:20])
     value["hypothesis_id"] = experiment["hypothesis_id"]
+    if fingerprint is not None:
+        value["fingerprint"] = fingerprint
     memory.append(value)
     return "RECORDED"
 
 
-def _prior(memory, experiment):
+def _prior(manifest, memory, experiment):
+    """Read prior records before an experiment. A declared root joins campaigns."""
+    hypothesis = experiment.get("hypothesis") or {}
+    fingerprint = (M.fingerprint(hypothesis["mechanism"], hypothesis["predictor"],
+                                 hypothesis["outcome"])
+                   if all(hypothesis.get(key) for key in ("mechanism", "predictor", "outcome"))
+                   else None)
+    root = (manifest.get("memory") or {}).get("root")
+    if root:
+        path = (Path(manifest["_base"]) / root).resolve()
+        records = M.load(path)
+        value = M.brief(records, fingerprint, tags=[experiment["family"]], limit=5)
+        value["source"] = "DECLARED_MEMORY_ROOT"
+        value["fingerprint"] = fingerprint
+        return value
     if not memory.path.exists():
-        return {"count": 0, "prior_outcomes": [], "note": "No prior memory."}
-    return memory.brief(experiment["hypothesis_id"], tags=[experiment["family"]], limit=5)
+        return {"count": 0, "prior_outcomes": [], "fingerprint": fingerprint,
+                "note": "No prior memory."}
+    value = memory.brief(experiment["hypothesis_id"], tags=[experiment["family"]], limit=5)
+    value["fingerprint"] = fingerprint
+    return value
 
 
-def _model_from(record, tuning):
+def _confirmation_spec(source, panel, record, range_end):
+    spec = read_json(source)
+    spec["validation"] = {**spec["validation"], "folds": _confirmation_folds(spec, panel)}
     model = record["model"]
-    params = dict(model.get("params", {}))
-    if tuning is not None:
-        params = dict(tuning["chosen"])
-    return {"primary": model["name"], "params": params}
+    spec["model"] = {"primary": model["name"], "params": dict(model.get("params", {}))}
+    # The selection spec caps every fold at one decision time. That cap is
+    # earlier than the confirmation panel by construction, so it would filter
+    # every confirmation row. The confirmation decision clock is its own range
+    # end; each fold still binds to its own test start inside the engine.
+    if spec.get("point_in_time", {}).get("mode") == "ENFORCED":
+        spec["point_in_time"] = {**spec["point_in_time"],
+                                 "decision_time": f"{range_end}T23:59:59+00:00"}
+    spec["dataset"] = {"path": str(Path(panel).resolve()), "format": "CSV",
+                       "sha256": hashlib.sha256(Path(panel).read_bytes()).hexdigest()}
+    WHC.validate_spec(spec)
+    return spec
 
 
 def _confirmation_folds(spec, panel):
@@ -299,40 +460,63 @@ def _confirmation_folds(spec, panel):
     return folds
 
 
-def _confirmation_spec(source, panel, record, tuning):
-    spec = read_json(source)
-    spec["validation"] = {**spec["validation"], "folds": _confirmation_folds(spec, panel)}
-    spec["model"] = _model_from(record, tuning)
-    spec["dataset"] = {"path": str(Path(panel).resolve()), "format": "CSV",
-                       "sha256": hashlib.sha256(Path(panel).read_bytes()).hexdigest()}
-    WHC.validate_spec(spec)
-    return spec
+def _pbo_screen(groups, candidates):
+    """The campaign screen is PASS only when every candidate group passes."""
+    if not candidates:
+        return "NOT_APPLICABLE"
+    keys = {candidate.get("pbo_group") for candidate in candidates}
+    relevant = [group for group in groups if group.get("group") in keys]
+    if not relevant:
+        return "NOT_COMPUTED"
+    if all(group.get("screen") == "PASS" for group in relevant):
+        return "PASS"
+    if any(group.get("screen") == "FAIL" and group.get("status") == "COMPUTED"
+           for group in relevant):
+        return "FAIL"
+    if any(group.get("status") != "COMPUTED" for group in relevant):
+        return "NOT_COMPUTED"
+    return "FAIL"
+
+
+PBO_BLOCKS = 6
+MIN_DATES_PER_BLOCK = 5
+
+
+def _pbo_key(item):
+    """A declared comparison family, with the risk and cost policy it fixed."""
+    need(item.get("comparison_family"), "PBO_COMPARISON_FAMILY")
+    return digest({"comparison_family": item["comparison_family"],
+                   "portfolio": item["portfolio"], "costs": item["costs"]})
 
 
 def _build_pbo(base_variants, out, maximum, candidates):
     groups = {}
     for item in base_variants:
-        key = digest({"portfolio": item["portfolio"], "costs": item["costs"]})
-        groups.setdefault(key, []).append(item)
+        groups.setdefault(_pbo_key(item), []).append(item)
     computed, results = [], []
     for key, items in sorted(groups.items()):
+        group = {"group": key, "family_basis": "DECLARED",
+                 "comparison_family": items[0]["comparison_family"],
+                 "experiments": [item["id"] for item in items]}
         if len(items) < 2:
-            results.append({"group": key, "status": "NOT_COMPUTED", "reason": "NEEDS_TWO_STRATEGIES",
-                            "experiments": [item["id"] for item in items]})
+            results.append({**group, "status": "NOT_COMPUTED", "reason": "NEEDS_TWO_STRATEGIES",
+                            "screen": "NOT_COMPUTED"})
             continue
         series = {item["id"]: {row["date"]: row["return"] for row in item["daily_returns"]}
                   for item in items}
         names = [name for name in series if series[name]]
         if len(names) < 2:
-            results.append({"group": key, "status": "NOT_COMPUTED", "reason": "EMPTY_SERIES",
-                            "experiments": names})
+            results.append({**group, "status": "NOT_COMPUTED", "reason": "EMPTY_SERIES",
+                            "experiments": names, "screen": "NOT_COMPUTED"})
             continue
         dates = sorted(set.intersection(*(set(series[name]) for name in names)))
-        if len(dates) < 24:
-            results.append({"group": key, "status": "NOT_COMPUTED", "reason": "TOO_FEW_COMMON_DATES",
-                            "experiments": names})
+        if len(dates) < PBO_BLOCKS * MIN_DATES_PER_BLOCK:
+            results.append({**group, "status": "NOT_COMPUTED", "reason": "TOO_FEW_COMMON_DATES",
+                            "experiments": names, "common_dates": len(dates),
+                            "minimum_common_dates": PBO_BLOCKS * MIN_DATES_PER_BLOCK,
+                            "screen": "NOT_COMPUTED"})
             continue
-        keep = len(dates) - (len(dates) % 6)
+        keep = len(dates) - (len(dates) % PBO_BLOCKS)
         dates = dates[-keep:]
         raw = ("date," + ",".join(names) + "\n"
                + "\n".join(",".join([when, *[f"{series[name][when]:.12f}" for name in names]])
@@ -343,26 +527,62 @@ def _build_pbo(base_variants, out, maximum, candidates):
         write_once(matrix_path, raw)
         try:
             matrix_names, matrix = P.read_matrix(matrix_path)
-            result = P.compute(matrix, 6)
+            result = P.compute(matrix, PBO_BLOCKS)
             result["matrix_sha256"] = hashlib.sha256(raw).hexdigest()
             result["strategy_names"] = matrix_names
             result["group"] = key
+            result["family_basis"] = group["family_basis"]
+            result["comparison_family"] = group["comparison_family"]
+            result["common_dates"] = len(dates)
             result["experiments"] = names
+            result["screen"] = "PASS" if result["pbo"] <= maximum else "FAIL"
+            # Within-family dispersion of the per-configuration Sharpe ratios.
+            # Informational only: the deflated Sharpe uses the campaign-wide
+            # selection family in `trial_accounting`, with the same member set
+            # as its count. Mixing the two sets is not self-consistent.
+            sharpes = []
+            for name in names:
+                values = [series[name][when] for when in dates]
+                mean = sum(values) / len(values)
+                variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+                if variance > 0:
+                    sharpes.append(mean / math.sqrt(variance))
+            result["group_trial_sharpe_sd"] = None
+            if len(sharpes) >= 2:
+                center = sum(sharpes) / len(sharpes)
+                result["group_trial_sharpe_sd"] = math.sqrt(
+                    sum((value - center) ** 2 for value in sharpes) / (len(sharpes) - 1))
+            result_path = directory / f"result-{key[:16]}.json"
+            result_raw = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode()
+            write_once(result_path, result_raw)
+            result["result_sha256"] = hashlib.sha256(result_raw).hexdigest()
             results.append(result)
             computed.append(result)
-            write_once(directory / f"result-{key[:16]}.json",
-                       (json.dumps(result, indent=2, sort_keys=True) + "\n").encode())
         except (ValueError, KeyError, TypeError) as error:
-            results.append({"group": key, "status": "NOT_COMPUTED", "reason": str(error)[:300],
-                            "experiments": names})
-    if candidates and computed:
-        screen = "PASS" if any(item["pbo"] <= maximum for item in computed) else "FAIL"
-    elif not candidates:
-        screen = "NOT_APPLICABLE"
-    else:
-        screen = "NOT_COMPUTED"
-    return {"schema": "LAB_PBO_V002", "status": "COMPUTED" if computed else "NOT_COMPUTED",
-            "screen": screen, "maximum": maximum, "groups": results, "authorises": []}
+            results.append({**group, "status": "NOT_COMPUTED", "reason": str(error)[:300],
+                            "experiments": names, "screen": "NOT_COMPUTED"})
+    screen = _pbo_screen(results, candidates)
+    return {"schema": "LAB_PBO_V003", "status": "COMPUTED" if computed else "NOT_COMPUTED",
+            "screen": screen, "maximum": maximum, "blocks": PBO_BLOCKS,
+            "minimum_common_dates": PBO_BLOCKS * MIN_DATES_PER_BLOCK,
+            "groups": results, "authorises": []}
+
+
+def _attach_candidate_pbo(pbo, candidates):
+    for candidate in candidates:
+        group = next((item for item in pbo.get("groups", [])
+                      if item.get("group") == candidate.get("pbo_group")), None)
+        if group is None:
+            candidate["pbo"] = {"group": candidate.get("pbo_group"), "status": "NOT_COMPUTED",
+                                "screen": "NOT_COMPUTED", "pbo": None}
+            candidate["pbo_pass"] = False
+        else:
+            candidate["pbo"] = {"group": group["group"], "status": group["status"],
+                                "screen": group.get("screen", "NOT_COMPUTED"),
+                                "pbo": group.get("pbo"), "experiments": group.get("experiments", []),
+                                "comparison_family": group.get("comparison_family")}
+            candidate["pbo_pass"] = group.get("screen") == "PASS"
+    return candidates
 
 
 def _battle(rule, out, confirmation):
@@ -384,6 +604,7 @@ def _battle(rule, out, confirmation):
         "notes": rule.get("notes") or "Declared scalar forecast; not an edge or an order.",
         "authorises": [],
     }
+    (out / "battle").mkdir(parents=True, exist_ok=True)
     write_once(out / "battle" / "forecast.json",
                (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
     entry = B.Ledger(ledger_path).freeze(value)
@@ -413,12 +634,19 @@ def _report(summary):
     lines += ["## PBO", "",
               f"Status: {summary['pbo']['status']}; screen: {summary['pbo']['screen']}.", ""]
     for group in summary["pbo"]["groups"]:
-        lines.append(f"- `{group['group'][:12]}`: {group['status']} "
-                     f"{group.get('pbo', '')}".rstrip())
+        lines.append(f"- `{group['group'][:12]}`: {group['status']}, "
+                     f"screen {group.get('screen', 'NOT_COMPUTED')}, "
+                     f"PBO {group.get('pbo', 'n/a')}; experiments {', '.join(group.get('experiments', []))}.")
+    lines += ["", "## Candidates", ""]
+    for candidate in summary.get("candidates", []):
+        final = candidate.get("final_evaluation") or {}
+        lines.append(f"- {candidate['experiment_id']}: PBO {candidate['pbo'].get('screen', 'NOT_COMPUTED')}, "
+                     f"final {final.get('classification', final.get('status', 'NOT_RUN'))}, "
+                     f"eligible {candidate.get('eligible')}, confirmation {candidate.get('confirmation', 'NOT_RUN')}.")
     lines += ["", "## Limits", "",
               "- Historical association and simulation, not a forecast or an edge.",
               "- The ledger counts stage runs, tuning candidates and cost variants.",
-              "- Confirmation retrains the selected model and repeats the handoff on later data.",
+              "- Confirmation retunes each confirmation fold, then repeats the handoff on later data.",
               "- No order, capital allocation or downstream authority follows.", ""]
     return "\n".join(lines)
 
@@ -447,11 +675,33 @@ def _verify_result(path, expected):
     return value
 
 
+def _accounting_from_run(out, summary, plan):
+    """Re-derive the selection family from the recorded base Temper results."""
+    families = {item["id"]: item.get("comparison_family") for item in plan["experiments"]}
+    base = []
+    for record in summary["experiments"]:
+        variant = record.get("temper")
+        if not variant or not variant.get("result_path"):
+            continue
+        result = read_json(out / variant["result_path"])
+        analysis = result.get("analysis") or {}
+        base.append({"id": record["id"], "classification": result.get("classification"),
+                     "portfolio": analysis.get("portfolio"), "costs": analysis.get("costs"),
+                     "comparison_family": families.get(record["id"]),
+                     "daily_returns": analysis.get("daily_returns") or []})
+    return ACC.selection_family(base, len(plan["experiments"]))
+
+
 def status(out):
     out = Path(out)
     try:
         summary = read_json(out / "summary.json")
-        need(summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V002", "SUMMARY_SCHEMA")
+        need(summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V003", "SUMMARY_SCHEMA")
+        need(summary.get("status") == "COMPLETE", "SUMMARY_STATUS_CHANGED")
+        need(summary.get("confirmation_procedure") == CONFIRMATION_PROCEDURE,
+             "CONFIRMATION_PROCEDURE_CHANGED")
+        need(summary.get("confirmation_selection") == CONFIRMATION_SELECTION,
+             "CONFIRMATION_SELECTION_CHANGED")
         ledger = L.Ledger(out / "trials.jsonl")
         counted = ledger.count(summary["campaign_id"])
         need(counted["configurations"] == summary["ledger"]["configurations"],
@@ -460,6 +710,19 @@ def status(out):
         base = {key: value for key, value in plan.items()
                 if key not in {"plan_sha256", "owner", "created_at_utc"}}
         need(digest(base) == summary["plan_sha256"], "PLAN_HASH_MISMATCH")
+        # The trial count and the cross-trial dispersion must describe the same
+        # strategies. Both are re-derived from the recorded base results.
+        accounting = _accounting_from_run(out, summary, plan)
+        recorded = summary.get("trial_accounting") or {}
+        need(recorded.get("sha256") == accounting["sha256"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("trials") == accounting["trials"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("dispersion") == accounting["dispersion"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("declared_experiments") == accounting["declared_experiments"],
+             "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("effective_trials") == accounting["effective_trials"],
+             "TRIAL_ACCOUNTING_CHANGED")
+        need(summary.get("selection_family_trials") == accounting["trials"],
+             "TRIAL_ACCOUNTING_CHANGED")
         for record in summary["experiments"]:
             for stage, result in record["stages"].items():
                 if stage == "tuning" or result.get("status") == "ERROR":
@@ -473,22 +736,125 @@ def status(out):
             for variant in record.get("temper_variants", []):
                 _verify_result(out / variant["result_path"], variant["result_sha256"])
         pbo = summary.get("pbo") or {}
+        need(pbo.get("maximum") == plan["rules"].get("maximum_pbo"), "PBO_MAXIMUM_CHANGED")
+        candidates = summary.get("candidates", [])
+        need(pbo.get("screen") == _pbo_screen(pbo.get("groups", []), candidates),
+             "PBO_SCREEN_CHANGED")
         for group in pbo.get("groups", []):
+            if group.get("status") == "COMPUTED":
+                need(group.get("matrix_sha256"), "PBO_MATRIX_MISSING")
+                need(group.get("result_sha256"), "PBO_RESULT_MISSING")
             if group.get("matrix_sha256"):
                 path = out / "pbo" / f"returns-{group['group'][:16]}.csv"
                 need(hashlib.sha256(path.read_bytes()).hexdigest() == group["matrix_sha256"],
                      "PBO_MATRIX_CHANGED")
+            if group.get("result_sha256"):
+                path = out / "pbo" / f"result-{group['group'][:16]}.json"
+                need(hashlib.sha256(path.read_bytes()).hexdigest() == group["result_sha256"],
+                     "PBO_RESULT_CHANGED")
+                result = read_json(path)
+                for key in ("group", "status", "screen", "pbo", "experiments", "matrix_sha256",
+                            "group_trial_sharpe_sd", "comparison_family", "family_basis",
+                            "common_dates"):
+                    need(result.get(key) == group.get(key), "PBO_RESULT_CHANGED")
+        for group in pbo.get("groups", []):
+            if group.get("status") == "COMPUTED":
+                expected = "PASS" if float(group["pbo"]) <= float(pbo["maximum"]) else "FAIL"
+                need(group.get("screen") == expected, "PBO_SCREEN_CHANGED")
+        for candidate in summary.get("candidates", []):
+            group = next((item for item in pbo.get("groups", [])
+                          if item.get("group") == candidate.get("pbo_group")), None)
+            need(group is not None and candidate.get("experiment_id") in group.get("experiments", []),
+                 "CANDIDATE_PBO_CHANGED")
+            pbo_pass = bool(group and group.get("screen") == "PASS")
+            need(candidate.get("pbo_pass") is pbo_pass, "CANDIDATE_PBO_CHANGED")
+            final = candidate.get("final_evaluation")
+            if final and final.get("status") == "COMPLETE":
+                value = _verify_result(out / final["result_path"], final["result_sha256"])
+                expected_spec_path = f"final/{candidate['experiment_id']}/temper/spec.json"
+                expected_result_path = f"final/{candidate['experiment_id']}/temper/result.json"
+                need(Path(final.get("spec_path", "")).as_posix() == expected_spec_path,
+                     "FINAL_SPEC_CHANGED")
+                need(Path(final.get("result_path", "")).as_posix() == expected_result_path,
+                     "FINAL_RESULT_CHANGED")
+                spec = read_json(out / final["spec_path"])
+                base_spec = read_json(out / candidate["temper_spec"])
+                expected_backtest = (str(base_spec["backtest_id"]) + "-FINAL")[:80]
+                need(spec.get("backtest_id") == expected_backtest, "FINAL_SPEC_CHANGED")
+                need(value.get("backtest_id") == expected_backtest, "FINAL_RESULT_CHANGED")
+                need(int(spec["evaluation"]["trials"]) == summary["selection_family_trials"],
+                     "FINAL_TRIALS_CHANGED")
+                need(int(final.get("trials", -1)) == summary["selection_family_trials"],
+                     "FINAL_TRIALS_CHANGED")
+                need(final.get("trials_family_sha256") == accounting["sha256"],
+                     "FINAL_ACCOUNTING_CHANGED")
+                # The final spec must be the approved selection configuration,
+                # rescored with the complete trial count. A different portfolio,
+                # cost rule or signal makes the final evaluation a new test that
+                # the owner did not approve.
+                expected = read_json(out / candidate["temper_spec"])
+                expected["evaluation"] = {**expected["evaluation"],
+                                          "trials": summary["selection_family_trials"]}
+                sigma = accounting["dispersion"].get("sigma_sr_per_period")
+                if sigma is not None:
+                    need(final.get("trial_sharpe_sd") == sigma, "FINAL_DISPERSION_CHANGED")
+                    expected["evaluation"]["trial_sharpe_sd"] = sigma
+                else:
+                    expected["evaluation"].pop("trial_sharpe_sd", None)
+                expected["backtest_id"] = (str(expected["backtest_id"]) + "-FINAL")[:80]
+                need(digest(spec) == digest(expected), "FINAL_SPEC_CHANGED")
+                basis = (value.get("analysis", {}).get("metrics", {})
+                         .get("deflated_sharpe", {}).get("deflation_basis"))
+                need(final.get("deflation_basis") == basis, "FINAL_DEFLATION_CHANGED")
+                eligible = (value.get("classification") == STAGE_SUCCESS["temper"] and pbo_pass
+                            and basis in {"DECLARED_TRIAL_DISPERSION", "SINGLE_TRIAL_NO_DEFLATION"})
+                need(candidate.get("eligible") is eligible, "CANDIDATE_ELIGIBLE_CHANGED")
+            else:
+                need(candidate.get("eligible") is False, "CANDIDATE_ELIGIBLE_CHANGED")
         confirmation = None
         if (out / "confirmation.json").exists():
             confirmation = read_json(out / "confirmation.json")
-            if confirmation.get("status") in {"CONFIRMED", "REJECTED"}:
-                _verify_result(out / "confirmation" / confirmation["experiment_id"] / "whetstone"
-                               / "result.json", confirmation["whetstone_result_sha256"])
-                _verify_result(out / "confirmation" / confirmation["experiment_id"] / "temper"
-                               / "result.json", confirmation["temper_result_sha256"])
-                path = out / "confirmation" / confirmation["experiment_id"] / "temper" / "handoff.csv"
-                need(hashlib.sha256(path.read_bytes()).hexdigest() == confirmation["handoff_sha256"],
-                     "CONFIRMATION_HANDOFF_CHANGED")
+            need(confirmation.get("status") in {"CONFIRMED", "REJECTED"}, "CONFIRMATION_STATUS_CHANGED")
+            rule = plan["rules"].get("confirmation") or {}
+            need(rule.get("selection") == CONFIRMATION_SELECTION, "CONFIRMATION_SELECTION_CHANGED")
+            need(confirmation.get("fixture") == plan["fixture"], "CONFIRMATION_FIXTURE_CHANGED")
+            need(confirmation.get("selection_range") == summary["dataset"]["range"],
+                 "CONFIRMATION_RANGE_CHANGED")
+            need(rule.get("range") is not None
+                 and confirmation.get("confirmation_range") == rule["range"],
+                 "CONFIRMATION_RANGE_CHANGED")
+            expected_procedure = (CONFIRMATION_PROCEDURE if confirmation.get("tuning")
+                                  else "FIXED_DECLARED_MODEL")
+            need(confirmation.get("procedure") == expected_procedure,
+                 "CONFIRMATION_PROCEDURE_CHANGED")
+            candidate = next((row for row in summary.get("candidates", [])
+                              if row.get("experiment_id") == confirmation.get("experiment_id")), None)
+            need(candidate is not None and candidate.get("eligible") is True,
+                 "CONFIRMATION_CANDIDATE_CHANGED")
+            need(candidate.get("configuration_id") == confirmation.get("candidate_configuration_id"),
+                 "CONFIRMATION_CANDIDATE_CHANGED")
+            if confirmation.get("tuning"):
+                path = out / "confirmation" / confirmation["experiment_id"] / "whetstone" / "tuning.json"
+                need(hashlib.sha256(path.read_bytes()).hexdigest() == confirmation["tuning"]["sha256"],
+                     "CONFIRMATION_TUNING_CHANGED")
+                spec = read_json(out / "confirmation" / confirmation["experiment_id"]
+                                 / "whetstone" / "spec.json")
+                need(spec.get("model", {}).get("per_fold") == confirmation["tuning"]["chosen_by_fold"],
+                     "CONFIRMATION_TUNING_CHANGED")
+            whetstone = _verify_result(out / "confirmation" / confirmation["experiment_id"] / "whetstone"
+                                       / "result.json", confirmation["whetstone_result_sha256"])
+            temper = _verify_result(out / "confirmation" / confirmation["experiment_id"] / "temper"
+                                    / "result.json", confirmation["temper_result_sha256"])
+            need(whetstone.get("classification") == confirmation.get("whetstone_classification"),
+                 "CONFIRMATION_CLASSIFICATION_CHANGED")
+            need(temper.get("classification") == confirmation.get("temper_classification"),
+                 "CONFIRMATION_CLASSIFICATION_CHANGED")
+            expected = "CONFIRMED" if (whetstone.get("classification") == STAGE_SUCCESS["whetstone"]
+                                       and temper.get("classification") == STAGE_SUCCESS["temper"]) else "REJECTED"
+            need(confirmation.get("status") == expected, "CONFIRMATION_STATUS_CHANGED")
+            path = out / "confirmation" / confirmation["experiment_id"] / "temper" / "handoff.csv"
+            need(hashlib.sha256(path.read_bytes()).hexdigest() == confirmation["handoff_sha256"],
+                 "CONFIRMATION_HANDOFF_CHANGED")
         return {"status": "VERIFIED", "campaign_id": summary["campaign_id"],
                 "plan_sha256": summary["plan_sha256"],
                 "configurations": counted["configurations"],
@@ -501,14 +867,9 @@ def status(out):
 
 
 def index(root):
-    root = Path(root)
-    need(root.is_dir(), "INDEX_ROOT")
-    rows = []
-    for child in sorted(root.iterdir()):
-        if child.is_dir() and (child / "summary.json").exists():
-            value = status(child)
-            rows.append({"run": child.name, **value})
-    return {"status": "INDEXED", "runs": len(rows), "rows": rows, "authorises": []}
+    """Delegate to the one operational index. Read-only."""
+    from . import ops
+    return ops.index(root)
 
 
 def run(manifest_path, out, owner, confirm):

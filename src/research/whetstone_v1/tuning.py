@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import copy
 import itertools
-from datetime import timedelta
+from datetime import date, timedelta
 
 import numpy as np
 
@@ -59,7 +59,8 @@ def _spec_with(spec, params):
 
 def _score(spec, rows, minimum_periods, only_index=None):
     from src.research.crucible_v1.data import as_moment
-    scores, periods = [], 0
+    scores, periods, purged_total = [], 0, 0
+    horizon = spec["validation"].get("target_horizon_days", 0)
     for index, fold in enumerate(spec["validation"]["folds"]):
         if only_index is not None and index != only_index:
             continue
@@ -67,12 +68,21 @@ def _score(spec, rows, minimum_periods, only_index=None):
         if spec["point_in_time"]["mode"] == "ENFORCED":
             decision = as_moment(fold["test_start"] + "T00:00:00+00:00", f"TUNING_FOLD_{index}_DECISION")
             train = [r for r in train if r.available <= decision]
+        # An inner row whose target window reaches the outer test start would let
+        # that outer test period choose the parameters. The outer engine purges
+        # these rows; tuning must apply the same rule before it splits.
+        if horizon:
+            outer_start = date.fromisoformat(fold["test_start"])
+            before = len(train)
+            train = [r for r in train if r.when + timedelta(days=horizon) < outer_start]
+            purged_total += before - len(train)
         dates = sorted({r.when for r in train})
         need(len(dates) >= 4, f"TUNING_FOLD_{index}_TOO_SHORT")
         split = max(1, int(len(dates) * 0.8))
         validation_dates = dates[split:]
         need(validation_dates, f"TUNING_FOLD_{index}_NO_INNER_VALIDATION")
-        cutoff = validation_dates[0] - timedelta(days=spec["validation"]["embargo_days"] + 1)
+        gap = spec["validation"]["embargo_days"] + horizon + 1
+        cutoff = validation_dates[0] - timedelta(days=gap)
         inner_train = [r for r in train if r.when <= cutoff]
         inner_test = [r for r in train if r.when >= validation_dates[0]]
         if spec["point_in_time"]["mode"] == "ENFORCED":
@@ -94,7 +104,7 @@ def _score(spec, rows, minimum_periods, only_index=None):
         if ic:
             scores.append(float(np.mean([item["ic"] for item in ic])))
     need(periods >= minimum_periods, "TUNING_INSUFFICIENT_PERIODS")
-    return float(np.mean(scores)) if scores else None, periods
+    return (float(np.mean(scores)) if scores else None), periods, purged_total
 
 
 def tune(spec, dataset, grid, *, minimum_periods=2):
@@ -118,9 +128,11 @@ def tune(spec, dataset, grid, *, minimum_periods=2):
         fold_scores = []
         for candidate in scored:
             candidate_spec = _spec_with(spec, candidate["params"])
-            score, periods = _score(candidate_spec, rows, minimum_periods, only_index=fold_index)
+            score, periods, purged = _score(candidate_spec, rows, minimum_periods,
+                                            only_index=fold_index)
             candidate["fold_scores"].append(score)
             candidate["inner_periods"] += periods
+            candidate["outer_purged_rows"] = candidate.get("outer_purged_rows", 0) + purged
             fold_scores.append(score)
         usable = [index for index, score in enumerate(fold_scores) if score is not None]
         need(usable, f"TUNING_FOLD_{fold_index}_NO_USABLE_CANDIDATE")
@@ -139,5 +151,7 @@ def tune(spec, dataset, grid, *, minimum_periods=2):
         "chosen_by_fold": chosen_by_fold,
         "chosen_index_by_fold": chosen_index_by_fold,
         "maximum_candidates": MAX_CANDIDATES,
+        "inner_purge_days": spec["validation"]["embargo_days"] + spec["validation"].get("target_horizon_days", 0) + 1,
+        "outer_purge_by_target_horizon": True,
         "authorises": [],
     }

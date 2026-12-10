@@ -2,6 +2,8 @@
 
 **2026-12-10. Read-only audit. No code, test, inventory or documentation changes were made.**
 
+> **Status update, 2026-12-10 (branch `work/lab-scientific-corrections-v2`).** The following gaps in this audit are now closed: Whetstone-to-Temper handoff, per-fold tuning, grouped PBO and cost sensitivity, full stage and confirmation artifact verification, Armoury writes and reads, complete trial accounting and actual-configuration confirmation. The Lab demo exercises these paths on synthetic data. Still open: bounded failure-driven child variants (the campaign still only reorders declared experiments), Jev, and 100-run operability. The body below records the state at audit time, not the current state.
+
 Scope: `src/research/loop_v1/runner.py`, `src/research/loop_v1/contract.py`, `tests/test_loop_v1.py`, against `src/research/lab_v1/campaign.py`, `src/research/lab_v1/__main__.py` and `tests/test_lab_v1.py`.
 
 Tests: `python -m unittest tests.test_loop_v1 tests.test_lab_v1` gives **32 tests, OK** (31.0 s). Both suites pass, but passing tests do not cover the lost interfaces.
