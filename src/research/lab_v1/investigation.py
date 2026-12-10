@@ -30,8 +30,9 @@ ROLES = {"PREDICTOR", "OUTCOME", "CONTEXT"}
 STATUSES = {"AVAILABLE", "UNCONFIRMED", "BLOCKED", "MISSING"}
 MODES = {"EXPLORATORY", "CONFIRMATORY"}
 PLACEHOLDERS = {"", "UNKNOWN", "TBD", "N/A", "NONE", "PLACEHOLDER"}
-# One tier definition, shared with the Level A verifier.
-from src.research.study_readiness_v1.gate import REVIEW_TIERS as TIER_CHECKS
+# One tier definition, shared with the Level A verifier. Three named tiers
+# replace the two-mode shorthand. The exploratory check set is unchanged.
+from src.research.study_readiness_v1 import tiers as T
 # A registered panel field is not a novel predictor. The screen checks that the
 # object can be measured; it does not judge novelty and does not certify M.
 M_FULL_SIX = ("distinctive_predictor", "meaning_and_units", "separate_outcome", "valid_join",
@@ -141,11 +142,22 @@ def _spec_binding(path, dataset_sha, where, name):
 
 
 def _assess(verified, manifest, fixture, evidence, manifest_path=None):
-    """Derive blockers and warnings from the verified dataset and the evidence table.
+    """Derive blockers, warnings and dataset eligibility.
 
     Build and verify call the same function, so readiness is never trusted as text.
+    A verified dataset is not an eligible one: byte verification is necessary and
+    not sufficient for a pilot.
     """
+    from . import eligibility as E
+
     blockers, warnings = [], []
+    eligible = (E.evaluate(manifest_path, E.purpose_for_fixture(fixture))
+                if manifest_path is not None else None)
+    if eligible is not None:
+        if eligible["status"] == "REFUSED":
+            blockers.extend(f"DATASET_ELIGIBILITY_REFUSED:{code}"
+                            for code in eligible["refusals"])
+        warnings.extend(f"DATASET_ELIGIBILITY_WARN:{code}" for code in eligible["warnings"])
     if verified["fixture"] != fixture:
         blockers.append("DATASET_FIXTURE_MISMATCH")
     quality = verified.get("quality_status")
@@ -180,7 +192,7 @@ def _assess(verified, manifest, fixture, evidence, manifest_path=None):
             warnings.append(f"EVIDENCE_{item['status']}:{item['id']}")
             if item["status"] in ("MISSING", "BLOCKED"):
                 blockers.append("EVIDENCE_REQUIRED_UNAVAILABLE")
-    return sorted(set(blockers)), sorted(set(warnings))
+    return sorted(set(blockers)), sorted(set(warnings)), eligible
 
 
 def _seal(handoff):
@@ -199,8 +211,8 @@ def build(request_path, out_dir):
     need(verified.get("status") == "VERIFIED", "DATASET_NOT_VERIFIED")
     manifest = read_json(dataset_path)
     custody = manifest.get("custody")
-    blockers, warnings = _assess(verified, manifest, request["fixture"], request["evidence"],
-                                 dataset_path)
+    blockers, warnings, eligible = _assess(verified, manifest, request["fixture"],
+                                           request["evidence"], dataset_path)
     specs = {}
     for stage, relative in request["specs"].items():
         path = (base / relative).resolve()
@@ -211,6 +223,7 @@ def build(request_path, out_dir):
                                 request["hypothesis"]["predictor"],
                                 request["hypothesis"]["outcome"])
     mode = request["review"]["mode"]
+    tier = T.tier_for(request["claim"]["type"], mode)
     # Paths are recorded relative to the handoff, so a handoff stays portable.
     relative = Path(os.path.relpath(dataset_path.resolve(), out_dir.resolve())).as_posix()
     handoff = {
@@ -230,7 +243,11 @@ def build(request_path, out_dir):
             "quality_sha256": verified.get("quality_sha256"),
             "scope": verified.get("scope"), "custody": custody,
         },
-        "review": {"mode": mode, "required_checks": list(TIER_CHECKS[mode]),
+        "eligibility": eligible,
+        "review": {"mode": mode, "tier": tier,
+                   "required_checks": list(T.TIER_SPECS[tier]["checks"]),
+                   "mechanical_checks": list(T.TIER_SPECS[tier]["mechanical_checks"]),
+                   "execution": T.TIER_SPECS[tier]["execution"],
                    "review_is_human": True, "authorises": []},
         "measurement_review": m_profile(request["claim"]),
         "specs": specs,
@@ -274,7 +291,11 @@ def _markdown(handoff):
         f"hash `{handoff['claim']['claim_sha256']}`",
         f"- Dataset: {handoff['dataset']['dataset_id']} `{handoff['dataset']['sha256']}`",
         f"- Dataset quality: {handoff['dataset']['quality_status']}",
-        f"- Review tier: {handoff['review']['mode']} ({len(handoff['review']['required_checks'])} checks)",
+        f"- Review tier: {handoff['review']['tier']} ({handoff['review']['mode']}, "
+        f"{len(handoff['review']['required_checks'])} checks, execution "
+        f"{handoff['review']['execution']})",
+        f"- Dataset eligibility: {handoff['eligibility']['status']} for "
+        f"{handoff['eligibility']['purpose']} ({handoff['eligibility']['evidence_grade']})",
         f"- Measurement review: {handoff['measurement_review']['requirement']}",
         f"- Readiness: **{handoff['readiness']}**", "",
         "## Evidence requirements", "",
@@ -308,9 +329,10 @@ def verify(handoff_path):
     manifest_path = root / handoff["dataset"]["manifest"]
     verified = D.verify(manifest_path)
     need(verified["sha256"] == handoff["dataset"]["sha256"], "HANDOFF_DATASET_CHANGED")
-    blockers, _warnings = _assess(verified, read_json(manifest_path), handoff["fixture"],
-                                  handoff["evidence"], manifest_path)
+    blockers, _warnings, eligible = _assess(verified, read_json(manifest_path), handoff["fixture"],
+                                            handoff["evidence"], manifest_path)
     need(blockers == handoff["blockers"], "HANDOFF_BLOCKERS_CHANGED")
+    need(eligible == handoff.get("eligibility"), "HANDOFF_ELIGIBILITY_CHANGED")
     readiness = "READY_FOR_LAB" if not blockers else "BLOCKED"
     need(readiness == handoff["readiness"], "HANDOFF_READINESS_CHANGED")
     for stage, binding in handoff["specs"].items():

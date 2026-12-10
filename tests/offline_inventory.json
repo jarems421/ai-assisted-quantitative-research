@@ -1341,6 +1341,39 @@
     "reason": "Existing public_checks: synthetic fixtures and read-only tracked contracts/history; temporary mutations only. Graph also uses local git history and throwaway git commits.",
     "runner": "public"
   },
+  "tests/test_guarded_shards_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "AuditTests.test_clean_results_pass",
+      "AuditTests.test_forbidden_operation_fails_the_run",
+      "AuditTests.test_missing_result_fails_the_run",
+      "AuditTests.test_module_reported_by_two_shards_fails_the_run",
+      "AuditTests.test_nonzero_exit_fails_even_with_a_valid_summary",
+      "AuditTests.test_run_not_planned_fails_the_run",
+      "AuditTests.test_shard_that_crashes_before_a_result_is_recorded",
+      "AuditTests.test_wrong_exclusion_total_fails_the_run",
+      "CommandTests.test_plan_only_can_write_its_summary",
+      "CommandTests.test_plan_only_prints_a_plan_and_returns_zero",
+      "CommandTests.test_zero_jobs_is_refused_by_the_command",
+      "ExpectedCountTests.test_prefix_exclusion_counts_every_method_in_the_class",
+      "ExpectedCountTests.test_stale_exclusion_is_reported",
+      "ExpectedCountTests.test_the_reviewed_inventory_is_internally_consistent",
+      "ExpectedCountTests.test_totals_equal_the_sum_over_modules",
+      "ExpectedCountTests.test_unreviewed_or_non_additional_module_is_refused",
+      "PlanTests.test_duplicate_module_is_refused",
+      "PlanTests.test_every_module_appears_exactly_once",
+      "PlanTests.test_missing_duration_falls_back_to_declared_count",
+      "PlanTests.test_non_positive_duration_is_refused",
+      "PlanTests.test_plan_is_stable_across_calls",
+      "PlanTests.test_plan_matches_the_static_expectation",
+      "PlanTests.test_zero_jobs_is_refused",
+      "RunShardTests.test_log_open_failure_is_recorded_not_raised",
+      "SummaryWriteTests.test_write_summary_creates_parent_directories"
+    ],
+    "exclude": {},
+    "reason": "Guarded shard driver: static planned and exclusion counts from the reviewed inventory, exact module coverage, stable plan, duplicate refusal and missing-result accounting. No subprocess, no sleep, no network.",
+    "runner": "additional"
+  },
   "tests/test_house_source_validation.py": {
     "baseline_ci": true,
     "declared_tests": [
@@ -1454,15 +1487,19 @@
     "baseline_ci": false,
     "declared_tests": [
       "HandoffTests.test_changed_spec_after_handoff_is_detected",
+      "HandoffTests.test_confirmatory_claim_selects_the_confirmatory_tier",
       "HandoffTests.test_confirmatory_requires_eight_checks",
       "HandoffTests.test_documentary_claim_keeps_the_six_requirements",
+      "HandoffTests.test_documentary_claim_selects_the_documentary_tier",
       "HandoffTests.test_edited_claim_is_refused",
       "HandoffTests.test_edited_handoff_is_refused",
+      "HandoffTests.test_edited_tier_is_refused",
       "HandoffTests.test_failed_dataset_quality_blocks_readiness",
       "HandoffTests.test_handoff_never_authorises",
       "HandoffTests.test_missing_evidence_blocks_readiness",
       "HandoffTests.test_ready_handoff_binds_every_identity",
       "HandoffTests.test_spec_bound_to_another_dataset_is_refused",
+      "HandoffTests.test_tier_name_and_execution_are_declared",
       "HandoffTests.test_unbound_spec_is_refused"
     ],
     "reason": "Investigation handoff V001: a synthetic PIT panel, three stub stage specs and evidence tables in temporary directories; readiness, blockers, seal, claim hash, tier and M profile, spec binding and post-hoc change detection. No model or provider call.",
@@ -1804,6 +1841,28 @@
     "reason": "Integrated operational corrections: synthetic return matrices for grouped PBO dispersion and candidate eligibility, an instrumented inner tuning split, campaign-shaped ledger rows for memory, a forged brief hash, and a relabelled point-in-time manifest. Temporary directories only; no network, provider or real data.",
     "runner": "additional"
   },
+  "tests/test_operations_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "IndexTests.test_states_are_distinguished",
+      "IndexTests.test_the_index_counts_bytes_and_can_filter_by_kind",
+      "IndexTests.test_the_index_never_raises_on_a_broken_run",
+      "LockTests.test_a_lock_is_reported_and_kept",
+      "LockTests.test_recovery_refuses_a_locked_run_and_keeps_the_lock",
+      "RecoveryTests.test_a_complete_run_is_complete",
+      "RecoveryTests.test_a_complete_run_with_a_missing_artifact_is_refused",
+      "RecoveryTests.test_a_crash_rehearsal_changes_nothing_and_create_once_still_refuses",
+      "RecoveryTests.test_a_missing_run_is_refused",
+      "RecoveryTests.test_an_empty_run_has_nothing_to_recover",
+      "RecoveryTests.test_an_interrupted_run_is_not_resumed_in_place",
+      "ResourceAndDiagnosisTests.test_a_known_refusal_gets_one_next_action",
+      "ResourceAndDiagnosisTests.test_an_unknown_refusal_is_not_guessed",
+      "ResourceAndDiagnosisTests.test_resources_report_bytes_and_recorded_durations"
+    ],
+    "exclude": {},
+    "reason": "Operations: run states, lock reporting without removal, a crash rehearsal that changes nothing, create-once still refusing, resource totals and refusal diagnosis.",
+    "runner": "additional"
+  },
   "tests/test_pbo_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -2050,6 +2109,28 @@
     "reason": "PIT dataset V002: synthetic CSV fixtures in temporary directories; seeded defects for future availability, duplicate and conflicting keys, link windows, identifier reuse, delistings, splits, restatements and missing prices. No network, vendor extract, credential or model call.",
     "runner": "additional"
   },
+  "tests/test_pit_eligibility_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "EligibilityTests.test_campaign_plan_records_the_grade",
+      "EligibilityTests.test_campaign_refuses_an_ineligible_dataset",
+      "EligibilityTests.test_declared_absent_delistings_refuse_a_live_pilot",
+      "EligibilityTests.test_declared_defect_refuses_a_live_pilot",
+      "EligibilityTests.test_eligibility_is_deterministic",
+      "EligibilityTests.test_feature_claim_needs_a_vintage",
+      "EligibilityTests.test_legacy_panel_cannot_reach_a_pilot",
+      "EligibilityTests.test_placeholder_licence_is_refused",
+      "EligibilityTests.test_public_point_in_time_panel_is_live_eligible",
+      "EligibilityTests.test_quality_failure_is_refused_for_every_purpose",
+      "EligibilityTests.test_slice_inherits_the_parent_quality",
+      "EligibilityTests.test_synthetic_panel_is_demo_grade_only",
+      "EligibilityTests.test_unknown_purpose_is_refused",
+      "EligibilityTests.test_unknown_survivorship_refuses_a_live_pilot"
+    ],
+    "exclude": {},
+    "reason": "Dataset eligibility by purpose: synthetic and retrospective panels cannot reach a live pilot, a legacy V001 manifest is unbound, a slice inherits parent quality, and a campaign refuses an ineligible dataset. Synthetic fixtures only.",
+    "runner": "additional"
+  },
   "tests/test_pit_signals.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -2112,6 +2193,31 @@
       "QuarryTests.test_wrong_source_asset_and_hash_are_retained_but_not_exported"
     ],
     "reason": "Offline supplied-file custody, negative outcomes, portable inspection exports and existing Jev synthetic ranking; temporary fictional sources only, no network, credentials, processes or human judgments.",
+    "runner": "additional"
+  },
+  "tests/test_reproducibility_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "ClassifyTests.test_a_binding_to_a_clock_bearing_result_is_bindings_only",
+      "ClassifyTests.test_a_changed_value_is_refused",
+      "ClassifyTests.test_a_clock_only_is_runtime_metadata",
+      "ClassifyTests.test_a_comparison_never_authorises",
+      "ClassifyTests.test_a_different_checkout_location_is_not_a_difference",
+      "ClassifyTests.test_a_file_on_one_side_is_reported",
+      "ClassifyTests.test_a_ledger_line_change_is_refused",
+      "ClassifyTests.test_an_empty_tree_is_refused",
+      "ClassifyTests.test_identical_bytes",
+      "DatasetReproductionTests.test_a_tampered_panel_fails_reproduction",
+      "DatasetReproductionTests.test_a_tree_with_nothing_to_verify_is_refused",
+      "DatasetReproductionTests.test_a_verified_tree_is_reproduced",
+      "DatasetReproductionTests.test_the_manifest_differs_only_in_its_clock",
+      "DatasetReproductionTests.test_two_independent_builds_agree_on_every_substantive_file",
+      "RecordTests.test_a_changed_tree_against_a_record_is_refused",
+      "RecordTests.test_a_record_is_written_once",
+      "RecordTests.test_a_record_round_trip_matches_an_unchanged_tree"
+    ],
+    "exclude": {},
+    "reason": "Two-tree comparison: clock-only and binding-only differences, a changed value refused, independent panel builds byte-identical, a tampered panel refused, and a create-once record.",
     "runner": "additional"
   },
   "tests/test_research_operator_v1.py": {
@@ -2241,6 +2347,27 @@
       "ReportingTests.test_report_cards_charts_and_benchmark_differences": "Figure rendering enumerates machine system fonts (Windows font files / Linux fontconfig subprocess); outside the current restricted IO profile. Needs a separately reviewed bundled-font fixture, not a scientific validation gap."
     },
     "reason": "EXP999 temporary stores and fake SDK/MCP; tracked schema/pricing; OS font renderer explicitly excluded.",
+    "runner": "additional"
+  },
+  "tests/test_review_tiers_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "TierAssessmentTests.test_a_failed_mechanical_check_stops_the_tier",
+      "TierAssessmentTests.test_a_label_alone_is_not_a_review",
+      "TierAssessmentTests.test_an_unexpected_check_is_refused",
+      "TierAssessmentTests.test_complete_human_records_still_do_not_approve",
+      "TierAssessmentTests.test_mechanical_checks_alone_leave_the_human_check_open",
+      "TierAssessmentTests.test_software_cannot_fill_a_human_check",
+      "TierAssessmentTests.test_tier_specs_carry_no_clock",
+      "TierDefinitionTests.test_confirmatory_tier_keeps_every_check",
+      "TierDefinitionTests.test_exploratory_tier_matches_the_existing_profile",
+      "TierDefinitionTests.test_mechanical_and_human_checks_are_disjoint",
+      "TierDefinitionTests.test_three_tiers_with_growing_requirements",
+      "TierDefinitionTests.test_tier_is_derived_from_the_claim_and_the_mode",
+      "TierDefinitionTests.test_unknown_tier_or_mode_is_refused"
+    ],
+    "exclude": {},
+    "reason": "Three review tiers: check sets, derived tier, mechanical versus human checks, and the refusal of a tier label or a software review as a completed review.",
     "runner": "additional"
   },
   "tests/test_scout_automation_admin_process_assurance.py": {

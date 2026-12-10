@@ -1,0 +1,293 @@
+"""Dataset eligibility for one stated purpose.
+
+A verified dataset is not an eligible dataset. Byte verification proves that the
+panel matches its own retained inputs. It does not prove that the panel can carry
+a cross-sectional inference for the intended purpose.
+
+This module answers one question only: may this dataset version, as it stands,
+be used for one declared purpose? It never repairs a dataset, never edits a
+quality gate, never drafts a human review and never authorises a study.
+
+Three purposes are distinguished, because they need different evidence:
+
+``DEMO``
+    A synthetic or mechanical rehearsal. The chain must run; no claim about
+    markets follows.
+``RETROSPECTIVE_PILOT``
+    A declared retrospective panel. The panel must be reconstructable, quality
+    must be computed and delisting coverage must be declared or refused.
+``LIVE_PILOT``
+    A panel that could support a point-in-time claim about real securities. The
+    panel must be public or licensed, survivorship must be declared point-in-time,
+    delistings must carry returns, the licence must not be a placeholder and the
+    quality report must not be missing.
+
+Every refusal names one reason code. A caller can refuse on the code, and a
+reader can check the code against this file.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+from src.research.artifact_v1 import read_json
+
+from . import LabError, need
+from . import dataset as D
+from . import pit
+
+SCHEMA = "LAB_DATASET_ELIGIBILITY_V001"
+PURPOSES = ("DEMO", "RETROSPECTIVE_PILOT", "LIVE_PILOT")
+STATUSES = ("ELIGIBLE", "ELIGIBLE_WITH_WARNINGS", "REFUSED")
+PLACEHOLDER_LICENCES = {"", "UNKNOWN", "NONE", "TBD", "N/A", "PLACEHOLDER"}
+# A purpose implies the fixture and source kinds it can accept.
+_ACCEPTED_FIXTURES = {
+    "DEMO": {"SYNTHETIC"},
+    "RETROSPECTIVE_PILOT": {"RETROSPECTIVE", "PUBLIC"},
+    "LIVE_PILOT": {"PUBLIC", "LICENSED"},
+}
+# A purpose implies the source kind the panel declares.
+_ACCEPTED_SOURCES = {
+    "DEMO": {"SYNTHETIC_FIXTURE", "PUBLIC_DOCUMENT", "PUBLIC_MARKET", "LICENSED_VENDOR"},
+    "RETROSPECTIVE_PILOT": {"PUBLIC_DOCUMENT", "PUBLIC_MARKET", "LICENSED_VENDOR"},
+    "LIVE_PILOT": {"PUBLIC_MARKET", "LICENSED_VENDOR"},
+}
+_PURPOSE_FOR_FIXTURE = {"SYNTHETIC": "DEMO", "RETROSPECTIVE": "RETROSPECTIVE_PILOT",
+                        "PUBLIC": "LIVE_PILOT", "LICENSED": "LIVE_PILOT"}
+
+
+def purpose_for_fixture(fixture):
+    """The strictest purpose a fixture can support. A caller may ask for less."""
+    need(fixture in _PURPOSE_FOR_FIXTURE, "ELIGIBILITY_FIXTURE")
+    return _PURPOSE_FOR_FIXTURE[fixture]
+
+
+def _refuse(code, refusals):
+    if code not in refusals:
+        refusals.append(code)
+
+
+def _inherit_quality(verified, manifest, manifest_path):
+    """Resolve the quality of a slice from its verified parent.
+
+    A slice reports ``NOT_COMPUTED`` by design. Treating that as "no opinion"
+    would let a failed parent be sliced into a clean-looking dataset, so the
+    parent is verified again and its status is used.
+    """
+    if manifest.get("scope") != "SLICE" or manifest_path is None:
+        return verified.get("quality_status"), None
+    parent = manifest.get("parent") or {}
+    parent_path = (Path(manifest_path).parent / parent.get("manifest", "../manifest.json")).resolve()
+    try:
+        checked = D.verify(parent_path)
+    except (LabError, OSError, ValueError, KeyError, TypeError):
+        return "UNVERIFIABLE", None
+    if checked.get("sha256") != parent.get("sha256"):
+        return "PARENT_CHANGED", None
+    return checked.get("quality_status"), checked
+
+
+def _custody(manifest, manifest_path):
+    """Load and verify the custody record a licensed panel declares, if any."""
+    if not manifest.get("custody"):
+        return None, None
+    spec_path = Path(manifest_path).parent / manifest.get("spec", "spec.json")
+    try:
+        spec = read_json(spec_path)
+    except (OSError, ValueError, KeyError):
+        return None, "CUSTODY_SPEC_UNREADABLE"
+    relative = (spec.get("custody") or {}).get("record")
+    if not relative:
+        return None, "CUSTODY_RECORD_UNBOUND"
+    record_path = (spec_path.parent / relative).resolve()
+    if not record_path.is_file():
+        return None, "CUSTODY_RECORD_MISSING"
+    from src.research.quarry_v1 import dataset_custody as DC
+    try:
+        record = DC.verify(record_path)
+    except (ValueError, OSError, KeyError):
+        return None, "CUSTODY_RECORD_INVALID"
+    return record, None
+
+
+def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
+    """Return one eligibility record for one dataset version and one purpose.
+
+    Read-only and deterministic. The result carries no clock and no path, so two
+    evaluations of the same dataset and purpose give the same bytes.
+    """
+    need(purpose in PURPOSES, f"ELIGIBILITY_PURPOSE:{purpose}")
+    refusals, warnings, checks = [], [], {}
+    base = {"schema": SCHEMA, "purpose": purpose, "authorises": []}
+    manifest_path = Path(manifest_path)
+    try:
+        verified = D.verify(manifest_path)
+    except (LabError, OSError, ValueError, KeyError, TypeError) as error:
+        return {**base, "status": "REFUSED", "dataset_id": None, "dataset_sha256": None,
+                "schema_version": None, "fixture": None, "source_kind": None,
+                "quality_status": "UNVERIFIED", "evidence_grade": "NONE",
+                "refusals": ["DATASET_NOT_VERIFIED"], "warnings": [],
+                "checks": {"verification": "FAIL"}, "reason": str(error)[:300]}
+    manifest = read_json(manifest_path)
+    fixture = manifest.get("fixture")
+    source = manifest.get("source") or {}
+    source_kind = source.get("kind")
+    schema_version = manifest.get("schema")
+    quality, _parent = _inherit_quality(verified, manifest, manifest_path)
+    checks["verification"] = "PASS"
+
+    # 1. The declared fixture must be able to serve the purpose.
+    if fixture not in _ACCEPTED_FIXTURES[purpose]:
+        _refuse(f"FIXTURE_NOT_ELIGIBLE:{fixture}", refusals)
+    if source_kind not in _ACCEPTED_SOURCES[purpose]:
+        _refuse(f"SOURCE_KIND_NOT_ELIGIBLE:{source_kind}", refusals)
+
+    # 2. A legacy panel cannot re-derive its own metadata. Its bytes verify, but
+    #    its fixture, licence and universe labels are asserted, not bound.
+    legacy = schema_version != pit.SCHEMA
+    if legacy:
+        checks["metadata_binding"] = "LEGACY_V001_UNBOUND"
+        if purpose != "DEMO":
+            _refuse("LEGACY_V001_METADATA_UNBOUND", refusals)
+        else:
+            warnings.append("LEGACY_V001_METADATA_UNBOUND")
+    else:
+        checks["metadata_binding"] = "SPEC_BOUND"
+
+    # 3. Quality must be computed and must not have failed.
+    if quality == "FAIL":
+        _refuse("QUALITY_FAILED", refusals)
+    elif quality in ("NOT_COMPUTED", "UNVERIFIABLE", "PARENT_CHANGED"):
+        checks["quality"] = quality
+        if purpose == "DEMO":
+            warnings.append(f"QUALITY_{quality}")
+        else:
+            _refuse(f"QUALITY_{quality}", refusals)
+    elif quality == "WARN":
+        warnings.append("QUALITY_WARN")
+    elif quality is None:
+        # A legacy manifest has no quality report at all. For a rehearsal it is a
+        # declared warning; for a pilot it is a missing gate report.
+        checks["quality"] = "NOT_APPLICABLE_LEGACY"
+        if purpose == "DEMO":
+            warnings.append("QUALITY_NOT_COMPUTED_LEGACY")
+        else:
+            _refuse("QUALITY_NOT_COMPUTED", refusals)
+    elif quality != "PASS":
+        _refuse("QUALITY_STATUS_UNKNOWN", refusals)
+    else:
+        checks["quality"] = "PASS"
+
+    universe = manifest.get("universe") or {}
+    survivorship = universe.get("survivorship")
+    if survivorship == "POINT_IN_TIME":
+        checks["survivorship"] = "POINT_IN_TIME"
+    else:
+        checks["survivorship"] = "UNKNOWN"
+        if purpose == "LIVE_PILOT":
+            _refuse("SURVIVORSHIP_UNKNOWN", refusals)
+        elif purpose == "RETROSPECTIVE_PILOT":
+            warnings.append("SURVIVORSHIP_UNKNOWN")
+
+    policy = manifest.get("policy") or {}
+    if policy.get("delisting") == "DECLARED_ABSENT":
+        checks["delisting_policy"] = "DECLARED_ABSENT"
+        if purpose == "LIVE_PILOT":
+            _refuse("DELISTING_POLICY_DECLARED_ABSENT", refusals)
+        else:
+            warnings.append("DELISTING_POLICY_DECLARED_ABSENT")
+    else:
+        checks["delisting_policy"] = "REQUIRE_RETURN"
+
+    # 4. The measured gate must agree. A manifest is not a gate report.
+    gates = verified.get("gates") or {}
+    for gate in ("DELISTING_COVERAGE", "LINK_WINDOW", "IDENTIFIER_REUSE", "TARGET_CLOCK"):
+        status = gates.get(gate)
+        if status is None:
+            continue
+        checks[f"gate_{gate}"] = status
+        if status == "FAIL":
+            _refuse(f"GATE_FAILED:{gate}", refusals)
+    if purpose != "DEMO" and not gates:
+        _refuse("QUALITY_GATES_ABSENT", refusals)
+
+    # 5. The licence must name a real right. A placeholder is not a licence.
+    licence = (manifest.get("licence") or "").strip()
+    if licence.upper() in PLACEHOLDER_LICENCES:
+        checks["licence"] = "PLACEHOLDER"
+        _refuse("LICENCE_PLACEHOLDER", refusals)
+    else:
+        checks["licence"] = "DECLARED"
+
+    # 6. A licensed extract needs one verified dataset-level custody record that
+    #    permits research use and states whether delisted names are included.
+    custody, custody_error = _custody(manifest, manifest_path)
+    if custody_error:
+        checks["custody"] = custody_error
+        _refuse(custody_error, refusals)
+    elif custody is not None:
+        checks["custody"] = "VERIFIED"
+        if not custody["usable"]:
+            _refuse("CUSTODY_USE_NOT_PERMITTED", refusals)
+        if purpose == "LIVE_PILOT" and not custody["coverage"]["delisted_included"]:
+            _refuse("CUSTODY_DELISTED_EXCLUDED", refusals)
+        if purpose == "LIVE_PILOT" and custody["coverage"]["point_in_time"] == "NOT_POINT_IN_TIME":
+            _refuse("CUSTODY_NOT_POINT_IN_TIME", refusals)
+    elif source_kind == "LICENSED_VENDOR":
+        checks["custody"] = "MISSING"
+        _refuse("CUSTODY_MISSING", refusals)
+    else:
+        checks["custody"] = "NOT_REQUIRED"
+
+    # 7. A declared defect is a statement that the panel is not campaign-grade.
+    defects = manifest.get("known_defects") or []
+    if defects:
+        checks["known_defects"] = len(defects)
+        if purpose == "LIVE_PILOT":
+            _refuse("KNOWN_DEFECTS_DECLARED", refusals)
+        else:
+            warnings.append("KNOWN_DEFECTS_DECLARED")
+    else:
+        checks["known_defects"] = 0
+
+    # 8. A feature claim needs a published vintage. A price-only panel cannot
+    #    support an as-of fundamental predictor however clean its prices are.
+    vintages = manifest.get("vintages")
+    if requires_features:
+        if legacy:
+            _refuse("PIT_FEATURE_UNBOUND", refusals)
+        elif not vintages:
+            _refuse("PIT_FEATURE_ABSENT", refusals)
+        else:
+            checks["vintages"] = vintages
+
+    if refusals:
+        status = "REFUSED"
+    elif warnings:
+        status = "ELIGIBLE_WITH_WARNINGS"
+    else:
+        status = "ELIGIBLE"
+    if status == "REFUSED" or purpose == "DEMO" or fixture not in ("PUBLIC", "LICENSED"):
+        grade = {"DEMO": "SYNTHETIC", "RETROSPECTIVE_PILOT": "RETROSPECTIVE"}.get(purpose, "NONE")
+    else:
+        grade = "LIVE"
+    if status == "REFUSED":
+        grade = "NONE"
+    return {
+        **base, "status": status, "dataset_id": manifest.get("dataset_id"),
+        "dataset_sha256": verified.get("sha256"), "schema_version": schema_version,
+        "fixture": fixture, "source_kind": source_kind, "quality_status": quality,
+        "evidence_grade": grade,
+        "refusals": sorted(set(refusals)), "warnings": sorted(set(warnings)),
+        "checks": dict(sorted(checks.items())),
+        "limitations": [
+            "Eligibility is a construction check on declared inputs. It does not certify "
+            "that a vendor population is complete, that a timestamp is authentic or that "
+            "the panel has economic meaning.",
+            "A synthetic or retrospective panel stays labelled. A rename cannot promote it.",
+        ],
+    }
+
+
+def campaign_eligibility(manifest_path, fixture):
+    """The purpose a Lab campaign may use, and a refusal on any hard failure."""
+    return evaluate(manifest_path, purpose_for_fixture(fixture))

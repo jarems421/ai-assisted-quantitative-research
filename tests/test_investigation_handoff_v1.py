@@ -192,6 +192,32 @@ class HandoffTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "HANDOFF_SPEC_CHANGED"):
             INV.verify(path)
 
+    def test_tier_name_and_execution_are_declared(self):
+        handoff, _ = self.build()
+        self.assertEqual(handoff["review"]["tier"], "EXPLORATORY_PANEL")
+        self.assertEqual(handoff["review"]["execution"], "LAB_CAMPAIGN")
+        self.assertEqual(handoff["eligibility"]["purpose"], "DEMO")
+        self.assertEqual(handoff["eligibility"]["evidence_grade"], "SYNTHETIC")
+
+    def test_documentary_claim_selects_the_documentary_tier(self):
+        handoff, _ = self.build(claim="DOCUMENTARY")
+        self.assertEqual(handoff["review"]["tier"], "DOCUMENTARY")
+        self.assertEqual(len(handoff["review"]["required_checks"]), 5)
+        self.assertIn("m_reaffirmation", handoff["review"]["required_checks"])
+
+    def test_confirmatory_claim_selects_the_confirmatory_tier(self):
+        handoff, _ = self.build(mode="CONFIRMATORY")
+        self.assertEqual(handoff["review"]["tier"], "CONFIRMATORY")
+        self.assertEqual(handoff["review"]["execution"], "LEVEL_A_STUDY_PACKET")
+
+    def test_edited_tier_is_refused(self):
+        _, path = self.build()
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["review"]["tier"] = "CONFIRMATORY"
+        path.write_text(json.dumps(value, indent=2, sort_keys=True), encoding="utf-8")
+        with self.assertRaisesRegex(Exception, "HANDOFF_CHANGED"):
+            INV.verify(path)
+
     def test_handoff_never_authorises(self):
         handoff, _ = self.build()
         self.assertEqual(handoff["authorises"], [])
