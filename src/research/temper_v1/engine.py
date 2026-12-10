@@ -212,7 +212,32 @@ def _deflated_sharpe(returns, trials, sigma_sr=None):
                                         float(kurtosis(returns, fisher=False)), trials, sigma_sr)
 
 
-def _metrics(daily, equity, spec, turnover, exposure):
+def _benchmark_metrics(daily, benchmark, annual, rf_daily):
+    """Equal-weight eligible universe, compared with the strategy."""
+    values = [value for value in benchmark if value is not None]
+    if len(values) < 2 or len(values) != len(benchmark):
+        return {"status": "NOT_COMPUTED", "reason": "INCOMPLETE_BENCHMARK"}
+    values = np.asarray(values, dtype=float)
+    excess = values - rf_daily
+    sd = float(np.std(excess, ddof=1))
+    equity = np.cumprod(1 + values)
+    difference = np.asarray(daily, dtype=float) - values
+    tracking = float(np.std(difference, ddof=1))
+    return {
+        "status": "COMPUTED",
+        "kind": "EQUAL_WEIGHT_ELIGIBLE_UNIVERSE",
+        "total_return": float(equity[-1] - 1),
+        "sharpe": float(np.mean(excess) / sd * math.sqrt(annual)) if sd > 0 else None,
+        "max_drawdown": _drawdown(equity),
+        "mean_difference": float(np.mean(difference)),
+        "information_ratio": (float(np.mean(difference) / tracking * math.sqrt(annual))
+                              if tracking > 0 else None),
+        "note": ("Descriptive comparison with the equal-weight eligible universe. It is not an "
+                 "alpha benchmark, a factor model or an investable index."),
+    }
+
+
+def _metrics(daily, equity, spec, turnover, exposure, benchmark=None):
     from scipy.stats import skew
     need(len(daily) >= 2, "TOO_FEW_RETURN_DAYS")
     annual = spec["evaluation"]["annualization"]
@@ -236,9 +261,16 @@ def _metrics(daily, equity, spec, turnover, exposure):
         "hit_rate": float(np.mean(np.asarray(daily) > 0)),
         "skew": float(skew(daily)),
         "turnover_per_rebalance": float(np.mean(turnover)) if turnover else None,
+        "turnover_annualized": (float(np.mean(turnover)) * annual
+                                / spec["portfolio"]["rebalance_days"]) if turnover else None,
         "gross_exposure_mean": float(np.mean([x["gross"] for x in exposure])) if exposure else None,
         "net_exposure_mean": float(np.mean([x["net"] for x in exposure])) if exposure else None,
         "short_exposure_mean": float(np.mean([x["short"] for x in exposure])) if exposure else None,
+        "hold_mode": spec["portfolio"].get("hold_mode", "FIXED_WEIGHTS"),
+        "benchmark": (_benchmark_metrics(daily, benchmark, annual, rf_daily)
+                      if benchmark is not None else {"status": "NOT_COMPUTED"}),
+        "capacity": {"status": "UNKNOWN",
+                     "reason": "no advance, volume, participation or borrow-locate input is declared"},
         "deflated_sharpe": _deflated_sharpe(np.asarray(daily), spec["evaluation"]["trials"],
                                             spec["evaluation"].get("trial_sharpe_sd")),
         "pbo": "NOT_COMPUTED",
@@ -274,39 +306,53 @@ def backtest(spec, dataset):
                 continue
         by_date.setdefault(row.when, []).append(row)
 
-    weights, previous = {}, {}
-    daily, turnover, exposure = [], [], []
+    mode = spec["portfolio"].get("hold_mode", "FIXED_WEIGHTS")
+    target, prior_target, drifted = {}, {}, {}
+    daily, turnover, exposure, benchmark = [], [], [], []
     holdings = []
     for index, when in enumerate(dates):
         rebalance = index % spec["portfolio"]["rebalance_days"] == 0
         if rebalance:
             current_rows = [r for r in by_date.get(when, []) if (when, r.entity) in forward]
             need(current_rows, f"NO_ELIGIBLE_ROWS:{when.isoformat()}")
-            current, info = _weights(current_rows, spec, series, when)
-            turnover.append(_turnover(previous, current))
-            previous = current
+            target, info = _weights(current_rows, spec, series, when)
+            # Trade from the weights actually held at the previous close, not
+            # from the previous target. Under DRIFT those differ, and trading
+            # the difference is what a real rebalance costs.
+            turnover.append(_turnover(drifted if mode == "DRIFT" else prior_target, target))
+            prior_target = dict(target)
+            held = dict(target)
             holdings.append({"date": when.isoformat(), **info,
-                             "weights": {name: round(weight, 12) for name, weight in sorted(current.items())}})
-            weights = current
+                             "weights": {name: round(weight, 12) for name, weight in sorted(target.items())}})
         else:
-            weights = previous
+            held = dict(drifted) if mode == "DRIFT" else dict(target)
         gross_return = 0.0
-        for entity, weight in weights.items():
+        for entity, weight in held.items():
             ret = forward.get((when, entity))
             need(ret is not None, f"MISSING_RETURN:{when.isoformat()}:{entity}")
             gross_return += weight * ret
         cost = 0.0
         if rebalance and turnover:
             cost += turnover[-1] * (spec["costs"]["commission_bps"] + spec["costs"]["slippage_bps"]) / 10000
-        short = sum(abs(w) for w in weights.values() if w < 0)
+        short = sum(abs(w) for w in held.values() if w < 0)
         cost += short * spec["costs"]["short_borrow_bps_per_year"] / 10000 / spec["evaluation"]["annualization"]
         net = gross_return - cost
         need(net > -1, "NET_RETURN_BELOW_MINUS_ONE")
         daily.append(net)
-        exposure.append({"gross": sum(abs(w) for w in weights.values()), "net": sum(weights.values()), "short": short})
+        exposure.append({"gross": sum(abs(w) for w in held.values()), "net": sum(held.values()),
+                         "short": short})
+        if mode == "DRIFT" and held:
+            growth = 1.0 + gross_return
+            drifted = ({name: weight * (1.0 + forward[(when, name)]) / growth
+                        for name, weight in held.items()} if growth > 0 else dict(held))
+        else:
+            drifted = dict(target)
+        universe = [forward[(when, row.entity)] for row in by_date.get(when, [])
+                    if (when, row.entity) in forward]
+        benchmark.append(float(np.mean(universe)) if universe else None)
 
     equity = np.cumprod(1 + np.asarray(daily))
-    metrics = _metrics(daily, equity, spec, turnover, exposure)
+    metrics = _metrics(daily, equity, spec, turnover, exposure, benchmark)
     if metrics["total_return"] > 0 and metrics["deflated_sharpe"]["dsr"] is not None and metrics["deflated_sharpe"]["dsr"] >= 0.95 and metrics["sharpe"] > 0:
         classification = "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"
     elif metrics["total_return"] > 0:
@@ -321,5 +367,9 @@ def backtest(spec, dataset):
                           for when, value in zip(dates, daily)],
         "metrics": metrics, "classification": classification,
         "costs": spec["costs"], "portfolio": spec["portfolio"],
-        "accounting_note": "Fixed weights between rebalances; no drift, borrow-locate or capacity model." if spec["portfolio"]["weighting"] == "EQUAL" else "Fixed trailing-risk weights between rebalances; no drift, borrow-locate or capacity model. The warmup dates are excluded from the reported sample.",
+        "accounting_note": (
+            "FIXED_WEIGHTS: the target is restored every period at no cost; no borrow-locate or "
+            "capacity model." if mode == "FIXED_WEIGHTS" else
+            "DRIFT: held weights move with realised returns and are traded back to target only "
+            "at a rebalance; no borrow-locate or capacity model."),
     }

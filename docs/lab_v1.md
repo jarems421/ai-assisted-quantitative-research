@@ -58,14 +58,19 @@ It does **not** certify the vendor, delisting completeness or restatement policy
 
 ## Campaign plan
 
-`LAB_CAMPAIGN_V001` binds:
+`LAB_CAMPAIGN_V002` binds:
 
 - one dataset manifest and its exact hash;
 - one Crucible, one Whetstone and one Temper spec per experiment;
 - one review tier per experiment (`STANDARD` or `HIGH`);
-- one selection policy, one trial budget and one maximum PBO;
+- one **declared comparison family** per experiment (`comparison_family`);
+- one selection policy, one stage-run budget with optional model-fit, tuning-configuration and cost-stress ceilings, and one maximum PBO;
 - one optional confirmation dataset, strictly later than the selection range;
 - one fixture label. The dataset fixture must match.
+
+A V001 manifest is refused, not reinterpreted: it cannot promise a comparison family declared before results or a budget that covers the whole plan.
+
+The campaign also enforces four spec policies before it prices the plan. The Whetstone spec must declare a dependence-aware `metrics.ic_inference` (`HAC` or `BLOCK_BOOTSTRAP`, never a silent iid test) and an explicit `metrics.baseline`. The Temper spec must declare `portfolio.hold_mode: DRIFT`, so held weights move with returns between rebalances instead of being restored every period at no cost.
 
 The plan also binds the frozen confirmation procedure and the confirmation manifest hash and range. The review tier records declared review intent. It does not change the execution gates in this version, so a tier label is not evidence that a separate review happened.
 
@@ -74,6 +79,27 @@ See `config/lab_campaign_template.json`. The stage specs are ordinary `CRUCIBLE_
 The campaign runs each experiment in Crucible → Whetstone → Temper order. A failed association or a failed incremental-skill test stops that experiment. Every executed stage is appended to the ledger; a refused stage is appended as `ERROR`, not dropped.
 
 The plan uses the declared relative paths, the dataset hash, the spec hashes and the confirmation hash and range. It does not use a machine-local absolute path, so the same tree in another checkout gives the same `plan_sha256`.
+
+### Budget contract
+
+`check` prices the whole plan before the first runner call and refuses an undersized budget. The reservation is exact, not a guess:
+
+```text
+stage runs      = per experiment (Crucible 1 + Whetstone 1 + tuning 1 if declared
+                  + one run per cost multiplier)
+                  + one final evaluation per experiment (upper bound)
+                  + confirmation (4 if declared)
+model fits      = Crucible 1 + Whetstone folds x (1 model + 1 linear baseline when
+                  declared) + tuning candidates x folds
+cost stress     = (cost multipliers - 1) per experiment
+tuning configs  = product of the declared grid sizes
+```
+
+`rules.max_stage_runs` is the operational ceiling and may be up to 2000. `rules.max_model_fits`, `rules.max_tuning_configurations` and `rules.max_cost_stress_runs` are optional additional ceilings. All four are part of the plan hash, so the owner approves them with the rest of the plan.
+
+A 100-experiment plan with three cost levels and one confirmation needs 604 stage runs before tuning. The old hard cap of 300 refused it. The cap was a bare number, not a scientific limit: it counted stage executions and used the same value as the trial count. The reservation separates the two. The trial count is unaffected by the ceiling.
+
+The summary records `budget.reserved` and `budget.used`, with `stage_runs`, `final_evaluations`, `cost_stress_runs`, `tuning_configurations` and `model_fits` (`model_fits_basis: RESERVED_UPPER_BOUND`). A run cannot exceed its own reservation.
 
 ## Selection policies
 
@@ -89,25 +115,62 @@ A later bandit, Bayesian optimiser or model-guided policy can replace UCB1 witho
 
 ## Trial ledger and confirmation
 
-`trials.jsonl` is hash-chained. Every record carries campaign, experiment, family, stage, configuration id, parameters, execution status, outcome, result hash, parent, failure class and a selection flag. `count()` returns the multiple-testing count. The count includes errors, repeats, tuning candidates, cost variants and the confirmation run.
+`trials.jsonl` is hash-chained. Every record carries campaign, experiment, family, stage, configuration id, parameters, execution status, outcome, result hash, parent, failure class and a selection flag. `count()` returns the full ledger count. That count includes errors, repeats, tuning candidates, cost variants and the confirmation run, so it is a **work** count, not the multiple-testing count.
 
-Only `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` is a **candidate**. `POSITIVE_BUT_NOT_DEFLATED` is recorded as a failure: the Sharpe is positive but the deflation gate refused it.
+Only `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` is a **candidate**. `POSITIVE_BUT_NOT_DEFLATED` is recorded as a failure: the Sharpe is positive but the deflation gate refused it. Its stop reason is its own classification, not a generic negative-performance label.
+
+### Trial accounting
+
+`accounting.py` owns one definition, used by the final evaluation, the summary and `status`:
+
+```text
+selection unit = DISTINCT_BASE_TEMPER_CONFIGURATION
+strategies     = one base (multiplier 1.0) Temper configuration per experiment that
+                 reached Temper. This set is the multiple-testing count and it also
+                 supplies the cross-trial Sharpe dispersion, in per-period units.
+```
+
+Cost stress is excluded: a higher cost multiplier cannot be selected as the strategy. Tuning candidates are excluded: each is chosen inside an outer training window before the outer test is read. Crucible and Whetstone runs are excluded: they produce no comparable Sharpe ratio. All three are counted and reported beside the selection family.
+
+The count and the dispersion must describe the same strategies. A count taken from every ledger configuration and a dispersion taken from a small comparable group is not a self-consistent deflated Sharpe in either direction. `status` re-derives both from the recorded base results and refuses a summary that disagrees.
+
+`trial_accounting.dispersion` is `MEASURED` only with at least two strategies and a non-zero spread. A candidate whose dispersion is `NOT_MEASURABLE` keeps the null-estimator approximation and cannot qualify.
+
+Each candidate records a `sensitivity`: the deflated Sharpe if every tuning candidate were also counted. It is reported so a reader can see the effect of a different defensible convention; the campaign never switches convention silently.
 
 ### Grouped PBO
 
-The campaign groups completed base cost variants by identical `portfolio` and `costs` policy. A different portfolio rule is a different comparable family, not a member that can borrow another family's result. Every completed variant enters its group, including a variant whose base classification is not a candidate. A group needs at least two distinct return columns and 24 common dates. The campaign runs CSCV on the aligned returns and stores the matrix hash, PBO result hash and the cross-trial Sharpe dispersion of the group. `status` rechecks both hashes, the PBO result body (group, status, screen, PBO, experiments, matrix hash and dispersion) and the plan-bound maximum. A group screen is `PASS` only when `PBO <= maximum_pbo`; otherwise it is `FAIL`. A group that is too small, ragged, degenerate or invalid is `NOT_COMPUTED`.
+The campaign groups completed base cost variants by the experiment's **declared** `comparison_family` together with its portfolio and cost policy. The family is declared in the manifest before any result and is part of the plan hash. Two experiments in one family must use the same portfolio and cost policy; `check` refuses a family that mixes them. Unrelated economic mechanisms therefore cannot be pooled just because they happen to share a portfolio rule, and a family cannot be split after performance is seen.
+
+A different portfolio rule is a different comparable family, not a member that can borrow another family's result. Every completed variant enters its group, including a variant whose base classification is not a candidate. A group needs at least two distinct return columns and `blocks x 5 = 30` common dates (6 blocks, at least 5 periods per block). The campaign runs CSCV on the aligned returns and stores the matrix hash, the PBO result hash, the family basis and the within-family Sharpe dispersion. That within-family dispersion is informational; the deflated Sharpe uses the campaign-wide selection family above.
+
+`status` rechecks both hashes, the PBO result body (group, comparison family, family basis, status, screen, PBO, experiments, common dates, matrix hash and within-family dispersion) and the plan-bound maximum. A group screen is `PASS` only when `PBO <= maximum_pbo`; otherwise it is `FAIL`. A group that is too small, ragged, degenerate or invalid is `NOT_COMPUTED`.
 
 Candidate eligibility is candidate-specific. A candidate must have its own group screen `PASS`. A global `PASS` from another group does not make it eligible. `FAIL` and `NOT_COMPUTED` both block confirmation. The campaign screen is `PASS` only when every candidate group passes; it is not an any-pass summary.
 
 ### Final candidate trial count
 
-The first candidate Temper run uses the trial count known at that point. That count is order-dependent, so it is not the final DSR count. After all selection-stage work ends, the campaign reruns each candidate's base Temper configuration with `trials = selection_family_trials`, the complete number of ledger configurations before final evaluation and confirmation. The final rerun is a derived evaluation of an existing configuration; it is not appended to the selection ledger. Every candidate therefore sees the same final count, independent of run order.
+The first candidate Temper run uses the trial count known at that point. That count is order-dependent, so it is not the final DSR count. After all selection-stage work ends, the campaign reruns each candidate's base Temper configuration with `trials = trial_accounting.trials` and `trial_sharpe_sd = trial_accounting.dispersion.sigma_sr_per_period`. Both values come from one accounting object, so they always describe the same strategies. The final rerun is a derived evaluation of an existing configuration; it is not appended to the selection ledger. Every candidate therefore sees the same count and dispersion, independent of run order.
 
-That final rerun also declares `trial_sharpe_sd`, the sample standard deviation of the per-configuration Sharpe ratios in the candidate's comparable PBO family. Without it, the deflated Sharpe is only the null-estimator approximation, and `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` would overstate the evidence. Eligibility requires `deflation_basis` to be `DECLARED_TRIAL_DISPERSION` (or `SINGLE_TRIAL_NO_DEFLATION` when only one trial exists) as well as a positive deflated result and the candidate's own PBO pass. `status` re-reads the final spec and result, binds the spec to the approved selection configuration after normalising only `backtest_id` and `trials`, and rechecks the trial count and deflation basis.
+Without a measured dispersion the deflated Sharpe is only the null-estimator approximation, and `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` would overstate the evidence. Eligibility requires `deflation_basis` to be `DECLARED_TRIAL_DISPERSION` (or `SINGLE_TRIAL_NO_DEFLATION` when only one strategy exists) as well as a positive deflated result and the candidate's own PBO pass. A single-strategy campaign has no PBO group, so it cannot qualify.
+
+`status` re-reads the final spec and result, binds the spec to the approved selection configuration after normalising only `backtest_id` and `trials`, rechecks the trial count, the dispersion and the accounting hash, and re-derives the accounting from the recorded base results.
 
 ### Confirmation
 
 `CONFIRMATION_PROCEDURE = RETUNE_EACH_CONFIRMATION_FOLD` is frozen in the plan. For a tuned candidate, the confirmation Whetstone spec retunes its declared grid inside each confirmation fold using only that fold's training rows. It records `chosen_by_fold` and writes those parameters to `model.per_fold`; it does not reuse the first selection-fold parameters. A fixed-model candidate keeps its declared model. When the Whetstone spec is `ENFORCED`, the confirmation spec replaces the selection decision time with the confirmation range end; otherwise the global cap would filter every later row. Each fold still binds to its own test start, and every row used must be available before that start. `status` re-reads the confirmation range against the plan and the selection range against the campaign dataset. The confirmation tuning record, Whetstone run, Temper run and final confirmation record are appended to the ledger. One confirmation run on the disjoint dataset writes `confirmation.json` once with `CONFIRMED` or `REJECTED`. It records both date ranges. A second write refuses. If several candidates are eligible, the first in declared experiment order is confirmed (`FIRST_ELIGIBLE_IN_DECLARED_ORDER`); the plan binds that rule. Other eligible candidates remain `NOT_RUN`.
+
+### Dependence-aware inference
+
+A campaign cannot use a silent iid test. Every Whetstone spec in a campaign must declare `metrics.ic_inference` as `HAC` with a lag count or `BLOCK_BOOTSTRAP` with a block length and draw count, and must declare `metrics.baseline` explicitly.
+
+Both methods are measured, not assumed. Under a strongly autocorrelated series of 60 periods, the iid t-test rejects a true null about 33 percent of the time at a nominal 5 percent level. HAC reduces that to about 14 percent at 60 periods and about 7 percent at 250. The estimator converges, but it is anti-conservative at short samples. The engine therefore leaves a result `UNRESOLVED_INSUFFICIENT_PERIODS` below 24 periods, and it records `ic_lag1_autocorrelation` and `ic_effective_periods` so the reader can see the dependence.
+
+A target horizon longer than one period makes consecutive ICs share a target. The contract requires `hac lags >= horizon - 1` and `block_length >= horizon`; a shorter bandwidth is refused rather than quietly under-corrected. `tests/test_inference_calibration_v1.py` holds the null and positive controls, including the measured rejection rates.
+
+### Portfolio realism
+
+A campaign requires `portfolio.hold_mode: DRIFT`. Held weights move with realised returns and are traded back to target only at a rebalance, so turnover is measured against the weights actually held. The campaign reports, for each Temper result, the equal-weight benchmark comparison, annualised turnover and `capacity: UNKNOWN`. It does not claim an execution model, a capacity model or an alpha benchmark.
 
 ### Target-horizon purge
 

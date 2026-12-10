@@ -48,12 +48,14 @@ class FinalEvaluationTests(unittest.TestCase):
                 _returns(source, 48, [name])
                 rows = list(csv.DictReader(source.open(encoding="utf-8")))
                 variants.append({
-                    "id": name, "portfolio": {"side": "LONG_SHORT", "quantile": 0.2},
+                    "id": name, "comparison_family": "F1",
+                    "portfolio": {"side": "LONG_SHORT", "quantile": 0.2},
                     "costs": {"commission_bps": 1.0, "slippage_bps": 1.0,
                               "short_borrow_bps_per_year": 50.0},
-                    "pbo_group": C.digest({"portfolio": {"side": "LONG_SHORT", "quantile": 0.2},
-                                           "costs": {"commission_bps": 1.0, "slippage_bps": 1.0,
-                                                     "short_borrow_bps_per_year": 50.0}}),
+                    "pbo_group": C._pbo_key({"comparison_family": "F1",
+                                            "portfolio": {"side": "LONG_SHORT", "quantile": 0.2},
+                                            "costs": {"commission_bps": 1.0, "slippage_bps": 1.0,
+                                                      "short_borrow_bps_per_year": 50.0}}),
                     "daily_returns": [{"date": row["date"], "return": float(row[name])}
                                       for row in rows],
                 })
@@ -61,8 +63,9 @@ class FinalEvaluationTests(unittest.TestCase):
                                                       "pbo_group": variants[0]["pbo_group"]}])
             group = pbo["groups"][0]
             self.assertEqual(group["status"], "COMPUTED")
-            self.assertIsNotNone(group["trial_sharpe_sd"])
-            self.assertGreater(group["trial_sharpe_sd"], 0)
+            self.assertIsNotNone(group["group_trial_sharpe_sd"])
+            self.assertGreater(group["group_trial_sharpe_sd"], 0)
+            self.assertEqual(group["comparison_family"], "F1")
             candidates = [{"experiment_id": "EXP-A", "pbo_group": variants[0]["pbo_group"]}]
             C._attach_candidate_pbo(pbo, candidates)
             self.assertIn(candidates[0]["pbo_pass"], (True, False))

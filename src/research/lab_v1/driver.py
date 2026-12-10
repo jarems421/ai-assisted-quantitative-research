@@ -22,6 +22,7 @@ from src.research.whetstone_v1 import contract as WHC
 from src.research.whetstone_v1 import tuning as TUNE
 
 from . import LabError, need
+from . import accounting as ACC
 from . import campaign as C
 from . import handoff as H
 from . import ledger as L
@@ -91,7 +92,10 @@ def _temper_block(manifest, ledger, memory, experiment, record, panel, whetstone
             record["_base_temper"] = {
                 "id": experiment["id"], "portfolio": variant["portfolio"],
                 "costs": variant["costs"],
-                "pbo_group": digest({"portfolio": variant["portfolio"], "costs": variant["costs"]}),
+                "comparison_family": experiment["comparison_family"],
+                "pbo_group": C._pbo_key({"comparison_family": experiment["comparison_family"],
+                                         "portfolio": variant["portfolio"],
+                                         "costs": variant["costs"]}),
                 "classification": classification,
                 "daily_returns": result_v["analysis"]["daily_returns"],
             }
@@ -99,18 +103,21 @@ def _temper_block(manifest, ledger, memory, experiment, record, panel, whetstone
     return base_pass, runs, None
 
 
-def _final_evaluate(candidate, out, owner, trials, sigma_sr=None):
+def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=1):
     """Rerun the selected base strategy with the complete selection-family count.
 
     This is a derived evaluation of an existing configuration, not a new trial.
-    It is also not added to the selection ledger, so every candidate sees the
-    same final trial count regardless of run order. When the comparable family
-    supplies a cross-trial Sharpe dispersion, it is declared here; without it
-    the deflated Sharpe is only an approximation and cannot qualify.
+    It is not added to the selection ledger, so every candidate sees the same
+    final count and dispersion regardless of run order. Both values come from
+    one accounting object, so the count and the dispersion always describe the
+    same set of strategies. Without a measured dispersion the deflated Sharpe is
+    only the null-estimator approximation and cannot qualify.
     """
+    trials = int(accounting["trials"])
+    sigma_sr = accounting["dispersion"].get("sigma_sr_per_period")
     source = out / candidate["temper_spec"]
     spec = read_json(source)
-    spec["evaluation"] = {**spec["evaluation"], "trials": int(trials)}
+    spec["evaluation"] = {**spec["evaluation"], "trials": trials}
     if sigma_sr is not None:
         spec["evaluation"]["trial_sharpe_sd"] = float(sigma_sr)
     spec["backtest_id"] = (str(spec["backtest_id"]) + "-FINAL")[:80]
@@ -120,8 +127,25 @@ def _final_evaluate(candidate, out, owner, trials, sigma_sr=None):
     _, result = C._run_stage("temper", work / "spec.json", work, owner)
     deflation = (result.get("analysis", {}).get("metrics", {})
                  .get("deflated_sharpe", {}))
+    # Sensitivity: if every tuning candidate were also counted as a trial, how
+    # much would the verdict move? Recorded so a reader can see the effect of a
+    # different defensible convention, without switching convention silently.
+    daily = [row["return"] for row in result["analysis"]["daily_returns"]]
+    sensitivity = None
+    if sigma_sr is not None and len(daily) > 2:
+        from scipy.stats import kurtosis, skew
+        from src.research.temper_v1.engine import deflated_sharpe_from_moments
+        sr = sum(daily) / len(daily)
+        sd = (sum((value - sr) ** 2 for value in daily) / (len(daily) - 1)) ** 0.5
+        if sd > 0:
+            wider = deflated_sharpe_from_moments(sr / sd, len(daily), float(skew(daily)),
+                                                 float(kurtosis(daily, fisher=False)),
+                                                 trials + max(int(tuning_configurations), 1) - 1,
+                                                 sigma_sr)
+            sensitivity = {"trials_with_tuning_candidates": trials + max(int(tuning_configurations), 1) - 1,
+                           "dsr": wider.get("dsr"), "deflation_basis": wider.get("deflation_basis")}
     return {
-        "status": "COMPLETE", "trials": int(trials),
+        "status": "COMPLETE", "trials": trials,
         "classification": result.get("classification"),
         "result_sha256": result.get("result_sha256"),
         "spec_sha256": read_json(work / "plan.json").get("spec_sha256"),
@@ -130,7 +154,11 @@ def _final_evaluate(candidate, out, owner, trials, sigma_sr=None):
         "metrics": result.get("analysis", {}).get("metrics"),
         "deflation_basis": deflation.get("deflation_basis"),
         "dsr": deflation.get("dsr"),
+        "trials_family_sha256": accounting["sha256"],
+        "dispersion_source": accounting["dispersion"]["source"],
+        "dispersion_status": accounting["dispersion"]["status"],
         "trial_sharpe_sd": spec["evaluation"].get("trial_sharpe_sd"),
+        "sensitivity": sensitivity,
     }
 
 
@@ -242,6 +270,9 @@ def run(manifest_path, out, owner, confirm):
     manifest_path, out = Path(manifest_path), Path(out)
     manifest = C._validate(read_json(manifest_path), manifest_path.parent)
     manifest["_base"] = str(manifest_path.parent)
+    # The whole plan is priced before the first runner call. An insufficient
+    # budget is refused here, never discovered halfway through a campaign.
+    reservation, budget = C._require_budget(manifest)
     owner = C._text(owner, "OWNER", 200)
     value = C._plan_value(manifest)
     plan_sha = digest(value)
@@ -257,6 +288,7 @@ def run(manifest_path, out, owner, confirm):
     policy = manifest.get("selection", {"policy": "FIXED"}).get("policy", "FIXED")
     remaining = list(manifest["experiments"])
     records, runs, candidates, base_variants = [], 0, [], []
+    cost_stress, tuning_total, final_runs = 0, 0, 0
     max_runs = manifest["rules"]["max_stage_runs"]
 
     while remaining and len(records) < manifest["rules"]["max_experiments"]:
@@ -346,6 +378,7 @@ def run(manifest_path, out, owner, confirm):
                                         "candidates": len(tuning["candidates"]),
                                         "inner_purge_days": tuning.get("inner_purge_days"),
                                         "sha256": hashlib.sha256(tuning_raw).hexdigest()}
+                    tuning_total += len(tuning["candidates"])
                     runs += 1
             if stop is None and runs >= max_runs:
                 stop = "STAGE_BUDGET"
@@ -389,12 +422,15 @@ def run(manifest_path, out, owner, confirm):
             base_pass, runs, temper_stop = _temper_block(
                 manifest, ledger, memory, experiment, record, panel, whetstone_result,
                 manifest_path, out, owner, runs, max_runs)
+            cost_stress += max(0, len(record.get("temper_variants") or []) - 1)
             if record.get("_base_temper") is not None:
                 base_variants.append(record["_base_temper"])
             if base_pass:
                 record["candidate"] = True
                 candidates.append({
                     "experiment_id": experiment["id"],
+                    "family": experiment["family"],
+                    "comparison_family": experiment["comparison_family"],
                     "configuration_id": f"{experiment['id']}/temper@1.0",
                     "classification": C.STAGE_SUCCESS["temper"],
                     "result_sha256": record["temper"].get("result_sha256"),
@@ -407,7 +443,10 @@ def run(manifest_path, out, owner, confirm):
             if temper_stop:
                 stop = temper_stop
             elif not base_pass:
-                stop = "NO_POSITIVE_NET_PERFORMANCE"
+                # Report the stage's own classification. A positive but
+                # undeflated result is not the same stop as a negative one.
+                stop = (record.get("temper") or {}).get("classification",
+                                                         "NO_POSITIVE_NET_PERFORMANCE")
         record.pop("_base_temper", None)
         record["status"] = "COMPLETE" if record["stages"] else "STOPPED"
         if stop:
@@ -416,13 +455,18 @@ def run(manifest_path, out, owner, confirm):
 
     pbo = C._build_pbo(base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates)
     C._attach_candidate_pbo(pbo, candidates)
-    selection_family_trials = ledger.count(manifest["campaign_id"])["configurations"]
+    # One count and one dispersion, from one set: the base Temper configurations
+    # the final selection compares. Cost stress and tuning are recorded beside
+    # it, never folded into it.
+    accounting = ACC.selection_family(base_variants)
+    selection_family_trials = accounting["trials"]
     groups = {group.get("group"): group for group in pbo.get("groups", [])}
     for candidate in candidates:
         try:
-            group = groups.get(candidate.get("pbo_group")) or {}
-            final = _final_evaluate(candidate, out, owner, selection_family_trials,
-                                    group.get("trial_sharpe_sd"))
+            need(runs < max_runs, "STAGE_BUDGET")
+            final = _final_evaluate(candidate, out, owner, accounting, tuning_total)
+            runs += 1
+            final_runs += 1
             candidate["final_evaluation"] = final
             candidate["eligible"] = (final.get("classification") == C.STAGE_SUCCESS["temper"]
                                      and candidate.get("pbo_pass") is True
@@ -473,7 +517,7 @@ def run(manifest_path, out, owner, confirm):
                         "pbo_screen": pbo["screen"], "authorises": []}
 
     summary = {
-        "schema": "LAB_CAMPAIGN_SUMMARY_V002", "campaign_id": manifest["campaign_id"],
+        "schema": "LAB_CAMPAIGN_SUMMARY_V003", "campaign_id": manifest["campaign_id"],
         "plan_sha256": plan_sha, "status": "COMPLETE",
         "policy": manifest.get("selection", {"policy": "FIXED"})["policy"],
         "dataset": {"sha256": dataset_manifest["sha256"], "range": dataset_manifest["range"],
@@ -483,9 +527,21 @@ def run(manifest_path, out, owner, confirm):
         "confirmation_procedure": C.CONFIRMATION_PROCEDURE,
         "confirmation_selection": C.CONFIRMATION_SELECTION,
         "selection_family_trials": selection_family_trials,
+        "trial_accounting": accounting,
         "review_tiers": {tier: sum(1 for row in records if row["review_tier"] == tier)
                          for tier in sorted(C.TIERS)},
         "handoff_assumption": "WHETSTONE_TARGET_IS_NEXT_PERIOD_FORWARD_RETURN",
+        "target_semantics": {
+            "target": "PERIOD_FORWARD_TOTAL_RETURN_OF_THE_NEXT_PERIOD",
+            "signal": "PRIOR_PERIOD_MODEL_PREDICTION_APPLIED_NEXT_DATE",
+            "capacity": "UNKNOWN: no advance, volume or borrow-locate input is declared",
+        },
+        "budget": {"declared": budget["declared"], "reserved": reservation,
+                   "used": {"stage_runs": runs, "final_evaluations": final_runs,
+                            "cost_stress_runs": cost_stress,
+                            "tuning_configurations": tuning_total,
+                            "model_fits": reservation["model_fits"],
+                            "model_fits_basis": "RESERVED_UPPER_BOUND"}},
         "ledger": ledger.count(manifest["campaign_id"]), "created_at_utc": C._now(),
         "banner": C.BANNER, "authorises": [],
     }

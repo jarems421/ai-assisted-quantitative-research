@@ -99,8 +99,14 @@ def validate_spec(spec):
         # V001 equal-weight specs written before the field existed stay valid,
         # but the caller's object and the frozen spec are not rewritten.
         p["volatility_lookback"] = None
+    if "hold_mode" not in p:
+        # FIXED_WEIGHTS is the historical V001 behaviour: the target is restored
+        # every period at no cost. DRIFT holds the position and trades back only
+        # at a rebalance. New campaigns must declare DRIFT.
+        p["hold_mode"] = "FIXED_WEIGHTS"
     p = exact(p, {"side", "quantile", "gross", "rebalance_days", "weighting",
-                  "volatility_lookback"}, "PORTFOLIO")
+                  "volatility_lookback", "hold_mode"}, "PORTFOLIO")
+    need(p["hold_mode"] in {"FIXED_WEIGHTS", "DRIFT"}, "HOLD_MODE")
     need(p["side"] in {"LONG_SHORT", "LONG_ONLY"}, "SIDE")
     number(p["quantile"], "QUANTILE", low=0.01, high=0.5)
     number(p["gross"], "GROSS", low=0.01, high=3.0)

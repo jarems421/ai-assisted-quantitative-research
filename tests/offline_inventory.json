@@ -1698,16 +1698,23 @@
   "tests/test_lab_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "CampaignTests.test_budget_reservation_separates_the_counts",
       "CampaignTests.test_campaign_pbo_screen_is_not_any_pass",
+      "CampaignTests.test_campaign_requires_declared_inference_and_hold_mode",
       "CampaignTests.test_candidate_pbo_group_controls_eligibility",
+      "CampaignTests.test_candidate_set_is_invariant_to_execution_order",
+      "CampaignTests.test_comparison_family_policy_mismatch_is_refused",
       "CampaignTests.test_confirmation_folds_apply_horizon_gap",
       "CampaignTests.test_demo_end_to_end",
       "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
+      "CampaignTests.test_hundred_experiment_plan_fits_a_declared_budget",
       "CampaignTests.test_panel_hac_is_refused_by_the_contract",
       "CampaignTests.test_pbo_failure_blocks_confirmation",
-      "CampaignTests.test_stage_budget_stops_the_chain",
+      "CampaignTests.test_selection_family_is_order_invariant",
+      "CampaignTests.test_stage_budget_is_refused_before_the_run",
       "CampaignTests.test_status_rejects_changed_confirmation_range",
       "CampaignTests.test_status_rejects_changed_pbo_result_body",
+      "CampaignTests.test_status_rejects_changed_trial_accounting",
       "CampaignTests.test_status_rejects_swapped_final_evaluation",
       "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
       "DatasetTests.test_build_and_verify",
@@ -2652,7 +2659,9 @@
   "tests/test_temper_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "TemperTests.test_benchmark_and_capacity_are_reported",
       "TemperTests.test_cli_demo_is_synthetic_only",
+      "TemperTests.test_drift_trades_back_to_target_and_costs_more",
       "TemperTests.test_duplicate_date_entity_is_refused",
       "TemperTests.test_high_costs_remove_performance",
       "TemperTests.test_inverse_volatility_puts_less_weight_on_high_volatility",
@@ -2686,6 +2695,21 @@
       "WhetstoneTests.test_test_overlap_is_refused"
     ],
     "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and target-horizon purge, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
+    "runner": "additional"
+  },
+  "tests/test_inference_calibration_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "DeflatedSharpeGateTests.test_gate_rises_with_the_trial_count",
+      "DeflatedSharpeGateTests.test_null_selection_family_rarely_passes_the_gate",
+      "DeflatedSharpeGateTests.test_planted_signal_passes_the_gate",
+      "InferenceCalibrationTests.test_block_length_longer_than_the_series_is_refused",
+      "InferenceCalibrationTests.test_hac_beats_iid_and_converges_with_the_series_length",
+      "InferenceCalibrationTests.test_hac_lags_must_cover_the_target_overlap",
+      "InferenceCalibrationTests.test_null_panel_rejects_rarely_under_hac",
+      "InferenceCalibrationTests.test_positive_control_is_detected_under_hac_and_blocks"
+    ],
+    "reason": "Calibrated null and positive controls for dependence-aware rank-IC inference and the deflation gate: null rejection counts under HAC, a positive control under HAC and a circular block bootstrap, measured size under AR(1) dependence, the horizon-overlap lag rule and the DSR gate on a known null. Synthetic panels only; no market data, network or model call.",
     "runner": "additional"
   }
 }

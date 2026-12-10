@@ -276,7 +276,7 @@ def _campaign_specs(root, panel):
         "variables": {"date": "date", "entity": "entity", "price": "price", "signal": "signal"},
         "sample": {"start": None, "end": None, "min_entities": 4, "min_dates": 12},
         "portfolio": {"side": "LONG_SHORT", "quantile": 0.25, "gross": 1.0, "rebalance_days": 1,
-                      "weighting": "EQUAL", "volatility_lookback": None},
+                      "weighting": "EQUAL", "volatility_lookback": None, "hold_mode": "DRIFT"},
         "costs": {"commission_bps": 0.5, "slippage_bps": 0.5, "short_borrow_bps_per_year": 50.0},
         "evaluation": {"annualization": 252, "risk_free_rate": 0.0, "trials": 1},
         "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None},
@@ -329,12 +329,13 @@ def clean(root):
     request_path = _write_json(root / "investigation-request.json", request)
     handoff, handoff_path = INV.build(request_path, root / "handoff")
     campaign = {
-        "schema": "LAB_CAMPAIGN_V001", "campaign_id": "EVID-DEMO-001", "fixture": "SYNTHETIC",
+        "schema": "LAB_CAMPAIGN_V002", "campaign_id": "EVID-DEMO-001", "fixture": "SYNTHETIC",
         "question": "Can a verified point-in-time panel run the full Lab chain once?",
         "dataset": {"manifest": str(selection_path.relative_to(root)).replace("\\", "/"),
                     "sha256": selection["sha256"]},
         "experiments": [{
             "id": "INV-EVID-001", "hypothesis_id": "HYP-EVID-001", "family": "REGISTERED_PANEL",
+            "comparison_family": "AS_OF-RIDGE-EW025",
             "review_tier": "STANDARD", "tags": ["synthetic", "point-in-time"],
             "hypothesis": {"mechanism": "Synthetic as-of quality persists",
                            "predictor": "as-of fundamental value",
