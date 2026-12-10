@@ -140,7 +140,7 @@ def _spec_binding(path, dataset_sha, where, name):
             "source_file": str(path)}
 
 
-def _assess(verified, manifest, fixture, evidence):
+def _assess(verified, manifest, fixture, evidence, manifest_path=None):
     """Derive blockers and warnings from the verified dataset and the evidence table.
 
     Build and verify call the same function, so readiness is never trusted as text.
@@ -155,6 +155,24 @@ def _assess(verified, manifest, fixture, evidence):
         warnings.append("DATASET_QUALITY_WARN")
     elif quality == "NOT_COMPUTED":
         warnings.append("DATASET_QUALITY_NOT_COMPUTED")
+    # A slice reports NOT_COMPUTED by design. Its readiness must follow the
+    # quality of the parent panel, otherwise a failed panel can be sliced into
+    # a clean-looking dataset.
+    if manifest.get("scope") == "SLICE" and manifest_path is not None:
+        parent = manifest.get("parent") or {}
+        parent_file = (Path(manifest_path).parent / parent.get("manifest", "")).resolve()
+        try:
+            parent_verified = D.verify(parent_file)
+        except Exception:
+            blockers.append("DATASET_PARENT_UNVERIFIABLE")
+        else:
+            if parent_verified.get("sha256") != parent.get("sha256"):
+                blockers.append("DATASET_PARENT_CHANGED")
+            parent_quality = parent_verified.get("quality_status")
+            if parent_quality == "FAIL":
+                blockers.append("DATASET_QUALITY_PARENT_FAILED")
+            elif parent_quality in {"WARN", "NOT_COMPUTED"}:
+                warnings.append(f"DATASET_QUALITY_PARENT_{parent_quality}")
     if manifest["source"]["kind"] == "LICENSED_VENDOR" and not manifest.get("custody"):
         blockers.append("LICENSED_DATASET_WITHOUT_CUSTODY")
     for item in evidence:
@@ -181,7 +199,8 @@ def build(request_path, out_dir):
     need(verified.get("status") == "VERIFIED", "DATASET_NOT_VERIFIED")
     manifest = read_json(dataset_path)
     custody = manifest.get("custody")
-    blockers, warnings = _assess(verified, manifest, request["fixture"], request["evidence"])
+    blockers, warnings = _assess(verified, manifest, request["fixture"], request["evidence"],
+                                 dataset_path)
     specs = {}
     for stage, relative in request["specs"].items():
         path = (base / relative).resolve()
@@ -219,7 +238,8 @@ def build(request_path, out_dir):
             "dataset": {"manifest": relative, "sha256": verified["sha256"]},
             "experiments": [{
                 "id": request["investigation_id"], "hypothesis_id": request["hypothesis"]["hypothesis_id"],
-                "family": request["claim"]["type"], "review_tier": "STANDARD",
+                "family": request["claim"]["type"],
+                "review_tier": "HIGH" if mode == "CONFIRMATORY" else "STANDARD",
                 "tags": [request["claim"]["type"], mode],
                 "hypothesis": {key: request["hypothesis"][key] for key in ("mechanism", "predictor", "outcome")},
                 "specs": {stage: f"specs/{stage}.json" for stage in ("crucible", "whetstone", "temper")},
@@ -289,7 +309,7 @@ def verify(handoff_path):
     verified = D.verify(manifest_path)
     need(verified["sha256"] == handoff["dataset"]["sha256"], "HANDOFF_DATASET_CHANGED")
     blockers, _warnings = _assess(verified, read_json(manifest_path), handoff["fixture"],
-                                  handoff["evidence"])
+                                  handoff["evidence"], manifest_path)
     need(blockers == handoff["blockers"], "HANDOFF_BLOCKERS_CHANGED")
     readiness = "READY_FOR_LAB" if not blockers else "BLOCKED"
     need(readiness == handoff["readiness"], "HANDOFF_READINESS_CHANGED")

@@ -289,11 +289,18 @@ def baseline(record):
 
 
 def _kappa(left, right):
-    need(len(left) == len(right) and left, "JEV_KAPPA_LENGTH")
-    labels = sorted(set(left) | set(right))
-    n = len(left)
-    observed = sum(a == b for a, b in zip(left, right)) / n
-    expected = sum((left.count(label) / n) * (right.count(label) / n) for label in labels)
+    # An abstention is a legitimate Jev output. It is a miss for top-1 accuracy
+    # and cannot enter kappa, which needs two real labels.
+    pairs = [(a, b) for a, b in zip(left, right)
+             if a in T.FAILURE_CLASSES and b in T.FAILURE_CLASSES]
+    need(len(pairs) >= 2, "JEV_KAPPA_LABELS")
+    filtered_left = [a for a, _ in pairs]
+    filtered_right = [b for _, b in pairs]
+    labels = sorted(set(filtered_left) | set(filtered_right))
+    n = len(pairs)
+    observed = sum(a == b for a, b in pairs) / n
+    expected = sum((filtered_left.count(label) / n) * (filtered_right.count(label) / n)
+                   for label in labels)
     if expected >= 1:
         return 1.0 if observed == 1 else 0.0
     return (observed - expected) / (1 - expected)
@@ -315,13 +322,24 @@ def compare(rows, human_labels):
              and isinstance(row.get("baseline"), dict), "JEV_COMPARE_ROW")
         jev_labels.append(row["jev"].get("primary_failure_class"))
         base_labels.append(row["baseline"].get("primary_failure_class"))
+    for label in jev_labels + base_labels:
+        need(label is None or (isinstance(label, str) and label in T.FAILURE_CLASSES),
+             "JEV_COMPARE_LABEL_UNKNOWN")
     jev_hits = sum(a == b for a, b in zip(jev_labels, human_labels)) / len(rows)
     base_hits = sum(a == b for a, b in zip(base_labels, human_labels)) / len(rows)
+    try:
+        jev_kappa = round(_kappa(jev_labels, human_labels), 6)
+    except IntelligenceError:
+        jev_kappa = None
+    try:
+        base_kappa = round(_kappa(base_labels, human_labels), 6)
+    except IntelligenceError:
+        base_kappa = None
     return {"schema": SCHEMA + "_COMPARISON", "n": len(rows),
             "jev_top1": round(jev_hits, 6), "baseline_top1": round(base_hits, 6),
             "difference": round(jev_hits - base_hits, 6),
-            "jev_kappa": round(_kappa(jev_labels, human_labels), 6),
-            "baseline_kappa": round(_kappa(base_labels, human_labels), 6),
+            "jev_kappa": jev_kappa,
+            "baseline_kappa": base_kappa,
             "note": ("Descriptive agreement with supplied human labels. Small n and a single "
                      "labeller are not calibration."),
             "authorises": []}

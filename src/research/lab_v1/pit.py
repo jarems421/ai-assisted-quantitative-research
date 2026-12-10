@@ -168,7 +168,13 @@ def _actions(header, rows):
         ex_date = _date(row.get("ex_date"), f"ACTION_ROW_{index}_EX_DATE")
         ratio = _float(row.get("split_ratio"), f"ACTION_ROW_{index}_RATIO", positive=True)
         need(ratio != 1.0, f"ACTION_ROW_{index}_NO_EFFECT")
-        out.setdefault(entity, {})[ex_date] = ratio
+        events = out.setdefault(entity, {})
+        if ex_date in events:
+            # Two opposite actions on one ex-date would cancel silently and make
+            # the adjusted series depend on row order.
+            need(events[ex_date] == ratio, f"ACTION_ROW_{index}_DUPLICATE_CONFLICT")
+            continue
+        events[ex_date] = ratio
     return {entity: sorted(events.items()) for entity, events in out.items()}
 
 
@@ -319,8 +325,14 @@ def _derive(spec, raws):
             ret = "" if index == 0 else _num(adjusted / adjusted_series[index - 1] - 1.0)
             target, realised = "", ""
             if index + horizon < len(series):
+                target_row = series[index + horizon]
                 target = _num(adjusted_series[index + horizon] / adjusted - 1.0)
-                realised = series[index + horizon]["date"]
+                # The target is realised only when the price that defines it was
+                # available under the declared decision clock. A later ingestion
+                # cannot be moved back to the target date.
+                target_clock = (target_row["ingested_at"] if clock == "INGESTED_AT"
+                                else target_row["available_at"])
+                realised = max(target_row["date"], target_row["available_at"], target_clock)
             signal, signal_at = "", ""
             decision = date.fromisoformat(when) - lag
             best = None
@@ -330,7 +342,9 @@ def _derive(spec, raws):
                         best = (published, vintage, value)
             if best is not None:
                 signal, signal_at = _num(best[2]), best[0]
-            row_available = max(row["available_at"], signal_at or row["available_at"])
+            clock_value = row["ingested_at"] if clock == "INGESTED_AT" else row["available_at"]
+            row_available = max(row["available_at"], clock_value,
+                                signal_at or row["available_at"])
             need(row_available <= when, f"ROW_AVAILABLE_AFTER_DECISION:{entity}:{when}")
             # Only a declared record supplies a delisting return. A still-listed
             # entity and an unexplained disappearance stay blank: filling 0 would
@@ -470,6 +484,21 @@ def verify(manifest_path):
     need(spec_path.is_file(), "SPEC_MISSING")
     need(hash_file(spec_path) == manifest["spec_sha256"], "SPEC_HASH_MISMATCH")
     spec = _spec(read_json(spec_path))
+    # The manifest is a claim about the spec. Re-derive every identity field
+    # instead of trusting the label, so a synthetic panel cannot be renamed
+    # public and a licence cannot be swapped after the build.
+    if manifest.get("scope") == "SLICE":
+        need(manifest["dataset_id"].startswith(spec["dataset_id"] + "-"),
+             "MANIFEST_DATASET_ID_CHANGED")
+    else:
+        need(manifest["dataset_id"] == spec["dataset_id"], "MANIFEST_DATASET_ID_CHANGED")
+    need(manifest["fixture"] == spec["fixture"], "MANIFEST_FIXTURE_CHANGED")
+    need(manifest["source"] == spec["source"], "MANIFEST_SOURCE_CHANGED")
+    need(manifest["licence"] == spec["source"]["licence"], "MANIFEST_LICENCE_CHANGED")
+    need(manifest["universe"] == spec["universe"], "MANIFEST_UNIVERSE_CHANGED")
+    need(manifest["policy"] == spec["policy"], "MANIFEST_POLICY_CHANGED")
+    need(manifest["known_defects"] == spec["known_defects"], "MANIFEST_DEFECTS_CHANGED")
+    need(manifest["version"] == str(spec.get("version", "001")), "MANIFEST_VERSION_CHANGED")
     raws = {}
     for name, expected in manifest["inputs"].items():
         path = root / "inputs" / name
@@ -488,6 +517,13 @@ def verify(manifest_path):
         need(derived == panel_path.read_bytes(), "SLICE_REDERIVATION_MISMATCH")
         need(json.loads(quality_path.read_text(encoding="utf-8"))["status"] == "NOT_COMPUTED",
              "SLICE_QUALITY_STATUS")
+        if manifest.get("custody"):
+            record_path = spec.get("custody", {}).get("record")
+            need(record_path is not None, "CUSTODY_RECORD_MISSING")
+            record_file = (spec_path.parent / record_path).resolve()
+            need(record_file.is_file(), "CUSTODY_RECORD_MISSING")
+            need(hash_file(record_file) == manifest["custody"]["record_sha256"],
+                 "CUSTODY_RECORD_CHANGED")
         return {"status": "VERIFIED", "schema": SCHEMA, "scope": "SLICE",
                 "dataset_id": manifest["dataset_id"], "sha256": manifest["sha256"],
                 "rows": manifest["rows"], "entities": manifest["entities"],
@@ -560,7 +596,13 @@ def slice_panel(manifest_path, start, end, out_dir):
     (out_dir / "inputs").mkdir()
     for name in manifest["inputs"]:
         write_once(out_dir / "inputs" / name, (manifest_path.parent / "inputs" / name).read_bytes())
-    write_json_once(out_dir / "spec.json", read_json(manifest_path.parent / "spec.json"))
+    spec_copy = read_json(manifest_path.parent / "spec.json")
+    if spec_copy.get("custody", {}).get("record"):
+        record_source = (manifest_path.parent / spec_copy["custody"]["record"]).resolve()
+        need(record_source.is_file(), "CUSTODY_RECORD_MISSING")
+        write_once(out_dir / "custody.json", record_source.read_bytes())
+        spec_copy["custody"] = {**spec_copy["custody"], "record": "custody.json"}
+    write_json_once(out_dir / "spec.json", spec_copy)
     write_once(out_dir / "panel.csv", raw)
     write_json_once(out_dir / "quality.json", {
         "schema": Q.SCHEMA, "dataset_id": manifest["dataset_id"], "status": "NOT_COMPUTED",
@@ -577,6 +619,7 @@ def slice_panel(manifest_path, start, end, out_dir):
         "range": {"start": min(dates), "end": max(dates)}, "rows": len(rows),
         "entities": len(entities), "sha256": hashlib.sha256(raw).hexdigest(),
         "quality_sha256": hash_file(out_dir / "quality.json"), "quality_status": "NOT_COMPUTED",
+        "spec_sha256": hash_file(out_dir / "spec.json"),
         "scope": "SLICE", "parent": {"sha256": manifest["sha256"], "manifest": relative},
         "created_at_utc": _now(),
     })

@@ -147,7 +147,9 @@ def ingest_ratings(sealed, ratings):
     for index, rating in enumerate(ratings):
         need(isinstance(rating, dict), f"EVAL_RATING_{index}")
         need("arm" not in rating, f"EVAL_RATING_{index}_ARM_LEAK")
-        need(rating.get("source") != "MODEL", f"EVAL_RATING_{index}_MODEL_SOURCE")
+        # Only an explicit human source may enter the human endpoint. A new
+        # label such as AI, MODEL or SYNTHETIC is refused, not silently counted.
+        need(rating.get("source") == "HUMAN", f"EVAL_RATING_{index}_MODEL_SOURCE")
         rater = rating.get("rater")
         need(isinstance(rater, str) and rater.strip(), f"EVAL_RATING_{index}_RATER")
         item_id = rating.get("item_id")

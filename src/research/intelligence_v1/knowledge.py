@@ -96,7 +96,12 @@ def derive(record):
                   or _text(record.get("native_id"), 200))
     need(hypothesis, "KNOWLEDGE_HYPOTHESIS_ID")
     stage = _text(record.get("stage"), 40).upper() or "CAMPAIGN"
+    parameters = record.get("parameters") if isinstance(record.get("parameters"), dict) else {}
+    # A Lab ledger row names the scientific classification inside parameters.
+    # Reading only the top-level outcome would turn a supported Temper result
+    # into an uninformative PASS row.
     classification = (_text(record.get("classification"), 120)
+                      or _text(parameters.get("classification"), 120)
                       or _text(record.get("outcome"), 40)
                       or "UNKNOWN").upper()
     reason = record.get("reason") or record.get("failure_reason")
@@ -110,7 +115,10 @@ def derive(record):
     except ValueError as error:
         raise IntelligenceError(f"KNOWLEDGE_UNMAPPED:{stage}:{classification}") from error
     derived = label["primary"]
-    primary = (recorded_class or "").upper() or derived
+    # The taxonomy is authoritative. A stored class is retained only as a
+    # recorded claim, with a mismatch flag; it cannot relabel an uninformative
+    # test as mechanism falsification.
+    primary = derived
     if primary not in T.FAILURE_CLASSES and primary != T.NO_FAILURE_RECORDED:
         primary = derived
     mechanism = _text(record.get("mechanism"), 1200)
@@ -213,10 +221,18 @@ class Index:
         records, skipped = [], 0
         for path in paths:
             for row in load_jsonl(path):
-                if row.get("hypothesis_id") or row.get("experiment_id") or row.get("native_id"):
-                    records.append(row)
-                else:
+                if not (row.get("hypothesis_id") or row.get("experiment_id")
+                        or row.get("native_id")):
                     skipped += 1
+                    continue
+                try:
+                    derive(row)
+                except IntelligenceError:
+                    # A ledger row with no scientific classification (for
+                    # example a tuning entry) is counted as skipped, not fatal.
+                    skipped += 1
+                    continue
+                records.append(row)
         index = cls(records)
         index.skipped = skipped
         return index

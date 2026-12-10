@@ -143,6 +143,11 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
         "whetstone_c": whetstone_c,
         "temper_a": temper("temper", "signal", "TMP-LAB-A"),
     }
+    # A different portfolio rule is a different comparable family. It keeps the
+    # weak strategy out of the strong family's PBO matrix, where a null member
+    # would make the cross-trial Sharpe dispersion meaningless.
+    files["temper_c"] = temper("temper_c", "signal", "TMP-LAB-C")
+    files["temper_c"]["portfolio"] = {**files["temper_c"]["portfolio"], "quantile": 0.3}
     for name, value in files.items():
         _write(specs / f"{name}.json", value)
     campaign = {
@@ -163,7 +168,7 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5):
             {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
              "review_tier": "HIGH", "tags": ["synthetic", "weak"],
              "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_c.json",
-                       "temper": "specs/temper_a.json"}},
+                       "temper": "specs/temper_c.json"}},
         ],
         "rules": {"max_experiments": 3, "max_stage_runs": max_stage_runs,
                   "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,

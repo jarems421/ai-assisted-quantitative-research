@@ -1790,6 +1790,20 @@
     "reason": "Dedicated guard self-tests with fictional paths and denied operations; run separately so expected denials do not contaminate the suite latch.",
     "runner": "guard-tests"
   },
+  "tests/test_operational_integration_v1.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "BriefBindingTests.test_forged_brief_hash_is_refused",
+      "FinalEvaluationTests.test_candidate_cannot_use_another_group_pass",
+      "FinalEvaluationTests.test_group_reports_cross_trial_sharpe_dispersion",
+      "ManifestIdentityTests.test_relabelled_fixture_is_refused",
+      "MemoryRowTests.test_campaign_ledger_row_is_indexed",
+      "MemoryRowTests.test_recorded_failure_class_cannot_override_the_taxonomy",
+      "TuningPurgeTests.test_inner_training_rows_cannot_reach_the_outer_test"
+    ],
+    "reason": "Integrated operational corrections: synthetic return matrices for grouped PBO dispersion and candidate eligibility, an instrumented inner tuning split, campaign-shaped ledger rows for memory, a forged brief hash, and a relabelled point-in-time manifest. Temporary directories only; no network, provider or real data.",
+    "runner": "additional"
+  },
   "tests/test_pbo_v1.py": {
     "baseline_ci": false,
     "declared_tests": [

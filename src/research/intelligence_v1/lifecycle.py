@@ -103,6 +103,7 @@ def declaration(card, *, experiment_id, hypothesis_id, family, specs,
     need(isinstance(experiment_id, str) and experiment_id, "DECLARATION_ID")
     need(isinstance(hypothesis_id, str) and hypothesis_id, "DECLARATION_HYPOTHESIS_ID")
     need(isinstance(family, str) and family, "DECLARATION_FAMILY")
+    need(len(family) <= 53, "DECLARATION_FAMILY_TOO_LONG")
     need(isinstance(fingerprint, str) and len(fingerprint) == 64
          and all(c in "0123456789abcdef" for c in fingerprint), "DECLARATION_FINGERPRINT")
     need(isinstance(specs, dict) and set(specs) == {"crucible", "whetstone", "temper"},

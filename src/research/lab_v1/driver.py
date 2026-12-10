@@ -99,21 +99,27 @@ def _temper_block(manifest, ledger, memory, experiment, record, panel, whetstone
     return base_pass, runs, None
 
 
-def _final_evaluate(candidate, out, owner, trials):
+def _final_evaluate(candidate, out, owner, trials, sigma_sr=None):
     """Rerun the selected base strategy with the complete selection-family count.
 
     This is a derived evaluation of an existing configuration, not a new trial.
     It is also not added to the selection ledger, so every candidate sees the
-    same final trial count regardless of run order.
+    same final trial count regardless of run order. When the comparable family
+    supplies a cross-trial Sharpe dispersion, it is declared here; without it
+    the deflated Sharpe is only an approximation and cannot qualify.
     """
     source = out / candidate["temper_spec"]
     spec = read_json(source)
     spec["evaluation"] = {**spec["evaluation"], "trials": int(trials)}
+    if sigma_sr is not None:
+        spec["evaluation"]["trial_sharpe_sd"] = float(sigma_sr)
     spec["backtest_id"] = (str(spec["backtest_id"]) + "-FINAL")[:80]
     work = out / "final" / candidate["experiment_id"] / "temper"
     work.mkdir(parents=True, exist_ok=True)
     C._write_spec(work / "spec.json", spec)
     _, result = C._run_stage("temper", work / "spec.json", work, owner)
+    deflation = (result.get("analysis", {}).get("metrics", {})
+                 .get("deflated_sharpe", {}))
     return {
         "status": "COMPLETE", "trials": int(trials),
         "classification": result.get("classification"),
@@ -122,6 +128,9 @@ def _final_evaluate(candidate, out, owner, trials):
         "spec_path": os.path.relpath(work / "spec.json", out),
         "result_path": os.path.relpath(work / "result.json", out),
         "metrics": result.get("analysis", {}).get("metrics"),
+        "deflation_basis": deflation.get("deflation_basis"),
+        "dsr": deflation.get("dsr"),
+        "trial_sharpe_sd": spec["evaluation"].get("trial_sharpe_sd"),
     }
 
 
@@ -138,7 +147,7 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     conf_panel = Path(rule["_path"]).parent / conf_manifest["panel"]
     spec = C._confirmation_spec(
         (manifest_path.parent / experiment["specs"]["whetstone"]).resolve(),
-        conf_panel, record.get("whetstone", {}))
+        conf_panel, record.get("whetstone", {}), conf_manifest["range"]["end"])
     whetstone_work = work / "whetstone"
     whetstone_work.mkdir(parents=True, exist_ok=True)
     runs_used = 0
@@ -186,7 +195,7 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
                                "sha256": hashlib.sha256(handoff_path.read_bytes()).hexdigest()}
     total = ledger.count(manifest["campaign_id"])["configurations"]
     temper_spec["evaluation"] = {**temper_spec["evaluation"],
-                                  "trials": max(int(temper_spec["evaluation"]["trials"]), total)}
+                                  "trials": max(int(temper_spec["evaluation"]["trials"]), total + 1)}
     C._write_spec(temper_work / "spec.json", temper_spec)
     frozen_t, temper_result = C._run_stage("temper", temper_work / "spec.json",
                                            temper_work, owner)
@@ -255,11 +264,14 @@ def run(manifest_path, out, owner, confirm):
                    if row["record"]["campaign_id"] == manifest["campaign_id"]]
         experiment = POL.order(remaining, policy, history=history)[0]
         remaining = [item for item in remaining if item["id"] != experiment["id"]]
+        prior = C._prior(manifest, memory, experiment)
         record = {"id": experiment["id"], "family": experiment["family"],
                   "review_tier": experiment.get("review_tier", "STANDARD"),
                   "tags": experiment.get("tags", []), "stages": {}, "status": "RUNNING",
                   "candidate": False, "eligible": False,
-                  "prior_failures": C._prior(memory, experiment)["count"],
+                  "prior_failures": prior["count"],
+                  "prior_brief_sha256": digest(prior),
+                  "prior_memory_source": prior.get("source", "LOCAL_ARMOURY"),
                   "authorises": []}
         stop = None
         whetstone_result = None
@@ -405,12 +417,17 @@ def run(manifest_path, out, owner, confirm):
     pbo = C._build_pbo(base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates)
     C._attach_candidate_pbo(pbo, candidates)
     selection_family_trials = ledger.count(manifest["campaign_id"])["configurations"]
+    groups = {group.get("group"): group for group in pbo.get("groups", [])}
     for candidate in candidates:
         try:
-            final = _final_evaluate(candidate, out, owner, selection_family_trials)
+            group = groups.get(candidate.get("pbo_group")) or {}
+            final = _final_evaluate(candidate, out, owner, selection_family_trials,
+                                    group.get("trial_sharpe_sd"))
             candidate["final_evaluation"] = final
             candidate["eligible"] = (final.get("classification") == C.STAGE_SUCCESS["temper"]
-                                     and candidate.get("pbo_pass") is True)
+                                     and candidate.get("pbo_pass") is True
+                                     and final.get("deflation_basis") in
+                                     {"DECLARED_TRIAL_DISPERSION", "SINGLE_TRIAL_NO_DEFLATION"})
         except Exception as error:
             candidate["final_evaluation"] = {
                 "status": "ERROR", "error_class": type(error).__name__,

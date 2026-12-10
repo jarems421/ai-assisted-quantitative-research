@@ -26,6 +26,7 @@ from src.research.whetstone_v1 import contract as WHC
 from . import BANNER, LabError, SCHEMA, need
 from . import dataset as D
 from . import ledger as L
+from . import memory as M
 from . import policy as POL
 
 STAGE_SUCCESS = {"crucible": "SUPPORTED_ASSOCIATION",
@@ -65,6 +66,25 @@ def _validate(manifest, base):
     verified = D.verify(dataset_path)
     need(verified["sha256"] == dataset.get("sha256"), "DATASET_HASH_MISMATCH")
     need(verified["fixture"] == manifest["fixture"], "DATASET_FIXTURE_MISMATCH")
+    memory = manifest.get("memory")
+    if memory is not None:
+        need(isinstance(memory, dict) and set(memory) == {"root"}, "MEMORY")
+        _text(memory.get("root"), "MEMORY_ROOT", 500)
+        need((base / memory["root"]).is_dir(), "MEMORY_ROOT_MISSING")
+    handoff = manifest.get("handoff")
+    if handoff is not None:
+        need(isinstance(handoff, dict) and set(handoff) <= {"path", "sha256"}, "HANDOFF")
+        path = (base / _text(handoff.get("path"), "HANDOFF_PATH")).resolve()
+        need(path.is_file(), "HANDOFF_MISSING")
+        from . import investigation as INV
+        checked = INV.verify(path)
+        need(checked["status"] == "VERIFIED", "HANDOFF_NOT_VERIFIED")
+        need(checked["readiness"] == "READY_FOR_LAB", "HANDOFF_NOT_READY")
+        need(checked["dataset_sha256"] == verified["sha256"], "HANDOFF_DATASET_MISMATCH")
+        actual = hashlib.sha256(path.read_bytes()).hexdigest()
+        if handoff.get("sha256") is not None:
+            need(handoff["sha256"] == actual, "HANDOFF_CHANGED")
+        handoff["_sha256"] = actual
     experiments = manifest.get("experiments")
     need(isinstance(experiments, list) and 1 <= len(experiments) <= 100, "EXPERIMENTS")
     seen = set()
@@ -178,12 +198,18 @@ def _plan_value(manifest):
         battle = manifest["rules"]["battle"]
         rules["battle"] = {key: battle.get(key) for key in
                            ("ledger", "subject", "as_of", "horizon_end", "forecast", "notes")}
-    return {"schema": "LAB_CAMPAIGN_PLAN_V002", "campaign_id": manifest["campaign_id"],
+    value = {"schema": "LAB_CAMPAIGN_PLAN_V002", "campaign_id": manifest["campaign_id"],
             "question": manifest["question"], "fixture": manifest["fixture"],
             "dataset": {"manifest": manifest["dataset"]["manifest"],
                         "sha256": manifest["dataset"]["sha256"]},
             "experiments": experiments, "selection": manifest.get("selection", {"policy": "FIXED"}),
             "rules": rules, "authorises": []}
+    if manifest.get("memory") is not None:
+        value["memory"] = {"root": manifest["memory"]["root"]}
+    if manifest.get("handoff") is not None:
+        value["handoff"] = {"path": manifest["handoff"]["path"],
+                            "sha256": manifest["handoff"]["_sha256"]}
+    return value
 
 
 def check(manifest_path):
@@ -237,6 +263,11 @@ def _append(ledger, campaign_id, experiment, stage, configuration_id, parameters
 def _armoury(memory, experiment, stage, result):
     if stage == "WHETSTONE_TUNE":
         return "SKIPPED"
+    hypothesis = experiment.get("hypothesis") or {}
+    fingerprint = (M.fingerprint(hypothesis["mechanism"], hypothesis["predictor"],
+                               hypothesis["outcome"])
+                   if all(hypothesis.get(key) for key in ("mechanism", "predictor", "outcome"))
+                   else None)
     for entry in memory.load():
         value = entry["entry"]
         if (value.get("result_sha256") == result.get("result_sha256")
@@ -245,21 +276,47 @@ def _armoury(memory, experiment, stage, result):
     value = A.from_result(result, lesson=f"{stage} {result['classification']}.",
                           tags=[experiment["family"], *experiment.get("tags", [])][:20])
     value["hypothesis_id"] = experiment["hypothesis_id"]
+    if fingerprint is not None:
+        value["fingerprint"] = fingerprint
     memory.append(value)
     return "RECORDED"
 
 
-def _prior(memory, experiment):
+def _prior(manifest, memory, experiment):
+    """Read prior records before an experiment. A declared root joins campaigns."""
+    hypothesis = experiment.get("hypothesis") or {}
+    fingerprint = (M.fingerprint(hypothesis["mechanism"], hypothesis["predictor"],
+                                 hypothesis["outcome"])
+                   if all(hypothesis.get(key) for key in ("mechanism", "predictor", "outcome"))
+                   else None)
+    root = (manifest.get("memory") or {}).get("root")
+    if root:
+        path = (Path(manifest["_base"]) / root).resolve()
+        records = M.load(path)
+        value = M.brief(records, fingerprint, tags=[experiment["family"]], limit=5)
+        value["source"] = "DECLARED_MEMORY_ROOT"
+        value["fingerprint"] = fingerprint
+        return value
     if not memory.path.exists():
-        return {"count": 0, "prior_outcomes": [], "note": "No prior memory."}
-    return memory.brief(experiment["hypothesis_id"], tags=[experiment["family"]], limit=5)
+        return {"count": 0, "prior_outcomes": [], "fingerprint": fingerprint,
+                "note": "No prior memory."}
+    value = memory.brief(experiment["hypothesis_id"], tags=[experiment["family"]], limit=5)
+    value["fingerprint"] = fingerprint
+    return value
 
 
-def _confirmation_spec(source, panel, record):
+def _confirmation_spec(source, panel, record, range_end):
     spec = read_json(source)
     spec["validation"] = {**spec["validation"], "folds": _confirmation_folds(spec, panel)}
     model = record["model"]
     spec["model"] = {"primary": model["name"], "params": dict(model.get("params", {}))}
+    # The selection spec caps every fold at one decision time. That cap is
+    # earlier than the confirmation panel by construction, so it would filter
+    # every confirmation row. The confirmation decision clock is its own range
+    # end; each fold still binds to its own test start inside the engine.
+    if spec.get("point_in_time", {}).get("mode") == "ENFORCED":
+        spec["point_in_time"] = {**spec["point_in_time"],
+                                 "decision_time": f"{range_end}T23:59:59+00:00"}
     spec["dataset"] = {"path": str(Path(panel).resolve()), "format": "CSV",
                        "sha256": hashlib.sha256(Path(panel).read_bytes()).hexdigest()}
     WHC.validate_spec(spec)
@@ -365,6 +422,22 @@ def _build_pbo(base_variants, out, maximum, candidates):
             result["group"] = key
             result["experiments"] = names
             result["screen"] = "PASS" if result["pbo"] <= maximum else "FAIL"
+            # Dispersion of the per-configuration Sharpe ratios in this
+            # comparable family. It is the declared cross-trial dispersion the
+            # deflated Sharpe needs; without it the deflation is only an
+            # approximation and cannot qualify a candidate.
+            sharpes = []
+            for name in names:
+                values = [series[name][when] for when in dates]
+                mean = sum(values) / len(values)
+                variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
+                if variance > 0:
+                    sharpes.append(mean / math.sqrt(variance))
+            result["trial_sharpe_sd"] = None
+            if len(sharpes) >= 2:
+                center = sum(sharpes) / len(sharpes)
+                result["trial_sharpe_sd"] = math.sqrt(
+                    sum((value - center) ** 2 for value in sharpes) / (len(sharpes) - 1))
             result_path = directory / f"result-{key[:16]}.json"
             result_raw = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode()
             write_once(result_path, result_raw)
@@ -532,7 +605,8 @@ def status(out):
                 need(hashlib.sha256(path.read_bytes()).hexdigest() == group["result_sha256"],
                      "PBO_RESULT_CHANGED")
                 result = read_json(path)
-                for key in ("group", "status", "screen", "pbo", "experiments", "matrix_sha256"):
+                for key in ("group", "status", "screen", "pbo", "experiments", "matrix_sha256",
+                            "trial_sharpe_sd"):
                     need(result.get(key) == group.get(key), "PBO_RESULT_CHANGED")
         for group in pbo.get("groups", []):
             if group.get("status") == "COMPUTED":
@@ -563,7 +637,24 @@ def status(out):
                      "FINAL_TRIALS_CHANGED")
                 need(int(final.get("trials", -1)) == summary["selection_family_trials"],
                      "FINAL_TRIALS_CHANGED")
-                eligible = (value.get("classification") == STAGE_SUCCESS["temper"] and pbo_pass)
+                # The final spec must be the approved selection configuration,
+                # rescored with the complete trial count. A different portfolio,
+                # cost rule or signal makes the final evaluation a new test that
+                # the owner did not approve.
+                expected = read_json(out / candidate["temper_spec"])
+                expected["evaluation"] = {**expected["evaluation"],
+                                          "trials": summary["selection_family_trials"]}
+                if final.get("trial_sharpe_sd") is not None:
+                    expected["evaluation"]["trial_sharpe_sd"] = final["trial_sharpe_sd"]
+                else:
+                    expected["evaluation"].pop("trial_sharpe_sd", None)
+                expected["backtest_id"] = (str(expected["backtest_id"]) + "-FINAL")[:80]
+                need(digest(spec) == digest(expected), "FINAL_SPEC_CHANGED")
+                basis = (value.get("analysis", {}).get("metrics", {})
+                         .get("deflated_sharpe", {}).get("deflation_basis"))
+                need(final.get("deflation_basis") == basis, "FINAL_DEFLATION_CHANGED")
+                eligible = (value.get("classification") == STAGE_SUCCESS["temper"] and pbo_pass
+                            and basis in {"DECLARED_TRIAL_DISPERSION", "SINGLE_TRIAL_NO_DEFLATION"})
                 need(candidate.get("eligible") is eligible, "CANDIDATE_ELIGIBLE_CHANGED")
             else:
                 need(candidate.get("eligible") is False, "CANDIDATE_ELIGIBLE_CHANGED")

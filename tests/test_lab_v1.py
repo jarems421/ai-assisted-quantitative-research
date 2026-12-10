@@ -278,11 +278,18 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(summary["ledger"]["stages"].get("CONFIRMATION"), 1)
             self.assertEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 3)
             self.assertTrue((out / "run" / "report.md").is_file())
-            group = summary["pbo"]["groups"][0]
+            group = next(row for row in summary["pbo"]["groups"] if row["status"] == "COMPUTED")
             self.assertEqual(summary["pbo"]["status"], "COMPUTED")
-            self.assertEqual(group["status"], "COMPUTED")
             self.assertEqual(group["screen"], "PASS")
-            self.assertEqual(set(group["experiments"]), {"EXP-A", "EXP-B", "EXP-C"})
+            self.assertEqual(set(group["experiments"]), {"EXP-A", "EXP-B"})
+            # A different portfolio rule is a different comparable family. It
+            # cannot borrow the strong family's PBO pass.
+            other = next(row for row in summary["pbo"]["groups"]
+                         if row["experiments"] == ["EXP-C"])
+            self.assertEqual(other["status"], "NOT_COMPUTED")
+            self.assertEqual(other["screen"], "NOT_COMPUTED")
+            self.assertIsNotNone(group["trial_sharpe_sd"])
+            self.assertGreater(group["trial_sharpe_sd"], 0)
             failed = next(row for row in summary["experiments"] if row["id"] == "EXP-C")
             self.assertFalse(failed["candidate"])
             self.assertEqual(failed["temper"]["classification"], "POSITIVE_BUT_NOT_DEFLATED")
@@ -292,6 +299,8 @@ class CampaignTests(unittest.TestCase):
                 self.assertTrue(candidate["eligible"])
                 self.assertEqual(candidate["final_evaluation"]["classification"],
                                  "POSITIVE_NET_PERFORMANCE_AFTER_COSTS")
+                self.assertEqual(candidate["final_evaluation"]["deflation_basis"],
+                                 "DECLARED_TRIAL_DISPERSION")
                 self.assertEqual(candidate["final_evaluation"]["trials"], summary["selection_family_trials"])
             self.assertEqual({candidate["final_evaluation"]["trials"] for candidate in summary["candidates"]},
                              {summary["selection_family_trials"]})
@@ -378,7 +387,7 @@ class CampaignTests(unittest.TestCase):
             out = Path(tmp) / "demo"
             demo(out)
             summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
-            group = summary["pbo"]["groups"][0]
+            group = next(row for row in summary["pbo"]["groups"] if row["status"] == "COMPUTED")
             group["pbo"] = -0.1
             group["screen"] = "PASS"
             summary["pbo"]["screen"] = "PASS"

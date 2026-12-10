@@ -223,6 +223,9 @@ def _check_brief(memory_brief):
     counts = memory_brief.get("brief_sha256")
     need(isinstance(counts, str) and len(counts) == 64
          and all(c in "0123456789abcdef" for c in counts), "FORGE_M_BRIEF_HASH")
+    from src.research.spec import digest
+    body = {key: value for key, value in memory_brief.items() if key != "brief_sha256"}
+    need(digest(body) == counts, "FORGE_M_BRIEF_HASH_MISMATCH")
     rows = memory_brief.get("prior_failures") or memory_brief.get("closed_mechanisms")
     need(isinstance(rows, list) and rows, "FORGE_M_REQUIRES_MEMORY")
     for row in rows:
