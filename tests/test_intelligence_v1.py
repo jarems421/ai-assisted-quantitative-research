@@ -526,9 +526,12 @@ class LifecycleTests(unittest.TestCase):
                                  specs={"crucible": "c.json", "whetstone": "w.json",
                                         "temper": "t.json"},
                                  fingerprint=FP_A)
+        # ``comparison_family`` is part of the current Lab experiment contract, so
+        # the declaration must carry it or a campaign would refuse the handoff.
         self.assertEqual(set(declared["experiment"]),
-                         {"id", "hypothesis_id", "family", "specs", "review_tier",
-                          "tags", "hypothesis"})
+                         {"id", "hypothesis_id", "family", "comparison_family", "specs",
+                          "review_tier", "tags", "hypothesis"})
+        self.assertEqual(declared["experiment"]["comparison_family"], "pass_through")
         self.assertFalse(declared["executes"])
         self.assertEqual(declared["authorises"], [])
 
