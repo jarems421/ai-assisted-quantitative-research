@@ -429,6 +429,35 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(ACC.budget_verdict(reservation, {"max_stage_runs": 700})["status"],
                          "FEASIBLE")
 
+    def test_pbo_groups_follow_the_declared_family_and_policy(self):
+        start = date(2021, 1, 1)
+
+        def variant(name, family, portfolio, scale):
+            return {"id": name, "classification": "UNKNOWN", "comparison_family": family,
+                    "portfolio": portfolio, "costs": {"commission_bps": 0.5},
+                    "daily_returns": [{"date": (start + timedelta(days=index)).isoformat(),
+                                       "return": scale * 0.001 * math.sin(index * (1.0 + scale))}
+                                      for index in range(60)]}
+
+        policy_a, policy_b = {"quantile": 0.2}, {"quantile": 0.3}
+        base = [variant("A", "F1", policy_a, 1.0), variant("B", "F1", policy_a, 1.5),
+                variant("C", "F2", policy_a, 2.0), variant("D", "F1", policy_b, 2.5)]
+        # The group key follows the declared family and the fixed policy, not the
+        # order of the members and not the campaign.
+        self.assertEqual(C._pbo_key(base[0]), C._pbo_key(base[1]))
+        self.assertNotEqual(C._pbo_key(base[0]), C._pbo_key(base[3]))
+        with tempfile.TemporaryDirectory() as tmp:
+            pbo = C._build_pbo(base, Path(tmp), 0.5, [])
+        members = sorted(tuple(group.get("experiments", [])) for group in pbo["groups"])
+        self.assertEqual(members, [("A", "B"), ("C",), ("D",)])
+        by_member = {group["experiments"][0]: group for group in pbo["groups"]}
+        self.assertEqual(by_member["C"]["reason"], "NEEDS_TWO_STRATEGIES")
+        # A different portfolio rule is a different group even inside one family.
+        self.assertEqual(by_member["D"]["reason"], "NEEDS_TWO_STRATEGIES")
+        pair = next(group for group in pbo["groups"] if group.get("experiments") == ["A", "B"])
+        self.assertEqual(pair["status"], "COMPUTED")
+        self.assertEqual(pair["common_dates"], 60)
+
     def test_selection_family_is_order_invariant(self):
         start = date(2021, 1, 1)
 

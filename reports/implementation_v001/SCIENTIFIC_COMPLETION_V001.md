@@ -67,7 +67,7 @@ Changes:
 
 In the demo this changes the science. EXP-C (a different mechanism and a different quantile) used to share a matrix with two trend experiments. It now has its own family, which has one member. One member cannot estimate PBO, so the group is `NOT_COMPUTED` and EXP-C can never borrow a pass. That is the correct outcome.
 
-Verification: `tests/test_pbo_v1.py` (independent split-by-split reference, noise near one half, planted edge), `tests/test_lab_v1.py` grouped-PBO tests, the family-mismatch refusal, the order-invariance test, and three tamper tests that `status` refuses.
+Verification: `tests/test_pbo_v1.py` (independent split-by-split reference, noise near one half, planted edge), `tests/test_lab_v1.py` grouped-PBO tests, an independent recomputation of the group key and the 30-date rule (`test_pbo_groups_follow_the_declared_family_and_policy`), the family-mismatch refusal, the order-invariance test, and three tamper tests that `status` refuses.
 
 ## 3. R-09: dependence-aware inference
 
@@ -152,7 +152,7 @@ The independent review of the first draft found five defects. All are fixed and 
 Focused suite, Windows, `python -s`, 2026-12-10:
 
 ```text
-tests.test_lab_v1                               43 tests
+tests.test_lab_v1                               44 tests
 tests.test_temper_v1                            16 tests
 tests.test_whetstone_v1                         11 tests
 tests.test_pbo_v1                                6 tests
@@ -162,7 +162,7 @@ tests.test_intelligence_v1                      59 tests
 tests.test_pit_dataset_v1                       27 tests
 tests.test_docs_index                            6 tests
 ------------------------------------------------------------
-combined                                       183 tests, OK, 144 s
+combined                                       184 tests, OK, 215 s
 ```
 
 `python -s -m src.research.offline_checks --inventory` accepts 127 modules and 756 declared additional tests. `python -s -m src.research.docs_index check` passes with 291 documents. The full guarded offline suite and the public suite are left to the central integration agent, as instructed.

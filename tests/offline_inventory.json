@@ -1711,6 +1711,7 @@
       "CampaignTests.test_hundred_experiment_plan_fits_a_declared_budget",
       "CampaignTests.test_panel_hac_is_refused_by_the_contract",
       "CampaignTests.test_pbo_failure_blocks_confirmation",
+      "CampaignTests.test_pbo_groups_follow_the_declared_family_and_policy",
       "CampaignTests.test_selection_family_is_order_invariant",
       "CampaignTests.test_stage_budget_is_refused_before_the_run",
       "CampaignTests.test_status_rejects_changed_confirmation_range",
