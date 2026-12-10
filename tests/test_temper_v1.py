@@ -63,9 +63,13 @@ class TemperTests(unittest.TestCase):
     def write(self):
         self.spec_path.write_text(json.dumps(self.spec, indent=2) + "\n", encoding="utf-8")
 
+    def run_into(self, name="out"):
+        target = self.root / name
+        R.plan(self.spec_path, target, "SYNTHETIC_FIXTURE")
+        return R.run_plan(target / "plan.json", target)
+
     def run_it(self):
-        R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")
-        return R.run_plan(self.root / "out" / "plan.json", self.root / "out")
+        return self.run_into()
 
     def test_positive_signal_survives_and_reproduces(self):
         result, path = self.run_it()
@@ -125,6 +129,46 @@ class TemperTests(unittest.TestCase):
         self.write()
         with self.assertRaisesRegex(C.TemperError, "TOO_FEW_DATES_AFTER_WARMUP"):
             self.run_it()
+
+    def test_drift_trades_back_to_target_and_costs_more(self):
+        rows = ["date,entity,price,signal"]
+        prices = {"A": 100.0, "B": 100.0, "C": 100.0, "D": 100.0}
+        for index in range(40):
+            when = (date(2020, 1, 1) + timedelta(days=index)).isoformat()
+            for rank, name in enumerate(["A", "B", "C", "D"]):
+                prices[name] *= {"A": 1.02, "B": 1.01, "C": 1.0, "D": 1.0}[name]
+                rows.append(f"{when},{name},{prices[name]:.8f},{4 - rank}")
+        raw = ("\n".join(rows) + "\n").encode()
+        (self.root / "drift.csv").write_bytes(raw)
+        self.spec["dataset"] = {"path": "drift.csv", "format": "CSV",
+                                "sha256": hashlib.sha256(raw).hexdigest()}
+        self.spec["sample"].update({"min_entities": 4, "min_dates": 20})
+        self.spec["portfolio"] = {"side": "LONG_ONLY", "quantile": 0.5, "gross": 1.0,
+                                  "rebalance_days": 5, "weighting": "EQUAL",
+                                  "volatility_lookback": None, "hold_mode": "FIXED_WEIGHTS"}
+        self.write()
+        fixed, _ = self.run_into("fixed")
+        self.spec["portfolio"]["hold_mode"] = "DRIFT"
+        self.write()
+        drifted, _ = self.run_into("drifted")
+        self.assertEqual(fixed["analysis"]["metrics"]["hold_mode"], "FIXED_WEIGHTS")
+        self.assertEqual(drifted["analysis"]["metrics"]["hold_mode"], "DRIFT")
+        # The winner drifts to a larger weight, so a rebalance must sell it.
+        # Fixed weights never trade after the opening position.
+        self.assertGreater(drifted["analysis"]["metrics"]["turnover_per_rebalance"],
+                           fixed["analysis"]["metrics"]["turnover_per_rebalance"])
+        self.assertNotAlmostEqual(fixed["analysis"]["metrics"]["total_return"],
+                                  drifted["analysis"]["metrics"]["total_return"], places=10)
+        self.assertIsNotNone(drifted["analysis"]["metrics"]["turnover_annualized"])
+
+    def test_benchmark_and_capacity_are_reported(self):
+        result, _ = self.run_it()
+        metrics = result["analysis"]["metrics"]
+        self.assertEqual(metrics["benchmark"]["status"], "COMPUTED")
+        self.assertEqual(metrics["benchmark"]["kind"], "EQUAL_WEIGHT_ELIGIBLE_UNIVERSE")
+        self.assertIsNotNone(metrics["benchmark"]["information_ratio"])
+        self.assertEqual(metrics["capacity"]["status"], "UNKNOWN")
+        self.assertIn("not an alpha benchmark", metrics["benchmark"]["note"])
 
     def test_old_equal_weight_spec_without_lookback_is_accepted(self):
         del self.spec["portfolio"]["volatility_lookback"]

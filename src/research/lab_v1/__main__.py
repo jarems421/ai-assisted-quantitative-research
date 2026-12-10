@@ -33,15 +33,18 @@ def _demo_experiments(count):
     """Three declared mechanisms, repeated only to rehearse campaign scale."""
     base = [
         {"id": "EXP-A", "hypothesis_id": "HYP-SYNTH-A", "family": "TREND",
+         "comparison_family": "EW-Q20",
          "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
          "tuning": {"grid": {"alpha": [0.001, 0.01, 0.1]}, "minimum_periods": 2},
          "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
                    "temper": "specs/temper_a.json"}},
         {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
+         "comparison_family": "EW-Q20",
          "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
          "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_b.json",
                    "temper": "specs/temper_a.json"}},
         {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
+         "comparison_family": "EW-Q30",
          "review_tier": "HIGH", "tags": ["synthetic", "weak"],
          "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_c.json",
                    "temper": "specs/temper_c.json"}},
@@ -65,11 +68,16 @@ def _demo_experiments(count):
     return result
 
 
-def demo(out, max_stage_runs=40, maximum_pbo=0.5, experiments=3):
+def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1"):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
     need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
+    need(policy in {"FIXED", "ADAPTIVE_UCB1"}, "DEMO_POLICY")
+    if max_stage_runs is None:
+        # Reserved runs for this plan, with headroom. A smaller declared budget
+        # is refused by the campaign's own preflight, not by the demo.
+        max_stage_runs = 8 * experiments + 8
     root.mkdir(parents=True)
     start, days, entities = date(2021, 1, 4), 400, 40
     rng = random.Random(20261209)
@@ -182,7 +190,7 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5, experiments=3):
                 "variables": {"date": "date", "entity": "entity", "price": "price", "signal": signal},
                 "sample": {"start": None, "end": None, "min_entities": 10, "min_dates": 20},
                 "portfolio": {"side": "LONG_SHORT", "quantile": 0.2, "gross": 1.0, "rebalance_days": 1,
-                              "weighting": "EQUAL", "volatility_lookback": None},
+                              "weighting": "EQUAL", "volatility_lookback": None, "hold_mode": "DRIFT"},
                 "costs": {"commission_bps": 0.5, "slippage_bps": 0.5, "short_borrow_bps_per_year": 50.0},
                 "evaluation": {"annualization": 252, "risk_free_rate": 0.0, "trials": 1},
                 "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None},
@@ -208,10 +216,10 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5, experiments=3):
     for name, value in files.items():
         _write(specs / f"{name}.json", value)
     campaign = {
-        "schema": "LAB_CAMPAIGN_V001", "campaign_id": "LAB-DEMO-001", "fixture": "SYNTHETIC",
+        "schema": "LAB_CAMPAIGN_V002", "campaign_id": "LAB-DEMO-001", "fixture": "SYNTHETIC",
         "question": "Can a declared synthetic signal run the full lab chain and be confirmed once?",
         "dataset": {"manifest": "selection/manifest.json", "sha256": selection["sha256"]},
-        "selection": {"policy": "ADAPTIVE_UCB1"},
+        "selection": {"policy": policy},
         "experiments": _demo_experiments(experiments),
         "rules": {"max_experiments": experiments, "max_stage_runs": max_stage_runs,
                   "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,
@@ -281,7 +289,7 @@ def main(argv=None):
     p = sub.add_parser("memory"); p.add_argument("--root", required=True); p.add_argument("--text", default=""); p.add_argument("--tag", action="append", default=[])
     p = sub.add_parser("demo"); p.add_argument("--out", required=True)
     p.add_argument("--experiments", type=int, default=3)
-    p.add_argument("--max-stage-runs", type=int, default=40)
+    p.add_argument("--max-stage-runs", type=int, default=None)
     p = sub.add_parser("doctor")
     args = parser.parse_args(argv)
     try:
@@ -323,7 +331,10 @@ def main(argv=None):
             from . import evidence_demo
             return _print(evidence_demo.run(args.out))
         if args.command == "check":
-            return _print(C.check(args.manifest))
+            checked = C.check(args.manifest)
+            # A refused plan is not a ready plan: an owner script or CI job must
+            # not treat exit 0 as approval.
+            return _print(checked, 2 if checked.get("status") == "REFUSED" else 0)
         if args.command == "run":
             return _print(C.run(args.manifest, args.out, args.owner, args.confirm))
         if args.command == "status":

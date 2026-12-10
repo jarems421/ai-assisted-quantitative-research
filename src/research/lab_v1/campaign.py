@@ -19,11 +19,14 @@ from pathlib import Path
 
 from src.research.armoury_v1 import memory as A
 from src.research.artifact_v1 import read_json, write_once
+from src.research.crucible_v1 import contract as CC
 from src.research.spec import canonical, digest
+from src.research.temper_v1 import contract as TC
 from src.research.temper_v1 import pbo as P
 from src.research.whetstone_v1 import contract as WHC
 
 from . import BANNER, LabError, SCHEMA, need
+from . import accounting as ACC
 from . import dataset as D
 from . import ledger as L
 from . import memory as M
@@ -51,6 +54,42 @@ def _spec_path(base, value, where):
     path = (base / _text(value, where)).resolve()
     need(path.is_file(), f"{where}_MISSING:{path.name}")
     return path
+
+
+def _load_specs(experiment, base):
+    """Read and validate the three stage specs of one declared experiment."""
+    loaded = {}
+    for stage, value in experiment["specs"].items():
+        path = _spec_path(base, value, f"{experiment['id']}_{stage.upper()}")
+        loaded[stage] = (path, read_json(path))
+    # All three stages are validated before the plan hash is computed, so an
+    # owner cannot approve a plan whose spec would fail after approval. A stage
+    # error becomes a LabError, so the CLI reports a refusal instead of a crash.
+    for stage, validate in (("crucible", CC.validate_spec), ("whetstone", WHC.validate_spec),
+                            ("temper", TC.validate_spec)):
+        try:
+            validate(loaded[stage][1])
+        except LabError:
+            raise
+        except Exception as error:
+            need(False, f"{experiment['id']}_{stage.upper()}_INVALID: {error}")
+    return loaded
+
+
+def _policy(experiment, loaded):
+    """Campaign-level scientific policy for one experiment's stage specs."""
+    whetstone = loaded["whetstone"][1]
+    temper = loaded["temper"][1]
+    inference = (whetstone["metrics"].get("ic_inference") or {})
+    need(inference.get("method") in {"HAC", "BLOCK_BOOTSTRAP"},
+         f"{experiment['id']}_INFERENCE_METHOD: a campaign needs a declared dependence-aware test")
+    need(whetstone["metrics"].get("baseline") in {"TRAIN_MEAN", "LINEAR"},
+         f"{experiment['id']}_BASELINE: declare the baseline explicitly")
+    hold = temper["portfolio"].get("hold_mode", "FIXED_WEIGHTS")
+    need(hold == "DRIFT", f"{experiment['id']}_HOLD_MODE: a campaign needs drifted weights")
+    return {"ic_inference": inference["method"], "baseline": whetstone["metrics"]["baseline"],
+            "hold_mode": hold, "folds": len(whetstone["validation"]["folds"]),
+            "portfolio": temper["portfolio"], "costs": temper["costs"]}
 
 
 def _validate(manifest, base):
@@ -87,14 +126,17 @@ def _validate(manifest, base):
         handoff["_sha256"] = actual
     experiments = manifest.get("experiments")
     need(isinstance(experiments, list) and 1 <= len(experiments) <= 100, "EXPERIMENTS")
-    seen = set()
+    seen, families = set(), {}
     for index, experiment in enumerate(experiments):
         need(isinstance(experiment, dict), f"EXPERIMENT_{index}_OBJECT")
-        allowed = {"id", "hypothesis_id", "family", "specs", "review_tier", "tags", "tuning",
-                   "hypothesis"}
+        allowed = {"id", "hypothesis_id", "family", "comparison_family", "specs", "review_tier",
+                   "tags", "tuning", "hypothesis"}
         need(set(experiment) <= allowed, f"EXPERIMENT_{index}_FIELDS:{sorted(set(experiment) - allowed)}")
-        for key in ("id", "hypothesis_id", "family", "specs"):
+        for key in ("id", "hypothesis_id", "family", "comparison_family", "specs"):
             need(experiment.get(key), f"EXPERIMENT_{index}_{key.upper()}")
+        need(isinstance(experiment["comparison_family"], str)
+             and 1 <= len(experiment["comparison_family"]) <= 60,
+             f"EXPERIMENT_{index}_COMPARISON_FAMILY")
         need(experiment["id"] not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
         seen.add(experiment["id"])
         need(experiment.get("review_tier", "STANDARD") in TIERS, f"EXPERIMENT_{index}_REVIEW_TIER")
@@ -119,14 +161,27 @@ def _validate(manifest, base):
              f"EXPERIMENT_{index}_SPECS")
         for stage, value in specs.items():
             _spec_path(base, value, f"EXPERIMENT_{index}_{stage.upper()}")
+        loaded = _load_specs(experiment, base)
+        policy = _policy(experiment, loaded)
+        experiment["_policy"] = policy
+        # A comparison family must be declared before results and must hold the
+        # portfolio and cost policy fixed. PBO then compares signal and model
+        # alternatives, not two different risk designs.
+        identity = {"portfolio": policy["portfolio"], "costs": policy["costs"]}
+        previous = families.setdefault(experiment["comparison_family"], identity)
+        need(previous == identity,
+             f"EXPERIMENT_{index}_COMPARISON_FAMILY_POLICY:{experiment['comparison_family']}")
     selection = manifest.get("selection", {"policy": "FIXED"})
     need(selection.get("policy") in POL.POLICIES, "SELECTION_POLICY")
     rules = manifest.get("rules")
     need(isinstance(rules, dict), "RULES")
     need(isinstance(rules.get("max_experiments"), int) and 1 <= rules["max_experiments"] <= 100,
          "MAX_EXPERIMENTS")
-    need(isinstance(rules.get("max_stage_runs"), int) and 1 <= rules["max_stage_runs"] <= 300,
-         "MAX_STAGE_RUNS")
+    need(isinstance(rules.get("max_stage_runs"), int)
+         and 1 <= rules["max_stage_runs"] <= ACC.MAX_STAGE_RUNS, "MAX_STAGE_RUNS")
+    for key in ("max_model_fits", "max_tuning_configurations", "max_cost_stress_runs"):
+        if rules.get(key) is not None:
+            need(type(rules[key]) is int and 1 <= rules[key] <= 1000000, key.upper())
     multipliers = rules.get("cost_multipliers", [1.0])
     need(isinstance(multipliers, list) and 1 <= len(multipliers) <= 6,
          "COST_MULTIPLIERS")
@@ -178,12 +233,17 @@ def _plan_value(manifest):
             specs[stage] = {"sha256": digest(read_json(path)), "path": value}
         experiments.append({
             "id": experiment["id"], "hypothesis_id": experiment["hypothesis_id"],
-            "family": experiment["family"], "review_tier": experiment.get("review_tier", "STANDARD"),
+            "family": experiment["family"],
+            "comparison_family": experiment["comparison_family"],
+            "review_tier": experiment.get("review_tier", "STANDARD"),
             "tags": experiment.get("tags", []), "hypothesis": experiment.get("hypothesis"),
             "tuning": experiment.get("tuning"), "specs": specs,
         })
     rules = {"max_experiments": manifest["rules"]["max_experiments"],
              "max_stage_runs": manifest["rules"]["max_stage_runs"],
+             "max_model_fits": manifest["rules"].get("max_model_fits"),
+             "max_tuning_configurations": manifest["rules"].get("max_tuning_configurations"),
+             "max_cost_stress_runs": manifest["rules"].get("max_cost_stress_runs"),
              "cost_multipliers": manifest["rules"].get("cost_multipliers", [1.0]),
              "maximum_pbo": manifest["rules"].get("maximum_pbo", 0.5),
              "max_signal_age_days": manifest["rules"].get("max_signal_age_days", 5)}
@@ -212,14 +272,37 @@ def _plan_value(manifest):
     return value
 
 
+def budget_reservation(manifest):
+    """The exact operational reservation for this plan, and its verdict."""
+    experiments = manifest["experiments"]
+    reservation = ACC.reserve(
+        experiments, manifest["rules"].get("cost_multipliers", [1.0]),
+        bool(manifest["rules"].get("confirmation")),
+        lambda experiment: experiment["_policy"]["folds"],
+        lambda experiment: experiment["_policy"]["baseline"])
+    verdict = ACC.budget_verdict(reservation, manifest["rules"])
+    return reservation, verdict
+
+
+def _require_budget(manifest):
+    reservation, verdict = budget_reservation(manifest)
+    need(verdict["status"] == "FEASIBLE",
+         f"STAGE_BUDGET: {sorted(verdict['breaches'])} exceeds the declared limits")
+    return reservation, verdict
+
+
 def check(manifest_path):
     manifest_path = Path(manifest_path)
     manifest = _validate(read_json(manifest_path), manifest_path.parent)
     manifest["_base"] = str(manifest_path.parent)
     value = _plan_value(manifest)
-    return {"status": "READY", "campaign_id": manifest["campaign_id"],
+    reservation, verdict = budget_reservation(manifest)
+    return {"status": "READY" if verdict["status"] == "FEASIBLE" else "REFUSED",
+            "campaign_id": manifest["campaign_id"],
             "plan_sha256": digest(value), "dataset_sha256": value["dataset"]["sha256"],
             "experiments": len(value["experiments"]), "policy": value["selection"]["policy"],
+            "budget": verdict, "reservation": reservation,
+            "selection_unit": ACC.SELECTION_UNIT,
             "authorises": []}
 
 
@@ -381,14 +464,26 @@ def _pbo_screen(groups, candidates):
     return "FAIL"
 
 
+PBO_BLOCKS = 6
+MIN_DATES_PER_BLOCK = 5
+
+
+def _pbo_key(item):
+    """A declared comparison family, with the risk and cost policy it fixed."""
+    need(item.get("comparison_family"), "PBO_COMPARISON_FAMILY")
+    return digest({"comparison_family": item["comparison_family"],
+                   "portfolio": item["portfolio"], "costs": item["costs"]})
+
+
 def _build_pbo(base_variants, out, maximum, candidates):
     groups = {}
     for item in base_variants:
-        key = item.get("pbo_group") or digest({"portfolio": item["portfolio"], "costs": item["costs"]})
-        groups.setdefault(key, []).append(item)
+        groups.setdefault(_pbo_key(item), []).append(item)
     computed, results = [], []
     for key, items in sorted(groups.items()):
-        group = {"group": key, "experiments": [item["id"] for item in items]}
+        group = {"group": key, "family_basis": "DECLARED",
+                 "comparison_family": items[0]["comparison_family"],
+                 "experiments": [item["id"] for item in items]}
         if len(items) < 2:
             results.append({**group, "status": "NOT_COMPUTED", "reason": "NEEDS_TWO_STRATEGIES",
                             "screen": "NOT_COMPUTED"})
@@ -401,11 +496,13 @@ def _build_pbo(base_variants, out, maximum, candidates):
                             "experiments": names, "screen": "NOT_COMPUTED"})
             continue
         dates = sorted(set.intersection(*(set(series[name]) for name in names)))
-        if len(dates) < 24:
+        if len(dates) < PBO_BLOCKS * MIN_DATES_PER_BLOCK:
             results.append({**group, "status": "NOT_COMPUTED", "reason": "TOO_FEW_COMMON_DATES",
-                            "experiments": names, "screen": "NOT_COMPUTED"})
+                            "experiments": names, "common_dates": len(dates),
+                            "minimum_common_dates": PBO_BLOCKS * MIN_DATES_PER_BLOCK,
+                            "screen": "NOT_COMPUTED"})
             continue
-        keep = len(dates) - (len(dates) % 6)
+        keep = len(dates) - (len(dates) % PBO_BLOCKS)
         dates = dates[-keep:]
         raw = ("date," + ",".join(names) + "\n"
                + "\n".join(",".join([when, *[f"{series[name][when]:.12f}" for name in names]])
@@ -416,16 +513,19 @@ def _build_pbo(base_variants, out, maximum, candidates):
         write_once(matrix_path, raw)
         try:
             matrix_names, matrix = P.read_matrix(matrix_path)
-            result = P.compute(matrix, 6)
+            result = P.compute(matrix, PBO_BLOCKS)
             result["matrix_sha256"] = hashlib.sha256(raw).hexdigest()
             result["strategy_names"] = matrix_names
             result["group"] = key
+            result["family_basis"] = group["family_basis"]
+            result["comparison_family"] = group["comparison_family"]
+            result["common_dates"] = len(dates)
             result["experiments"] = names
             result["screen"] = "PASS" if result["pbo"] <= maximum else "FAIL"
-            # Dispersion of the per-configuration Sharpe ratios in this
-            # comparable family. It is the declared cross-trial dispersion the
-            # deflated Sharpe needs; without it the deflation is only an
-            # approximation and cannot qualify a candidate.
+            # Within-family dispersion of the per-configuration Sharpe ratios.
+            # Informational only: the deflated Sharpe uses the campaign-wide
+            # selection family in `trial_accounting`, with the same member set
+            # as its count. Mixing the two sets is not self-consistent.
             sharpes = []
             for name in names:
                 values = [series[name][when] for when in dates]
@@ -433,10 +533,10 @@ def _build_pbo(base_variants, out, maximum, candidates):
                 variance = sum((value - mean) ** 2 for value in values) / (len(values) - 1)
                 if variance > 0:
                     sharpes.append(mean / math.sqrt(variance))
-            result["trial_sharpe_sd"] = None
+            result["group_trial_sharpe_sd"] = None
             if len(sharpes) >= 2:
                 center = sum(sharpes) / len(sharpes)
-                result["trial_sharpe_sd"] = math.sqrt(
+                result["group_trial_sharpe_sd"] = math.sqrt(
                     sum((value - center) ** 2 for value in sharpes) / (len(sharpes) - 1))
             result_path = directory / f"result-{key[:16]}.json"
             result_raw = (json.dumps(result, indent=2, sort_keys=True) + "\n").encode()
@@ -448,8 +548,10 @@ def _build_pbo(base_variants, out, maximum, candidates):
             results.append({**group, "status": "NOT_COMPUTED", "reason": str(error)[:300],
                             "experiments": names, "screen": "NOT_COMPUTED"})
     screen = _pbo_screen(results, candidates)
-    return {"schema": "LAB_PBO_V002", "status": "COMPUTED" if computed else "NOT_COMPUTED",
-            "screen": screen, "maximum": maximum, "groups": results, "authorises": []}
+    return {"schema": "LAB_PBO_V003", "status": "COMPUTED" if computed else "NOT_COMPUTED",
+            "screen": screen, "maximum": maximum, "blocks": PBO_BLOCKS,
+            "minimum_common_dates": PBO_BLOCKS * MIN_DATES_PER_BLOCK,
+            "groups": results, "authorises": []}
 
 
 def _attach_candidate_pbo(pbo, candidates):
@@ -463,7 +565,8 @@ def _attach_candidate_pbo(pbo, candidates):
         else:
             candidate["pbo"] = {"group": group["group"], "status": group["status"],
                                 "screen": group.get("screen", "NOT_COMPUTED"),
-                                "pbo": group.get("pbo"), "experiments": group.get("experiments", [])}
+                                "pbo": group.get("pbo"), "experiments": group.get("experiments", []),
+                                "comparison_family": group.get("comparison_family")}
             candidate["pbo_pass"] = group.get("screen") == "PASS"
     return candidates
 
@@ -558,11 +661,28 @@ def _verify_result(path, expected):
     return value
 
 
+def _accounting_from_run(out, summary, plan):
+    """Re-derive the selection family from the recorded base Temper results."""
+    families = {item["id"]: item.get("comparison_family") for item in plan["experiments"]}
+    base = []
+    for record in summary["experiments"]:
+        variant = record.get("temper")
+        if not variant or not variant.get("result_path"):
+            continue
+        result = read_json(out / variant["result_path"])
+        analysis = result.get("analysis") or {}
+        base.append({"id": record["id"], "classification": result.get("classification"),
+                     "portfolio": analysis.get("portfolio"), "costs": analysis.get("costs"),
+                     "comparison_family": families.get(record["id"]),
+                     "daily_returns": analysis.get("daily_returns") or []})
+    return ACC.selection_family(base, len(plan["experiments"]))
+
+
 def status(out):
     out = Path(out)
     try:
         summary = read_json(out / "summary.json")
-        need(summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V002", "SUMMARY_SCHEMA")
+        need(summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V003", "SUMMARY_SCHEMA")
         need(summary.get("status") == "COMPLETE", "SUMMARY_STATUS_CHANGED")
         need(summary.get("confirmation_procedure") == CONFIRMATION_PROCEDURE,
              "CONFIRMATION_PROCEDURE_CHANGED")
@@ -576,6 +696,19 @@ def status(out):
         base = {key: value for key, value in plan.items()
                 if key not in {"plan_sha256", "owner", "created_at_utc"}}
         need(digest(base) == summary["plan_sha256"], "PLAN_HASH_MISMATCH")
+        # The trial count and the cross-trial dispersion must describe the same
+        # strategies. Both are re-derived from the recorded base results.
+        accounting = _accounting_from_run(out, summary, plan)
+        recorded = summary.get("trial_accounting") or {}
+        need(recorded.get("sha256") == accounting["sha256"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("trials") == accounting["trials"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("dispersion") == accounting["dispersion"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("declared_experiments") == accounting["declared_experiments"],
+             "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("effective_trials") == accounting["effective_trials"],
+             "TRIAL_ACCOUNTING_CHANGED")
+        need(summary.get("selection_family_trials") == accounting["trials"],
+             "TRIAL_ACCOUNTING_CHANGED")
         for record in summary["experiments"]:
             for stage, result in record["stages"].items():
                 if stage == "tuning" or result.get("status") == "ERROR":
@@ -607,7 +740,8 @@ def status(out):
                      "PBO_RESULT_CHANGED")
                 result = read_json(path)
                 for key in ("group", "status", "screen", "pbo", "experiments", "matrix_sha256",
-                            "trial_sharpe_sd"):
+                            "group_trial_sharpe_sd", "comparison_family", "family_basis",
+                            "common_dates"):
                     need(result.get(key) == group.get(key), "PBO_RESULT_CHANGED")
         for group in pbo.get("groups", []):
             if group.get("status") == "COMPUTED":
@@ -638,6 +772,8 @@ def status(out):
                      "FINAL_TRIALS_CHANGED")
                 need(int(final.get("trials", -1)) == summary["selection_family_trials"],
                      "FINAL_TRIALS_CHANGED")
+                need(final.get("trials_family_sha256") == accounting["sha256"],
+                     "FINAL_ACCOUNTING_CHANGED")
                 # The final spec must be the approved selection configuration,
                 # rescored with the complete trial count. A different portfolio,
                 # cost rule or signal makes the final evaluation a new test that
@@ -645,8 +781,10 @@ def status(out):
                 expected = read_json(out / candidate["temper_spec"])
                 expected["evaluation"] = {**expected["evaluation"],
                                           "trials": summary["selection_family_trials"]}
-                if final.get("trial_sharpe_sd") is not None:
-                    expected["evaluation"]["trial_sharpe_sd"] = final["trial_sharpe_sd"]
+                sigma = accounting["dispersion"].get("sigma_sr_per_period")
+                if sigma is not None:
+                    need(final.get("trial_sharpe_sd") == sigma, "FINAL_DISPERSION_CHANGED")
+                    expected["evaluation"]["trial_sharpe_sd"] = sigma
                 else:
                     expected["evaluation"].pop("trial_sharpe_sd", None)
                 expected["backtest_id"] = (str(expected["backtest_id"]) + "-FINAL")[:80]

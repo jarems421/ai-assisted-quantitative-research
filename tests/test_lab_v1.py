@@ -1,6 +1,8 @@
 """Lab V001 tests: dataset, ledger, policy, memory, Scout, campaign, DSR."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import math
 import sys
@@ -10,13 +12,14 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from src.research.lab_v1 import LabError
+from src.research.lab_v1 import accounting as ACC
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import dataset as D
 from src.research.lab_v1 import ledger as L
 from src.research.lab_v1 import memory as M
 from src.research.lab_v1 import policy as P
 from src.research.lab_v1 import scout as S
-from src.research.lab_v1.__main__ import demo
+from src.research.lab_v1.__main__ import demo, main
 
 
 def _meta():
@@ -289,8 +292,30 @@ class CampaignTests(unittest.TestCase):
                          if row["experiments"] == ["EXP-C"])
             self.assertEqual(other["status"], "NOT_COMPUTED")
             self.assertEqual(other["screen"], "NOT_COMPUTED")
-            self.assertIsNotNone(group["trial_sharpe_sd"])
-            self.assertGreater(group["trial_sharpe_sd"], 0)
+            self.assertIsNotNone(group["group_trial_sharpe_sd"])
+            self.assertGreater(group["group_trial_sharpe_sd"], 0)
+            self.assertEqual(group["family_basis"], "DECLARED")
+            # The deflation count is the number of strategies, not the number of
+            # stage executions or cost variants recorded in the ledger.
+            self.assertEqual(summary["selection_family_trials"], 3)
+            self.assertEqual(summary["trial_accounting"]["trials"], 3)
+            self.assertEqual(summary["trial_accounting"]["strategies"], 3)
+            # Every declared hypothesis reached Temper here, so the declared and
+            # measured counts agree and the sensitivity is not conservative.
+            self.assertEqual(summary["trial_accounting"]["declared_experiments"], 3)
+            self.assertEqual(summary["trial_accounting"]["not_measured"], 0)
+            effective = summary["trial_accounting"]["effective_trials"]
+            self.assertEqual(effective["status"], "MEASURED")
+            self.assertGreaterEqual(effective["participation_ratio"], 1.0)
+            self.assertLessEqual(effective["participation_ratio"], 3.0)
+            self.assertLess(summary["selection_family_trials"], summary["ledger"]["configurations"])
+            self.assertEqual(summary["trial_accounting"]["dispersion"]["status"], "MEASURED")
+            self.assertEqual(summary["trial_accounting"]["dispersion"]["source"],
+                             "SAME_SELECTION_FAMILY")
+            self.assertGreater(summary["budget"]["reserved"]["stage_runs"], 0)
+            self.assertLessEqual(summary["budget"]["used"]["stage_runs"],
+                                 summary["budget"]["reserved"]["stage_runs"])
+            self.assertGreater(summary["budget"]["reserved"]["model_fits"], 0)
             failed = next(row for row in summary["experiments"] if row["id"] == "EXP-C")
             self.assertFalse(failed["candidate"])
             self.assertEqual(failed["temper"]["classification"], "POSITIVE_BUT_NOT_DEFLATED")
@@ -305,6 +330,13 @@ class CampaignTests(unittest.TestCase):
                 self.assertEqual(candidate["final_evaluation"]["trials"], summary["selection_family_trials"])
             self.assertEqual({candidate["final_evaluation"]["trials"] for candidate in summary["candidates"]},
                              {summary["selection_family_trials"]})
+            # The tuning sensitivity counts this experiment's own candidates, not
+            # every tuning candidate in the campaign.
+            for candidate in summary["candidates"]:
+                own = 3 if candidate["experiment_id"] == "EXP-A" else 0
+                sensitivity = candidate["final_evaluation"]["sensitivity"]
+                self.assertEqual(sensitivity["trials_with_tuning_candidates"], 3 + own)
+                self.assertEqual(sensitivity["trials_at_declared_experiments"], 3)
             tuning_record = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["tuning"]
             self.assertEqual(tuning_record["inner_purge_days"], 4)
             whetstone_folds = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["whetstone"]["folds"]
@@ -335,19 +367,181 @@ class CampaignTests(unittest.TestCase):
             second = demo(Path(tmp) / "demo2")
             self.assertEqual(second["plan"], result["plan"])
 
-    def test_stage_budget_stops_the_chain(self):
+    def test_stage_budget_is_refused_before_the_run(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "demo"
-            result = demo(out, max_stage_runs=2)
-            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
-            self.assertEqual(result["confirmation"], "NOT_RUN")
-            self.assertLessEqual(sum(summary["ledger"]["stages"].values()), 2)
+            with self.assertRaisesRegex(LabError, "STAGE_BUDGET"):
+                demo(out, max_stage_runs=4)
+            self.assertFalse((out / "run").exists())
+
+    def test_check_refuses_before_approval_and_signals_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            path = out / "campaign.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            reserve = C.check(path)["reservation"]["stage_runs"]
+            manifest["rules"]["max_stage_runs"] = reserve - 1
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            checked = C.check(path)
+            self.assertEqual(checked["status"], "REFUSED")
+            self.assertIn("stage_runs", checked["budget"]["breaches"])
+            # A refused plan is not exit 0: a CI job or owner script must see it.
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["check", "--manifest", str(path)]), 2)
+            # A valid budget with an unrunnable Crucible spec is refused before
+            # the owner can approve a plan hash for it.
+            manifest["rules"]["max_stage_runs"] = reserve
+            spec = json.loads((out / "specs" / "crucible.json").read_text(encoding="utf-8"))
+            spec["model"]["estimator"] = "NOT_A_MODEL"
+            (out / "specs" / "crucible_bad.json").write_text(json.dumps(spec), encoding="utf-8")
+            manifest["experiments"][0]["specs"]["crucible"] = "specs/crucible_bad.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "ESTIMATOR"):
+                C.check(path)
+
+    def test_budget_reservation_separates_the_counts(self):
+        experiments = [{"id": "E1", "tuning": {"grid": {"alpha": [0.1, 1.0]}}},
+                       {"id": "E2"}]
+        reservation = ACC.reserve(experiments, [1.0, 2.0, 3.0], True,
+                                  lambda experiment: 4, lambda experiment: "LINEAR")
+        # E1: crucible + whetstone + tuning + three cost runs = 6.
+        # E2: crucible + whetstone + three cost runs = 5.
+        self.assertEqual(reservation["stage_runs"], 6 + 5 + 2 + 4)
+        self.assertEqual(reservation["cost_stress_runs"], 4)
+        self.assertEqual(reservation["tuning_configurations"], 2)
+        self.assertEqual(reservation["model_fits"], (1 + 4 + 4 + 2 * 4) + (1 + 4 + 4))
+        refused = ACC.budget_verdict(reservation, {"max_stage_runs": 16})
+        self.assertEqual(refused["status"], "REFUSED")
+        self.assertIn("stage_runs", refused["breaches"])
+        self.assertEqual(ACC.budget_verdict(reservation, {"max_stage_runs": 17})["status"],
+                         "FEASIBLE")
+
+    def test_hundred_experiment_plan_fits_a_declared_budget(self):
+        experiments = [{"id": f"E{index:03d}"} for index in range(100)]
+        reservation = ACC.reserve(experiments, [1.0, 2.0, 3.0], True,
+                                  lambda experiment: 4, lambda experiment: "TRAIN_MEAN")
+        self.assertEqual(reservation["stage_runs"], 100 * 5 + 100 + 4)
+        # The old bare 300-run ceiling refused this plan. A declared reservation
+        # is exact, so the same plan is feasible once the owner sizes the budget.
+        self.assertEqual(ACC.budget_verdict(reservation, {"max_stage_runs": 300})["status"],
+                         "REFUSED")
+        self.assertEqual(ACC.budget_verdict(reservation, {"max_stage_runs": 700})["status"],
+                         "FEASIBLE")
+
+    def test_pbo_groups_follow_the_declared_family_and_policy(self):
+        start = date(2021, 1, 1)
+
+        def variant(name, family, portfolio, scale):
+            return {"id": name, "classification": "UNKNOWN", "comparison_family": family,
+                    "portfolio": portfolio, "costs": {"commission_bps": 0.5},
+                    "daily_returns": [{"date": (start + timedelta(days=index)).isoformat(),
+                                       "return": scale * 0.001 * math.sin(index * (1.0 + scale))}
+                                      for index in range(60)]}
+
+        policy_a, policy_b = {"quantile": 0.2}, {"quantile": 0.3}
+        base = [variant("A", "F1", policy_a, 1.0), variant("B", "F1", policy_a, 1.5),
+                variant("C", "F2", policy_a, 2.0), variant("D", "F1", policy_b, 2.5)]
+        # The group key follows the declared family and the fixed policy, not the
+        # order of the members and not the campaign.
+        self.assertEqual(C._pbo_key(base[0]), C._pbo_key(base[1]))
+        self.assertNotEqual(C._pbo_key(base[0]), C._pbo_key(base[3]))
+        with tempfile.TemporaryDirectory() as tmp:
+            pbo = C._build_pbo(base, Path(tmp), 0.5, [])
+        members = sorted(tuple(group.get("experiments", [])) for group in pbo["groups"])
+        self.assertEqual(members, [("A", "B"), ("C",), ("D",)])
+        by_member = {group["experiments"][0]: group for group in pbo["groups"]}
+        self.assertEqual(by_member["C"]["reason"], "NEEDS_TWO_STRATEGIES")
+        # A different portfolio rule is a different group even inside one family.
+        self.assertEqual(by_member["D"]["reason"], "NEEDS_TWO_STRATEGIES")
+        pair = next(group for group in pbo["groups"] if group.get("experiments") == ["A", "B"])
+        self.assertEqual(pair["status"], "COMPUTED")
+        self.assertEqual(pair["common_dates"], 60)
+
+    def test_selection_family_is_order_invariant(self):
+        start = date(2021, 1, 1)
+
+        def variant(name, scale):
+            return {"id": name, "classification": "UNKNOWN", "portfolio": {}, "costs": {},
+                    "comparison_family": "F",
+                    "daily_returns": [{"date": (start + timedelta(days=index)).isoformat(),
+                                       "return": scale * 0.001 * math.sin(index + scale)}
+                                      for index in range(40)]}
+
+        first = ACC.selection_family([variant("A", 1.0), variant("B", 2.0)])
+        second = ACC.selection_family([variant("B", 2.0), variant("A", 1.0)])
+        self.assertEqual(first["sha256"], second["sha256"])
+        self.assertEqual(first["trials"], 2)
+        self.assertEqual(first["dispersion"]["status"], "MEASURED")
+        single = ACC.selection_family([variant("A", 1.0)])
+        self.assertEqual(single["dispersion"]["status"], "NOT_MEASURABLE")
+
+    def test_candidate_set_is_invariant_to_execution_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fixed = demo(Path(tmp) / "fixed", policy="FIXED")
+            adaptive = demo(Path(tmp) / "adaptive", policy="ADAPTIVE_UCB1")
+            self.assertNotEqual(fixed["plan"], adaptive["plan"])
+            self.assertEqual(fixed["tiers"], adaptive["tiers"])
+            first = json.loads((Path(tmp) / "fixed" / "run" / "summary.json").read_text(encoding="utf-8"))
+            second = json.loads((Path(tmp) / "adaptive" / "run" / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(first["selection_family_trials"], second["selection_family_trials"])
+            self.assertEqual(first["trial_accounting"]["sha256"],
+                             second["trial_accounting"]["sha256"])
+            self.assertEqual(sorted(row["experiment_id"] for row in first["candidates"]),
+                             sorted(row["experiment_id"] for row in second["candidates"]))
+            self.assertEqual([row["eligible"] for row in first["candidates"]],
+                             [row["eligible"] for row in second["candidates"]])
+
+    def test_comparison_family_policy_mismatch_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            path = out / "campaign.json"
+            campaign = json.loads(path.read_text(encoding="utf-8"))
+            # EXP-C uses a different quantile, so it cannot join EW-Q20.
+            campaign["experiments"][2]["comparison_family"] = "EW-Q20"
+            path.write_text(json.dumps(campaign), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "COMPARISON_FAMILY_POLICY"):
+                C.check(path)
+
+    def test_campaign_requires_declared_inference_and_hold_mode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            whetstone = out / "specs" / "whetstone_a.json"
+            original = whetstone.read_text(encoding="utf-8")
+            spec = json.loads(original)
+            spec["metrics"]["ic_inference"] = {"method": "IID"}
+            whetstone.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "INFERENCE_METHOD"):
+                C.check(out / "campaign.json")
+            whetstone.write_text(original, encoding="utf-8")
+            temper = out / "specs" / "temper_a.json"
+            original = temper.read_text(encoding="utf-8")
+            spec = json.loads(original)
+            spec["portfolio"]["hold_mode"] = "FIXED_WEIGHTS"
+            temper.write_text(json.dumps(spec), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "HOLD_MODE"):
+                C.check(out / "campaign.json")
+            temper.write_text(original, encoding="utf-8")
+            self.assertEqual(C.check(out / "campaign.json")["status"], "READY")
+
+    def test_status_rejects_changed_trial_accounting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            path = out / "run" / "summary.json"
+            summary = json.loads(path.read_text(encoding="utf-8"))
+            summary["trial_accounting"]["dispersion"]["sigma_sr_per_period"] *= 0.5
+            path.write_text(json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self.assertEqual(C.status(out / "run")["status"], "ARTIFACT_CHANGED")
 
     def test_grouped_pbo_computes_for_comparable_variants(self):
         with tempfile.TemporaryDirectory() as tmp:
             days = 60
             start = date(2021, 1, 1)
             variants = {
+                "comparison_family": "F1",
                 "portfolio": {"side": "LONG_SHORT"},
                 "costs": {"commission_bps": 0.5, "slippage_bps": 0.5},
             }

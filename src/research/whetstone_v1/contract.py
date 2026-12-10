@@ -192,10 +192,16 @@ def validate_spec(spec):
         elif method == "HAC":
             need(set(inf) == {"method", "lags"}, "IC_INFERENCE_FIELDS")
             integer(inf["lags"], "IC_HAC_LAGS", low=1, high=252)
+            # Consecutive period ICs share a target when the horizon spans more
+            # than one period, so the series is autocorrelated to horizon - 1.
+            overlap = max(0, int(val.get("target_horizon_days", 0)) - 1)
+            need(inf["lags"] >= overlap, "IC_HAC_LAGS_TOO_SHORT_FOR_OVERLAP")
         else:
             need(set(inf) == {"method", "block_length", "draws"}, "IC_INFERENCE_FIELDS")
             integer(inf["block_length"], "IC_BLOCK_LENGTH", low=2, high=252)
             integer(inf["draws"], "IC_DRAWS", low=100, high=20000)
+            need(inf["block_length"] >= max(2, int(val.get("target_horizon_days", 0))),
+                 "IC_BLOCK_TOO_SHORT_FOR_OVERLAP")
 
     pit = exact(spec["point_in_time"], {"mode", "available_at", "decision_time"}, "POINT_IN_TIME")
     need(pit["mode"] in {"RETROSPECTIVE", "ENFORCED"}, "POINT_IN_TIME_MODE")

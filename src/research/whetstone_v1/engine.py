@@ -158,9 +158,13 @@ def _hac_mean(ics, lags):
     mean = float(np.mean(values))
     centered = values - mean
     variance = float(np.dot(centered, centered) / n)
-    for lag in range(1, min(lags, n - 1) + 1):
+    # The Bartlett weight uses the bandwidth that is actually estimated. Using
+    # the declared lag count after truncation would over-weight long lags when
+    # the series is shorter than the declared bandwidth.
+    effective = min(int(lags), n - 1)
+    for lag in range(1, effective + 1):
         gamma = float(np.dot(centered[lag:], centered[:-lag]) / n)
-        variance += 2 * (1 - lag / (lags + 1)) * gamma
+        variance += 2 * (1 - lag / (effective + 1)) * gamma
     se = math.sqrt(max(variance, 0.0) / n)
     if se <= 0:
         return None, None
@@ -174,6 +178,7 @@ def _block_means(ics, block_length, draws):
     n = len(ics)
     if n < 2:
         return []
+    need(block_length < n, "IC_BLOCK_LENGTH_TOO_LONG: blocks must be shorter than the series")
     values = np.asarray(ics, dtype=float)
     rng = np.random.default_rng(0)
     blocks = math.ceil(n / block_length)
@@ -186,8 +191,16 @@ def _block_means(ics, block_length, draws):
     return out
 
 
+# Below about two dozen periods a dependence-aware test is anti-conservative
+# even when it is implemented correctly: at 60 strongly autocorrelated periods
+# the measured size is about 14 percent at a nominal 5 percent level, and it
+# falls to about 7 percent at 250. The result is left unresolved rather than
+# promoted on a test that cannot control its own error rate.
+MINIMUM_IC_PERIODS = 24
+
+
 def _classification(metrics, spec):
-    if metrics["ic_periods"] < 10:
+    if metrics["ic_periods"] < MINIMUM_IC_PERIODS:
         return "UNRESOLVED_INSUFFICIENT_PERIODS"
     if "ic_inference" in spec["metrics"]:
         significant = metrics.get("ic_inference_significant") is True
@@ -269,6 +282,17 @@ def evaluate(spec, dataset):
     mean_ic = float(np.mean(ics)) if len(ics) else None
     sd_ic = float(np.std(ics, ddof=1)) if len(ics) > 1 else None
     t_stat = mean_ic / (sd_ic / math.sqrt(len(ics))) if mean_ic is not None and sd_ic and sd_ic > 0 else None
+    # Descriptive dependence diagnostics: the lag-1 autocorrelation and the
+    # implied effective number of periods. They explain why a short series must
+    # stay unresolved; they do not replace the declared test.
+    lag1 = None
+    if len(ics) > 2:
+        centered = ics - np.mean(ics)
+        denominator = float(np.dot(centered, centered))
+        if denominator > 0:
+            lag1 = float(np.dot(centered[1:], centered[:-1]) / denominator)
+    effective = (len(ics) * (1 - lag1) / (1 + lag1)
+                 if lag1 is not None and lag1 > 0 else float(len(ics)))
     from scipy.stats import t as student_t
     p_value = float(2 * student_t.sf(abs(t_stat), len(ics) - 1)) if t_stat is not None else None
     rng = np.random.default_rng(0)
@@ -302,6 +326,9 @@ def evaluate(spec, dataset):
         "ic_p_value": p_value,
         "ic_ci_95": [float(np.quantile(draws, 0.025)), float(np.quantile(draws, 0.975))] if draws else None,
         "ic_periods": len(ics),
+        "ic_periods_minimum": MINIMUM_IC_PERIODS,
+        "ic_lag1_autocorrelation": lag1,
+        "ic_effective_periods": effective,
         "ic_dates": ic,
         "rmse": math.sqrt(mse),
         "mae": float(mean_absolute_error(y, pred)),
