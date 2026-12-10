@@ -104,8 +104,14 @@ def plan_prompts(batch, memory_brief=None):
             "authorises": []}
 
 
-def ingest(batch, stage1, stage2, out):
-    """Validate supplied model output and write one immutable batch record."""
+def ingest(batch, stage1, stage2, out, *, lane="FORGE_MEASURE", plan=None):
+    """Validate supplied model output and write one immutable batch record.
+
+    ``lane`` and ``plan`` bind the card set to the generation arm and to the
+    exact prompts, including the memory-brief hash. A batch without that
+    identity cannot support an arm comparison.
+    """
+    need(lane in LANES, "INGEST_LANE")
     need(isinstance(stage1, dict) and isinstance(stage1.get("ideas"), list), "STAGE1_IDEAS")
     ideas = [_idea(value, index) for index, value in enumerate(stage1["ideas"])]
     need(6 <= len(ideas) <= 8, "STAGE1_COUNT")
@@ -114,17 +120,322 @@ def ingest(batch, stage1, stage2, out):
     need(2 <= len(cards) <= 4, "STAGE2_COUNT")
     rejected = stage2.get("rejected", [])
     need(isinstance(rejected, list), "STAGE2_REJECTED")
-    value = {"schema": SCHEMA, "batch_id": batch.get("batch_id"), "question": batch.get("question"),
+    value = {"schema": SCHEMA, "lane": lane, "batch_id": batch.get("batch_id"),
+             "question": batch.get("question"),
              "knowledge_cutoff": batch.get("knowledge_cutoff", "UNKNOWN"),
              "ideas": ideas, "cards": cards, "rejected": rejected,
              "measurement_ready": len(cards), "created_at_utc": _now(),
              "model_identity": "SUPPLIED_BY_CALLER_NOT_VERIFIED", "authorises": []}
+    if plan is not None:
+        need(isinstance(plan, dict) and isinstance(plan.get("identity"), dict), "INGEST_PLAN")
+        need(plan.get("lane") in (None, lane), "INGEST_PLAN_LANE")
+        value["plan_sha256"] = _sha(json.dumps(plan["identity"], sort_keys=True, default=str))
+        value["memory_brief_sha256"] = plan["identity"].get("memory_brief_sha256")
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "batch.json"
     write_once(path, (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
     return {"status": "RECORDED", "path": str(path), "ideas": len(ideas), "cards": len(cards),
             "measurement_ready": len(cards), "authorises": []}
+
+
+LANES = ("FORGE_CONTROL", "FORGE_MEASURE", "FORGE_M")
+CRITIC_DIMENSIONS = ("SCIENTIFIC", "ECONOMIC", "ADVERSARIAL")
+CARD_FIELDS = ("title", "mechanism", "predictor", "outcome", "units", "falsifier",
+               "source_route", "uncertainty")
+
+
+def _brief_json(memory_brief):
+    return json.dumps(memory_brief, sort_keys=True, default=str)
+
+
+def plan_lane(batch, lane="FORGE_MEASURE", memory_brief=None):
+    """Return prompts for one declared generation lane. No provider call.
+
+    FORGE_CONTROL is the original single-call, memory-free approach and stays
+    the experimental control. FORGE_MEASURE is the two-stage measurement-first
+    batch. FORGE_M adds a compact research-memory brief and refuses to run
+    without real memory: a lane that only claims to be memory-informed would be
+    an uncontrolled comparison.
+    """
+    need(lane in LANES, "LANE_UNKNOWN")
+    if lane == "FORGE_MEASURE":
+        return {**plan_prompts(batch, memory_brief), "lane": lane}
+    question = _text(batch.get("question"), "QUESTION")
+    cutoff = _text(batch.get("knowledge_cutoff", "UNKNOWN"), "KNOWLEDGE_CUTOFF", 40)
+    need(isinstance(batch.get("batch_id"), str) and batch["batch_id"], "BATCH_ID")
+    common = (f"Research question: {question}\n"
+              f"Workflow knowledge cutoff: {cutoff}\n"
+              "Do not invent sources, fields, values or results. Mark unknown facts UNKNOWN.\n")
+    if lane == "FORGE_CONTROL":
+        prompt = (common +
+                  "Propose 2-4 unusual, economically grounded hypotheses. For each give a full card "
+                  "with title, mechanism, predictor, outcome, units, falsifier, source_route, "
+                  "uncertainty and a measurement object with source, field, join_key, population, "
+                  "window, expected_n, cheapest_weakening_check and analyst_hours. "
+                  "Vary the mechanism family. Return strict JSON: {\"cards\": [...]} and no prose.")
+        identity = {"schema": SCHEMA, "lane": lane, "batch_id": batch["batch_id"],
+                    "question": question, "knowledge_cutoff": cutoff}
+        return {"schema": SCHEMA, "lane": lane, "batch_id": batch["batch_id"],
+                "stage1_prompt": None, "prompt": prompt, "identity": identity,
+                "provider_calls": 0, "authorises": []}
+    _check_brief(memory_brief)
+    brief = _brief_json(memory_brief)
+    need(len(brief) <= 12000, "FORGE_M_BRIEF_TOO_LARGE")
+    prompts = plan_prompts(batch, memory_brief)
+    memory_rule = ("Memory rules: do not repeat a closed mechanism listed in the brief. Avoid a "
+                   "recurring measurement blocker unless the new card names a different source or "
+                   "join. Say which prior record a card differs from when it is close.\n")
+    compact = {
+        "brief_sha256": memory_brief["brief_sha256"],
+        "closed": [{"hypothesis_id": row.get("hypothesis_id"),
+                    "stage": row.get("stage")} for row in memory_brief.get("closed_mechanisms", [])[:6]],
+        "prior_failures": [{"hypothesis_id": row.get("hypothesis_id"),
+                            "failure_class": row.get("failure_class"),
+                            "measurement_blockers": row.get("measurement_blockers", [])}
+                           for row in memory_brief.get("prior_failures", [])[:8]],
+        "recurring_blockers": memory_brief.get("recurring_blockers", [])[:5],
+        "unresolved": [row.get("hypothesis_id")
+                       for row in memory_brief.get("unresolved_questions", [])[:5]],
+    }
+    compact_text = json.dumps(compact, sort_keys=True, default=str)[:4000]
+    prompts["stage1_prompt"] = (memory_rule + "Compact memory brief: " + compact_text + "\n"
+                                + prompts["stage1_prompt"])
+    prompts["stage2_prompt"] = memory_rule + prompts["stage2_prompt"]
+    prompts["lane"] = lane
+    prompts["identity"] = {**prompts["identity"], "lane": lane,
+                           "memory_brief_sha256": memory_brief["brief_sha256"],
+                           "memory_brief_bytes_sha256": _sha(brief)}
+    return prompts
+
+
+def _sha(value):
+    import hashlib
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def _check_brief(memory_brief):
+    """A FORGE_M brief must be a real, complete memory brief."""
+    need(isinstance(memory_brief, dict), "FORGE_M_MEMORY_REQUIRED")
+    need(isinstance(memory_brief.get("count"), int) and memory_brief["count"] > 0,
+         "FORGE_M_REQUIRES_MEMORY: an empty brief is not memory-informed")
+    need(memory_brief.get("schema") == "RESEARCH_MEMORY_BRIEF_V001", "FORGE_M_BRIEF_SCHEMA")
+    counts = memory_brief.get("brief_sha256")
+    need(isinstance(counts, str) and len(counts) == 64
+         and all(c in "0123456789abcdef" for c in counts), "FORGE_M_BRIEF_HASH")
+    rows = memory_brief.get("prior_failures") or memory_brief.get("closed_mechanisms")
+    need(isinstance(rows, list) and rows, "FORGE_M_REQUIRES_MEMORY")
+    for row in rows:
+        need(isinstance(row, dict) and isinstance(row.get("result_sha256"), str)
+             and len(row["result_sha256"]) == 64, "FORGE_M_BRIEF_RECORD")
+
+
+def ingest_control(batch, reply, out):
+    """Validate one single-call generation and write one immutable batch."""
+    need(isinstance(reply, dict) and isinstance(reply.get("cards"), list), "CONTROL_CARDS")
+    cards = [_card(value, index) for index, value in enumerate(reply["cards"])]
+    need(2 <= len(cards) <= 4, "CONTROL_COUNT")
+    value = {"schema": SCHEMA, "lane": "FORGE_CONTROL", "batch_id": batch.get("batch_id"),
+             "question": batch.get("question"),
+             "knowledge_cutoff": batch.get("knowledge_cutoff", "UNKNOWN"),
+             "ideas": [], "cards": cards, "rejected": [],
+             "measurement_ready": len(cards), "created_at_utc": _now(),
+             "model_identity": "SUPPLIED_BY_CALLER_NOT_VERIFIED", "authorises": []}
+    return _write_batch(value, out)
+
+
+def _write_batch(value, out):
+    directory = Path(out)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / "batch.json"
+    write_once(path, (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    return {"status": "RECORDED", "path": str(path), "lane": value["lane"],
+            "ideas": len(value["ideas"]), "cards": len(value["cards"]),
+            "measurement_ready": len(value["cards"]), "authorises": []}
+
+
+def critique_request(cards, dimensions=("SCIENTIFIC", "ECONOMIC")):
+    """Two independent criticism prompts over supplied cards. No model call."""
+    need(isinstance(cards, list) and cards, "CRITIQUE_CARDS")
+    need(all(dimension in CRITIC_DIMENSIONS for dimension in dimensions), "CRITIQUE_DIMENSION")
+    body = json.dumps(cards, sort_keys=True)
+    prompts = {}
+    for dimension in dimensions:
+        focus = {"SCIENTIFIC": "measurement validity, identification, inference and the falsifier",
+                 "ECONOMIC": "economic meaning, materiality, mechanism coherence and prior knowledge",
+                 "ADVERSARIAL": "the strongest reason each card should be rejected or deferred"}[dimension]
+        prompts[dimension] = (
+            f"You are the independent {dimension.lower()} critic. Assess {focus}. "
+            "Use only the supplied cards. For every finding give: dimension, severity (HARD or SOFT), "
+            "field, quote (an exact substring of that field), problem and proposed_change. "
+            "Do not invent a card, source or fact. Do not rewrite the card. "
+            f"Cards: {body}\n"
+            "Return strict JSON: {\"findings\": [...]} and no prose.")
+    return {"schema": SCHEMA + "_CRITIQUE", "cards": len(cards), "dimensions": list(dimensions),
+            "prompts": prompts, "provider_calls": 0, "authorises": []}
+
+
+def ingest_critique(cards, reply):
+    """Validate anchored critic findings. A quote must exist in the named field."""
+    need(isinstance(cards, list) and cards, "CRITIQUE_CARDS")
+    need(isinstance(reply, dict) and isinstance(reply.get("findings"), list), "CRITIQUE_FINDINGS")
+    findings = []
+    for index, value in enumerate(reply["findings"]):
+        need(isinstance(value, dict), f"FINDING_{index}_OBJECT")
+        dimension = _text(value.get("dimension"), f"FINDING_{index}_DIMENSION", 40).upper()
+        need(dimension in CRITIC_DIMENSIONS, f"FINDING_{index}_DIMENSION")
+        severity = _text(value.get("severity"), f"FINDING_{index}_SEVERITY", 10).upper()
+        need(severity in {"HARD", "SOFT"}, f"FINDING_{index}_SEVERITY")
+        field = _text(value.get("field"), f"FINDING_{index}_FIELD", 40)
+        need(field in CARD_FIELDS + ("measurement",), f"FINDING_{index}_FIELD")
+        quote = _text(value.get("quote"), f"FINDING_{index}_QUOTE", 1200)
+        matched = None
+        for card_index, card in enumerate(cards):
+            haystack = card.get(field)
+            if field == "measurement":
+                haystack = json.dumps(haystack, sort_keys=True)
+            if isinstance(haystack, str) and quote in haystack:
+                matched = card_index
+                break
+        need(matched is not None, f"FINDING_{index}_ANCHOR_MISMATCH")
+        findings.append({"finding_id": f"F{index + 1:02d}", "card_index": matched,
+                         "dimension": dimension, "severity": severity, "field": field,
+                         "quote": quote, "problem": _text(value.get("problem"),
+                                                           f"FINDING_{index}_PROBLEM", 1200),
+                         "proposed_change": _text(value.get("proposed_change"),
+                                                   f"FINDING_{index}_CHANGE", 1200)})
+    return {"schema": SCHEMA + "_CRITIQUE_RESULT", "findings": findings,
+            "hard": sum(row["severity"] == "HARD" for row in findings),
+            "soft": sum(row["severity"] == "SOFT" for row in findings),
+            "cards": len(cards), "authorises": []}
+
+
+def refine_cards(cards, critique, revised, out, *, revision=2):
+    """Write one revised card set. Every HARD finding needs a recorded response.
+
+    A revised card is a new version. The original card bytes are kept and
+    hashed as its parent; nothing is edited in place. A response may retain a
+    finding, but it must state why. The falsifier, units and measurement plan
+    remain mandatory.
+    """
+    need(isinstance(cards, list) and cards, "REFINE_CARDS")
+    need(isinstance(critique, dict) and isinstance(critique.get("findings"), list),
+         "REFINE_CRITIQUE")
+    need(isinstance(revised, list) and len(revised) == len(cards), "REFINE_COUNT")
+    need(isinstance(revision, int) and revision >= 2, "REFINE_REVISION")
+    by_card = {}
+    by_id = {}
+    for finding in critique["findings"]:
+        by_card.setdefault(finding["card_index"], []).append(finding)
+        by_id[finding["finding_id"]] = finding
+    records = []
+    for index, value in enumerate(revised):
+        need(isinstance(value, dict), f"REVISED_{index}_OBJECT")
+        card = _card(value, index)
+        responses = value.get("responses", [])
+        need(isinstance(responses, list), f"REVISED_{index}_RESPONSES")
+        seen = set()
+        for response in responses:
+            need(isinstance(response, dict), f"REVISED_{index}_RESPONSE")
+            finding_id = _text(response.get("finding_id"), f"REVISED_{index}_FINDING_ID", 20)
+            disposition = _text(response.get("disposition"), f"REVISED_{index}_DISPOSITION", 20).upper()
+            need(disposition in {"CHANGED", "RETAINED"}, f"REVISED_{index}_DISPOSITION")
+            need(response.get("justification") or disposition == "CHANGED",
+                 f"REVISED_{index}_RETAINED_REASON")
+            _text(response.get("justification", "changed"), f"REVISED_{index}_JUSTIFICATION", 1200)
+            finding = by_id.get(finding_id)
+            if disposition == "CHANGED":
+                need(finding is not None, f"REVISED_{index}_UNKNOWN_FINDING")
+                field = finding["field"]
+                before = cards[index].get(field)
+                after = card.get(field)
+                if field == "measurement":
+                    before = json.dumps(before, sort_keys=True)
+                    after = json.dumps(after, sort_keys=True)
+                need(before != after, f"REVISED_{index}_CHANGED_WITHOUT_CHANGE:{finding_id}")
+            seen.add(finding_id)
+        required = {finding["finding_id"] for finding in by_card.get(index, [])
+                    if finding["severity"] == "HARD"}
+        missing = sorted(required - seen)
+        need(not missing, f"REVISED_{index}_HARD_UNANSWERED:{missing}")
+        unknown = sorted(seen - {finding["finding_id"] for finding in by_card.get(index, [])})
+        need(not unknown, f"REVISED_{index}_UNKNOWN_FINDING:{unknown}")
+        parent = _sha(json.dumps(cards[index], sort_keys=True))
+        records.append({"schema": SCHEMA + "_CARD_VERSION", "card": card, "version": revision,
+                        "parent_sha256": parent, "card_sha256": _sha(json.dumps(card, sort_keys=True)),
+                        "responses": responses, "authorises": []})
+    directory = Path(out)
+    directory.mkdir(parents=True, exist_ok=True)
+    value = {"schema": SCHEMA + "_REFINEMENT", "revision": revision, "cards": records,
+             "created_at_utc": _now(), "authorises": []}
+    path = directory / ("cards-v%d.json" % revision)
+    write_once(path, (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+    return {"status": "RECORDED", "path": str(path), "revision": revision,
+            "cards": len(records),
+            "hard_answered": sum(len([f for f in by_card.get(i, []) if f["severity"] == "HARD"])
+                                  for i in range(len(cards))),
+            "authorises": []}
+
+
+def mechanism_report(cards, prior_cards=(), *, duplicate_threshold=0.8, cluster_threshold=0.55):
+    """Mechanism-level duplicate and concentration report. Lexical, not semantic."""
+    import re
+    words = re.compile(r"[a-z0-9_]{3,}")
+
+    def tokens(card):
+        text = " ".join(str(card.get(key) or "") for key in ("title", "mechanism", "outcome"))
+        return set(words.findall(text.lower()))
+
+    need(isinstance(cards, list) and cards, "MECHANISM_CARDS")
+    sets = [tokens(card) for card in cards]
+    pairs = []
+    for left in range(len(cards)):
+        for right in range(left + 1, len(cards)):
+            if not sets[left] or not sets[right]:
+                continue
+            similarity = len(sets[left] & sets[right]) / len(sets[left] | sets[right])
+            if similarity >= duplicate_threshold:
+                pairs.append({"left": left, "right": right, "similarity": round(similarity, 6)})
+    prior = []
+    for card_index, card in enumerate(cards):
+        best = None
+        for prior_index, old in enumerate(prior_cards):
+            other = tokens(old)
+            if not other or not sets[card_index]:
+                continue
+            similarity = len(sets[card_index] & other) / len(sets[card_index] | other)
+            if best is None or similarity > best["similarity"]:
+                best = {"prior_index": prior_index, "title": old.get("title"),
+                        "similarity": round(similarity, 6)}
+        if best is not None and best["similarity"] >= duplicate_threshold:
+            prior.append({"card": card_index, **best})
+    parent = list(range(len(cards)))
+
+    def find(index):
+        while parent[index] != index:
+            parent[index] = parent[parent[index]]
+            index = parent[index]
+        return index
+
+    for left in range(len(cards)):
+        for right in range(left + 1, len(cards)):
+            if not sets[left] or not sets[right]:
+                continue
+            if len(sets[left] & sets[right]) / len(sets[left] | sets[right]) >= cluster_threshold:
+                parent[find(right)] = find(left)
+    groups = {}
+    for index in range(len(cards)):
+        groups.setdefault(find(index), []).append(index)
+    largest = max((len(value) for value in groups.values()), default=0)
+    return {"schema": SCHEMA + "_MECHANISM_REPORT", "cards": len(cards),
+            "duplicate_pairs": pairs, "prior_duplicates": prior,
+            "duplicate_rate": round((len({p["left"] for p in pairs} | {p["right"] for p in pairs})
+                                     / len(cards)), 6) if cards else 0.0,
+            "distinct_clusters": len(groups),
+            "largest_cluster_share": round(largest / len(cards), 6) if cards else 0.0,
+            "note": ("Lexical proximity only. Two different labels can share a mechanism and one "
+                     "label can contain distinct mechanisms; a human cluster remains necessary."),
+            "authorises": []}
 
 
 def cohen_kappa(labels_a, labels_b):
