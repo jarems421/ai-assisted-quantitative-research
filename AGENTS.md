@@ -29,6 +29,11 @@
 - `pit-verify` re-derives dataset identity: fixture, source, licence, universe, policy, defects and version must equal the hashed spec. A slice copies and verifies the parent custody record and inherits parent quality; a failed parent blocks the handoff. Under `INGESTED_AT`, a row is available only when it was actually ingested, and a target is realised no earlier than its price was available.
 - Tests: `tests/test_operational_integration_v1.py` is reviewed in `tests/offline_inventory.json`. `python -s` is required on a Windows host with a user-site `glcontext`; the guard is not weakened.
 
+## Verification performance V001: fast development checks (2026-12-10)
+
+- `docs/verification_performance_v001.md`; `tools/test_timings.py` profiles reviewed tests and `tools/dev_checks.py` runs the same 56 reviewed offline modules in isolated parallel processes. `dev_checks` does **not** apply the offline guard and is not acceptance. Release still requires the sequential guarded `python -s -m src.research.offline_checks` and `python -s -m src.research.public_checks`.
+- Do not remove tests, exclusions, platform assurance or the guard to make the fast path shorter. Do not cite a `dev_checks` pass as verification. The review inventory remains the source of truth, and both tools apply its declared exclusions.
+
 ## Crucible V001: frozen investigation runner (2026-12-09)
 
 - `docs/crucible_v001.md`; code `src/research/crucible_v1/` (`python -m src.research.crucible_v1 plan|run|verify|demo`). One strict `CRUCIBLE_INVESTIGATION_SPEC_V001`, one hashed dataset, one of OLS / LOGIT / DIFF_IN_MEANS, and one write-once result. The plan binds the exact spec and dataset bytes; `run` refuses a changed dataset or an existing result. `verify --rerun` recomputes the frozen plan and compares the result hash.

@@ -54,6 +54,7 @@ All runs used `python -s` on Windows, with a temporary output root outside the r
 | Rehearsal | Experiments | Configurations | Result | Duration |
 | --- | --- | --- | --- | --- |
 | Demo, positive and negative paths | 3 | 24 | PBO PASS 0.4 on EXP-A/EXP-B; EXP-C `NOT_COMPUTED` group and not a candidate; confirmation `CONFIRMED`; Battle `FROZEN` | ~10 s |
+| Pilot-scale rehearsal | 10 | 53 | PBO PASS 0.3 on 7 columns and 0.0 on 3; 6 candidates; 0 eligible (`POSITIVE_BUT_NOT_DEFLATED`); no confirmation | 25 s |
 | Scale rehearsal | 50 | 238 | 50 terminal experiments; PBO PASS 0.0 on 30 and 15 columns; 25 candidates; 0 eligible (`POSITIVE_BUT_NOT_DEFLATED`); no confirmation | 155 s |
 | 100-experiment attempt | 100 | — | Refused `MAX_STAGE_RUNS`: the reviewed cap is 300 stage runs and 100 experiments need at least 300 before tuning or cost variants | 10 s |
 
@@ -63,13 +64,21 @@ The 3-experiment demo also covers a weak strategy (`EXP-C`), a separate family, 
 
 ## 5. Recorded verification
 
-The exact state and full-suite results are recorded in `reports/implementation_v001/VERIFICATION.md` after the final acceptance run. Focused results before that run:
+Acceptance run on commit `89c8c74`, Windows, `python -s`, 2026-12-10:
 
-- `tests.test_lab_v1 tests.test_whetstone_v1 tests.test_operational_integration_v1 tests.test_intelligence_v1 tests.test_pit_dataset_v1 tests.test_investigation_handoff_v1 tests.test_evidence_plan_v1 tests.test_dataset_custody_v1 tests.test_study_readiness_tiers tests.test_battle_v2 tests.test_battle_v1 tests.test_armoury_v1 tests.test_search_v1` — **PENDING** in the final table.
-- Inventory validation: 126 entries, 1,799 declared tests, exit 0.
-- Docs index: 290 documents.
-- Demo: exit 0, `CONFIRMED`, `FROZEN`.
-- 50-experiment rehearsal: exit 0, 238 configurations.
+| Command | Result | Wall time |
+| --- | --- | --- |
+| `python -s -m src.research.offline_checks` | **732 tests, OK**, 0 failures, 0 skipped, 11 declared exclusions, 0 forbidden operations | 2021.6 s |
+| `python -s -m src.research.public_checks` | **521 tests, OK** | 625.8 s |
+| Focused 13-module suite (before the final demo change) | 222 tests, OK | 107.1 s |
+| Inventory validation (`--inventory`) | exit 0, 126 entries, 1,799 declared tests | ~1 s |
+| Docs index | 290 documents | ~1 s |
+| Demo | exit 0, `CONFIRMED`, `FROZEN` | ~10 s |
+| 50-experiment rehearsal | exit 0, 238 configurations | 155 s |
+
+The 732 run count and the 11 exclusions equal the 743 declared `additional` tests. The guard was not changed. Public checks passed after the documentation index rebuild.
+
+Performance work after this acceptance run adds development tooling only. It does not change the guarded suite. The timing and the before/after record are in `docs/verification_performance_v001.md`.
 
 ## 6. Environment discrepancy
 

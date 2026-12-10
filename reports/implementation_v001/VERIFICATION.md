@@ -1,5 +1,14 @@
 # Lab scientific corrections: implementation and verification report
 
+> **Integration note (2026-12-10).** This is workstream A's report for branch
+> `work/lab-scientific-corrections-v2`. It records that branch's state and its
+> full-suite results. After integration, the demo uses a separate PBO family for
+> `EXP-C` (the weak strategy), the final DSR uses the family's cross-trial Sharpe
+> dispersion, and a 50-experiment rehearsal has run. The authoritative integrated
+> state and the final acceptance results are in
+> `reports/implementation_v001/INTEGRATION_VERIFICATION.md`. The results below are
+> not a verification of the integrated branch.
+
 **2026-12-10. Branch `work/lab-scientific-corrections-v2`, based on `accc25d`. Worktree `C:/Users/runni/quant-lab-scientific-corrections`. No push to `main`. No live data, provider call, order or campaign authority.**
 
 ## Scope
@@ -16,7 +25,7 @@ This workstream owns the scientific engine and campaign execution path. It does 
 | Confirmation procedure | `src/research/lab_v1/driver.py`, `campaign.py` | Freezes `RETUNE_EACH_CONFIRMATION_FOLD` and `FIRST_ELIGIBLE_IN_DECLARED_ORDER`. Retunes each confirmation fold on its training rows and writes `model.per_fold`. Fixed-model candidates keep their declared model. |
 | Target-horizon purge | `src/research/whetstone_v1/tuning.py` | Inner tuning gap is `embargo_days + target_horizon_days + 1`; result records `inner_purge_days`. |
 | Status checks | `src/research/lab_v1/campaign.py` | Checks PBO result bodies and campaign screen, candidate group membership, final spec/result ownership and trial count, confirmation candidate, ranges, per-fold parameters, classifications and handoff hash. |
-| Demo | `src/research/lab_v1/__main__.py` | Three comparable strategies: EXP-A and EXP-B pass, EXP-C completes Temper but fails deflation. One PBO group contains all three. Adds `maximum_pbo` for the fail path. |
+| Demo | `src/research/lab_v1/__main__.py` | Three strategies: EXP-A and EXP-B pass, EXP-C completes Temper but fails deflation. In the integrated demo EXP-C uses a different portfolio rule and is a separate PBO family. Adds `maximum_pbo` for the fail path. |
 | Inventory | `tests/offline_inventory.json` | Declared lists and reasons match 35 Lab tests and 11 Whetstone tests. |
 | Tests | `tests/test_lab_v1.py` | Adds grouped PBO, failed-variant inclusion, candidate PBO eligibility, PBO screen and block, final trial count, swapped-final and changed-PBO/confirmation tamper refusal, confirmation gap and inner purge coverage. |
 | Documentation | `docs/lab_v1.md`, `reports/implementation_v001/READINESS.md`, `AGENTS.md` | PBO, DSR, purge, confirmation and readiness updated. |

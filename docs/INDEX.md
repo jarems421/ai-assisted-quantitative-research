@@ -2,7 +2,7 @@
 
 # Documentation index
 
-290 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+291 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 35 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 36 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -88,6 +88,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Source Retrieval V001](source_retrieval_v001.md) | — | Source Retrieval V001 runs one bounded, owner-authorised retrieval attempt for exact HTTPS URLs. Each attempt leaves durable provenance and one immutable result. It is the first component of Research OS's... |
 | [Source-search offline validation V001](source_search_offline_v001.md) | — | src/research/source_search_v1/ inspects already supplied bytes. It has no dispatcher, HTTP client, subprocess, filesystem writer, credential reader or provider SDK. The unused authorised Codex probe remains unused. No... |
 | [Temper V001: cost-aware cross-sectional backtest](temper_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO FORECAST OR INVESTMENT ADVICE. |
+| [Verification performance V001: profile, parallel development checks and limits](verification_performance_v001.md) | 2026-12-10 | 2026-12-10. DEVELOPMENT TOOLING. THE GUARDED SUITE IS UNCHANGED. NO TEST WAS REMOVED, SKIPPED OR WEAKENED. |
 | [Whetstone V001: walk-forward predictive evaluation](whetstone_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO PORTFOLIO OR TRADING CLAIM. |
 
 **Earlier versions:**
