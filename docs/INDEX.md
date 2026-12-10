@@ -2,7 +2,7 @@
 
 # Documentation index
 
-282 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+283 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 27 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 28 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -64,6 +64,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Crucible V001: one frozen, reproducible investigation](crucible_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, CAMPAIGN OR DOWNSTREAM AUTHORITY. |
 | [Jev navigation: TypeSafe adapter and Quarry integration V001](jev_navigation_provider_v001.md) | 2026-10-25 | 2026-10-25. Additive integration over main 78d3f7c and Quarry PR A. No research provider or source was called. No live permission, effectiveness result, M/H decision, campaign or study activation follows from this code... |
 | [Jev Research Navigation V001](jev_navigation_v001.md) | 2026-10-24 | 2026-10-24 · Offline, read-only navigation; no provider activated. The owner's strategic direction replaces Jev's former shadow-critic role with three bounded classification tasks. Scientific criticism remains... |
+| [Lab V001: one bounded campaign with durable accounting](lab_v1.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO ACQUISITION, PROVIDER CALL, ORDER OR AUTHORITY. |
 | [Research Loop V001: one approved adaptive chain](loop_v001.md) | 2026-12-09 | 2026-12-09 · Offline, synthetic and retrospective only in the committed tests. No provider call, real data, training, order or capital. |
 | [Nexus capabilities observed for Research OS v1](nexus_capabilities.md) | 2026-10-11 | Current direction: governing roadmap. This inventory records observed surfaces, not certification. Phase 3D permits only a disabled local adapter interface; no remote Nexus/Aurora call or EXP004 resume. |
 | [Offline CI coverage and maintainability review](offline_ci_hardening.md) | — | Review baseline: <hash>, fetched main, the merge of PR #14 after merged PRs #11–#13. Work is isolated on codex/offline-ci-hardening; the separate N1 owner-setup branch is preserved. This work changes engineering checks... |

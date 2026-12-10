@@ -6,6 +6,15 @@
 - The `--owner` value is an attestation, not authentication or a human signature. Never draft or complete an owner review, Study packet, M/H decision or campaign authorisation for it. The runner does not retrieve data, call a model or provider, place an order, change a campaign, approve a study or promote a result; it returns an association only, with `authorises: []` and no causal claim.
 - The point-in-time check trusts supplied timestamps and only excludes clearly future rows. It does not certify publication time, population completeness or economic meaning. Synthetic and retrospective results stay labelled and cannot become live evidence by renaming. The tests use synthetic fixtures only.
 
+## Lab V001: one bounded campaign with durable accounting (2026-12-09)
+
+- `docs/lab_v1.md`; code `src/research/lab_v1/` (`dataset-build|dataset-verify|dataset-slice|check|run|status|report|ledger|memory|demo|doctor`). One campaign binds one verified dataset manifest, declared Crucible/Whetstone/Temper specs, a selection policy, a trial budget and one optional confirmation dataset under one `plan_sha256`.
+- The dataset builder refuses duplicate keys, future-dated availability, non-finite prices and an undeclared licence, and writes the panel once. A slice keeps the parent hash. No acquisition, vendor call, credential or model call is used. The manifest certifies bytes, never vendor completeness, delisting or economic meaning.
+- Every executed stage run is appended to a hash-chained trial ledger, including errors and repeats. The ledger count is the multiple-testing count. `FIXED` keeps declaration order; `ADAPTIVE_UCB1` only reorders declared experiments from ledger pass/fail history and never invents a hypothesis, feature, model, portfolio or cost level.
+- A positive Temper result is a candidate, not a finding. One create-once confirmation run on a disjoint later dataset may mark it `CONFIRMED` or `REJECTED`. It is not a forecast, an edge or an order.
+- Memory is a derived, read-only index over Armoury and ledger records with deterministic lexical/tag/recency ranking; it cannot change a record. Jev and future retrieval layers may read this interface but are not in the campaign path and never choose an experiment.
+- Scout V001 in this package is provider-agnostic: two prompts (diverge 6-8, measure 2-4), a mandatory measurement plan and a two-rater kappa evaluation. It calls no model. A measurement-ready card is not a scientific claim.
+
 ## Whetstone V001: walk-forward predictive evaluation (2026-12-09)
 
 - `docs/whetstone_v001.md`; code `src/research/whetstone_v1/` (`plan|run|verify|demo`). Explicit folds, a calendar embargo, train-only scaling and fitting, a train-mean baseline, per-period rank IC and a fixed model. No test row is used to fit a scaler, model or hyperparameter. A fold that misses its minimum refuses; it is never dropped.

@@ -115,10 +115,15 @@ def validate_spec(spec):
     number(c["commission_bps"], "COMMISSION_BPS", low=0, high=1000)
     number(c["slippage_bps"], "SLIPPAGE_BPS", low=0, high=1000)
     number(c["short_borrow_bps_per_year"], "BORROW_BPS", low=0, high=100000)
-    e = exact(spec["evaluation"], {"annualization", "risk_free_rate", "trials"}, "EVALUATION")
+    e = spec["evaluation"]
+    need(isinstance(e, dict), "EVALUATION")
+    need(set(e) <= {"annualization", "risk_free_rate", "trials", "trial_sharpe_sd"}, "EVALUATION")
+    need({"annualization", "risk_free_rate", "trials"} <= set(e), "EVALUATION")
     integer(e["annualization"], "ANNUALIZATION", low=1, high=366)
     number(e["risk_free_rate"], "RISK_FREE", low=-0.2, high=0.3)
     integer(e["trials"], "TRIALS", low=1, high=100000)
+    if "trial_sharpe_sd" in e:
+        number(e["trial_sharpe_sd"], "TRIAL_SHARPE_SD", low=0, high=100)
     pit = exact(spec["point_in_time"], {"mode", "available_at"}, "POINT_IN_TIME")
     need(pit["mode"] in {"RETROSPECTIVE", "ENFORCED"}, "POINT_IN_TIME_MODE")
     if pit["mode"] == "ENFORCED":

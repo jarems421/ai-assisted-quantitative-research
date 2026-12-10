@@ -179,6 +179,7 @@ def validate_spec(spec):
     if i["covariance"] == "HAC":
         integer(i["hac_lags"], "HAC_LAGS", low=1, high=1000)
         need(v["time"] is not None, "HAC_NEEDS_TIME")
+        need(spec["design"] == "TIME_SERIES", "HAC_REQUIRES_TIME_SERIES")
     else:
         need(i["hac_lags"] is None, "HAC_LAGS_ONLY_FOR_HAC")
     if i["covariance"] == "CLUSTER":

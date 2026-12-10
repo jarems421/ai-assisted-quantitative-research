@@ -1,0 +1,235 @@
+"""Point-in-time dataset registry and deterministic panel builder.
+
+The builder is the only place where raw rows become an analysis panel. It
+refuses duplicate keys, non-finite prices, future-dated availability and an
+undeclared licence. It writes the panel and manifest once; a byte change
+refuses.
+
+No network, vendor call or credential is used here.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import math
+import re
+from datetime import date, datetime, timezone
+from pathlib import Path
+
+from src.research.artifact_v1 import hash_file, read_json, write_once
+
+from . import DATASET_SCHEMA, LabError, need
+
+ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$")
+FIXTURES = {"SYNTHETIC", "PUBLIC", "LICENSED", "RETROSPECTIVE"}
+KINDS = {"SYNTHETIC_FIXTURE", "PUBLIC_DOCUMENT", "PUBLIC_MARKET", "LICENSED_VENDOR", "UNKNOWN"}
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _date(value, where):
+    text = (value or "").strip()
+    try:
+        return date.fromisoformat(text[:10]).isoformat()
+    except ValueError as error:
+        raise LabError(f"{where}: expected YYYY-MM-DD") from error
+
+
+def _text(value, where, limit=500):
+    need(isinstance(value, str) and value.strip(), f"{where}: required text")
+    need(len(value) <= limit, f"{where}: too long")
+    return value.strip()
+
+
+def _float(value, where):
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as error:
+        raise LabError(f"{where}: not numeric") from error
+    need(math.isfinite(number), f"{where}: non-finite")
+    return number
+
+
+def _meta(value):
+    need(isinstance(value, dict), "META_OBJECT")
+    need(value.get("schema") == "LAB_DATASET_META_V001", "META_SCHEMA")
+    need(ID.fullmatch(value.get("dataset_id", "")), "DATASET_ID")
+    need(value.get("fixture") in FIXTURES, "FIXTURE")
+    source = value.get("source")
+    need(isinstance(source, dict), "SOURCE")
+    need(source.get("kind") in KINDS, "SOURCE_KIND")
+    _text(source.get("name"), "SOURCE_NAME")
+    _text(source.get("licence"), "SOURCE_LICENCE")
+    _text(source.get("received_at"), "SOURCE_RECEIVED_AT", 40)
+    columns = value.get("columns")
+    need(isinstance(columns, dict), "COLUMNS")
+    for key in ("date", "entity", "price"):
+        _text(columns.get(key), f"COLUMNS_{key.upper()}", 80)
+    universe = value.get("universe")
+    need(isinstance(universe, dict), "UNIVERSE")
+    _text(universe.get("description"), "UNIVERSE_DESCRIPTION", 1000)
+    need(universe.get("survivorship") in {"POINT_IN_TIME", "UNKNOWN"}, "SURVIVORSHIP")
+    need(isinstance(value.get("known_defects"), list), "KNOWN_DEFECTS")
+    need(all(isinstance(x, str) and len(x) <= 500 for x in value["known_defects"]), "KNOWN_DEFECT_TEXT")
+    return value
+
+
+def build(raw_path, meta_path, out_dir):
+    """Validate raw rows, write one canonical panel and its manifest."""
+    raw_path, out_dir = Path(raw_path), Path(out_dir)
+    meta = _meta(read_json(meta_path))
+    columns = meta["columns"]
+    date_col, entity_col, price_col = columns["date"], columns["entity"], columns["price"]
+    available_col = columns.get("available_at")
+    try:
+        text = raw_path.read_text(encoding="utf-8-sig")
+    except OSError as error:
+        raise LabError(f"RAW_READ:{raw_path.name}") from error
+    reader = csv.DictReader(io.StringIO(text))
+    header = reader.fieldnames or []
+    need(header, "RAW_HEADER")
+    required = [date_col, entity_col, price_col] + ([available_col] if available_col else [])
+    missing = [name for name in required if name not in header]
+    need(not missing, f"RAW_COLUMNS:{missing}")
+    need(len(set(header)) == len(header), "RAW_DUPLICATE_HEADER")
+
+    rows, seen, entities = [], set(), set()
+    for index, row in enumerate(reader, 2):
+        when = _date(row.get(date_col), f"ROW_{index}_DATE")
+        entity = _text(row.get(entity_col), f"ROW_{index}_ENTITY", 80)
+        price = _float(row.get(price_col), f"ROW_{index}_PRICE")
+        need(price > 0, f"ROW_{index}_PRICE_NONPOSITIVE")
+        if available_col:
+            available = _date(row.get(available_col), f"ROW_{index}_AVAILABLE")
+            need(available <= when, f"ROW_{index}_FUTURE_AVAILABLE")
+        key = (when, entity)
+        need(key not in seen, f"ROW_{index}_DUPLICATE_KEY:{when}:{entity}")
+        seen.add(key)
+        entities.add(entity)
+        rows.append(row)
+
+    need(len(rows) >= 20, "PANEL_TOO_SHORT")
+    need(len(entities) >= 2, "PANEL_TOO_FEW_ENTITIES")
+    rows.sort(key=lambda r: (r[date_col], r[entity_col]))
+    out_dir.mkdir(parents=True, exist_ok=True)
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=header, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    panel = (buffer.getvalue()).encode("utf-8")
+    panel_path = out_dir / "panel.csv"
+    write_once(panel_path, panel)
+    dates = [row[date_col] for row in rows]
+    manifest = {
+        "schema": DATASET_SCHEMA,
+        "dataset_id": meta["dataset_id"],
+        "version": _text(meta.get("version", "001"), "VERSION", 40),
+        "fixture": meta["fixture"],
+        "source": meta["source"],
+        "licence": meta["source"]["licence"],
+        "columns": columns,
+        "universe": meta["universe"],
+        "range": {"start": min(dates), "end": max(dates)},
+        "rows": len(rows),
+        "entities": len(entities),
+        "panel": panel_path.name,
+        "sha256": hashlib.sha256(panel).hexdigest(),
+        "builder": {"name": "lab_v1.dataset", "version": "001", "rule": "SORT_AND_VERIFY_ONLY"},
+        "known_defects": meta["known_defects"],
+        "created_at_utc": _now(),
+        "authorises": [],
+    }
+    manifest_path = out_dir / "manifest.json"
+    write_once(manifest_path, (__import__("json").dumps(manifest, indent=2, sort_keys=True) + "\n").encode())
+    return manifest, manifest_path
+
+
+def _panel_facts(header, rows, columns):
+    """Validate panel rows and return actual count, entities and date range."""
+    date_col, entity_col, price_col = columns["date"], columns["entity"], columns["price"]
+    available_col = columns.get("available_at")
+    need(header, "PANEL_HEADER")
+    required = [date_col, entity_col, price_col] + ([available_col] if available_col else [])
+    missing = [name for name in required if name not in header]
+    need(not missing, f"PANEL_COLUMNS:{missing}")
+    seen, entities, dates = set(), set(), []
+    for index, row in enumerate(rows, 2):
+        when = _date(row.get(date_col), f"PANEL_ROW_{index}_DATE")
+        entity = _text(row.get(entity_col), f"PANEL_ROW_{index}_ENTITY", 80)
+        price = _float(row.get(price_col), f"PANEL_ROW_{index}_PRICE")
+        need(price > 0, f"PANEL_ROW_{index}_PRICE_NONPOSITIVE")
+        if available_col:
+            available = _date(row.get(available_col), f"PANEL_ROW_{index}_AVAILABLE")
+            need(available <= when, f"PANEL_ROW_{index}_FUTURE_AVAILABLE")
+        key = (when, entity)
+        need(key not in seen, f"PANEL_ROW_{index}_DUPLICATE_KEY:{when}:{entity}")
+        seen.add(key)
+        entities.add(entity)
+        dates.append(when)
+    need(dates, "PANEL_EMPTY")
+    return {"rows": len(rows), "entities": len(entities), "start": min(dates), "end": max(dates)}
+
+
+def verify(manifest_path):
+    """Recompute the panel hash and every structural fact. Read-only."""
+    manifest_path = Path(manifest_path)
+    manifest = read_json(manifest_path)
+    need(isinstance(manifest, dict) and manifest.get("schema") == DATASET_SCHEMA, "MANIFEST_SCHEMA")
+    panel = manifest_path.parent / manifest["panel"]
+    need(panel.is_file(), "PANEL_MISSING")
+    need(hash_file(panel) == manifest["sha256"], "PANEL_HASH_MISMATCH")
+    with panel.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        header = reader.fieldnames or []
+        rows = list(reader)
+    facts = _panel_facts(header, rows, manifest["columns"])
+    need(facts["rows"] == manifest["rows"], "ROW_COUNT_MISMATCH")
+    need(facts["entities"] == manifest["entities"], "ENTITY_COUNT_MISMATCH")
+    need(facts["start"] == manifest["range"]["start"] and facts["end"] == manifest["range"]["end"],
+         "RANGE_MISMATCH")
+    return {"status": "VERIFIED", "dataset_id": manifest["dataset_id"],
+            "sha256": manifest["sha256"], "rows": facts["rows"],
+            "entities": facts["entities"], "range": {"start": facts["start"], "end": facts["end"]},
+            "fixture": manifest["fixture"], "authorises": []}
+
+
+def slice_panel(manifest_path, start, end, out_dir):
+    """Write one date slice of a verified panel under the same manifest terms.
+
+    This is how a selection period and a confirmation period stay separate but
+    traceable. The slice is synthetic or retrospective exactly as its parent.
+    """
+    verified = verify(manifest_path)
+    manifest = read_json(Path(manifest_path))
+    start, end = _date(start, "SLICE_START"), _date(end, "SLICE_END")
+    need(start <= end, "SLICE_ORDER")
+    need(start >= verified["range"]["start"] and end <= verified["range"]["end"], "SLICE_OUTSIDE_PARENT")
+    panel = Path(manifest_path).parent / manifest["panel"]
+    with panel.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        header = reader.fieldnames or []
+        rows = [row for row in reader if start <= row[manifest["columns"]["date"]] <= end]
+    need(len(rows) >= 10, "SLICE_TOO_SHORT")
+    facts = _panel_facts(header, rows, manifest["columns"])
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=header, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    raw = buffer.getvalue().encode()
+    path = out_dir / "panel.csv"
+    write_once(path, raw)
+    child = dict(manifest)
+    child.update({"dataset_id": f"{manifest['dataset_id']}-{facts['start']}-{facts['end']}",
+                  "range": {"start": facts["start"], "end": facts["end"]}, "rows": facts["rows"],
+                  "entities": facts["entities"],
+                  "panel": path.name, "sha256": hashlib.sha256(raw).hexdigest(),
+                  "created_at_utc": _now(), "parent": manifest["sha256"]})
+    child_path = out_dir / "manifest.json"
+    write_once(child_path, (__import__("json").dumps(child, indent=2, sort_keys=True) + "\n").encode())
+    verify(child_path)
+    return child, child_path

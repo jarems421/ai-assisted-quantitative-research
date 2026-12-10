@@ -44,6 +44,8 @@ def _order(vectors, spec):
     """Sort by the declared time; HAC requires one ordered series with unique times."""
     v = spec["variables"]
     n = len(vectors["outcome"])
+    if spec["inference"]["covariance"] == "HAC":
+        need(spec["design"] == "TIME_SERIES", "HAC_REQUIRES_TIME_SERIES")
     if not v["time"]:
         return np.arange(n), {"ordered_by_time": False}
     order = sorted(range(n), key=lambda i: (vectors["time"][i], i))

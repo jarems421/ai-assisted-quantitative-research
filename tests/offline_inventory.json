@@ -2422,5 +2422,38 @@
       "DocsIndexTests.test_repository_index_is_current_and_complete",
       "DocsIndexTests.test_search_ranks_title_matches_and_finds_body_text"
     ]
+  },
+  "tests/test_lab_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Lab V001: one bounded campaign on temporary synthetic fixtures. Dataset builder and tamper refusal, hash-chained trial ledger, fixed and adaptive declared-order policies, derived memory query, provider-free measurement-first Scout, one-approval campaign and one disjoint confirmation run. No real data, provider call, capital or order.",
+    "declared_tests": [
+      "CampaignTests.test_demo_end_to_end",
+      "CampaignTests.test_panel_hac_is_refused_by_the_contract",
+      "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
+      "DatasetTests.test_build_and_verify",
+      "DatasetTests.test_duplicate_key_refused",
+      "DatasetTests.test_future_availability_refused",
+      "DatasetTests.test_slice_after_parent",
+      "DatasetTests.test_slice_refuses_tampered_parent",
+      "DatasetTests.test_tamper_refused",
+      "DatasetTests.test_tampered_range_refused",
+      "DeflatedSharpeTests.test_paper_example",
+      "DeflatedSharpeTests.test_unknown_dispersion_is_labelled",
+      "InferenceGuardTests.test_panel_hac_is_refused",
+      "LedgerTests.test_append_count_and_verify",
+      "LedgerTests.test_fields_refused",
+      "LedgerTests.test_tamper_refused",
+      "MemoryTests.test_fingerprint_is_stable",
+      "MemoryTests.test_query_and_brief",
+      "PolicyTests.test_adaptive_explores_unseen_first_and_is_deterministic",
+      "PolicyTests.test_adaptive_ranks_a_passing_family_first",
+      "PolicyTests.test_fixed_preserves_order",
+      "PolicyTests.test_policy_never_invents",
+      "ScoutTests.test_ingest_requires_measurement",
+      "ScoutTests.test_kappa",
+      "ScoutTests.test_placeholder_measurement_is_refused",
+      "ScoutTests.test_prompts_include_memory"
+    ]
   }
 }

@@ -164,27 +164,52 @@ def _drawdown(equity):
     return float(np.min(equity / peak - 1))
 
 
-def _deflated_sharpe(returns, trials):
-    from scipy.stats import kurtosis, norm, skew
+def deflated_sharpe_from_moments(sr, periods, skewness, kurt, trials, sigma_sr=None):
+    """Bailey/Lopez de Prado (2014) DSR from per-period moments.
+
+    ``sigma_sr`` is the standard deviation of the Sharpe ratios across the
+    trials actually inspected, in the same per-period units as ``sr``. When it
+    is missing, the null standard error of the Sharpe estimator is used and the
+    result is labelled as an approximation, not a trial-calibrated DSR.
+    """
+    from scipy.stats import norm
+    need(periods > 2, "TOO_FEW_RETURN_DAYS")
+    need(math.isfinite(float(sr)) and math.isfinite(float(skewness)) and math.isfinite(float(kurt)),
+         "NONFINITE_MOMENT")
+    need(isinstance(trials, int) and trials >= 1, "TRIAL_COUNT")
+    variance = (1 - skewness * sr + (kurt - 1) / 4 * sr ** 2) / (periods - 1)
+    if variance <= 0:
+        return {"status": "UNDEFINED_VARIANCE", "dsr": None, "sr_daily": sr}
+    euler = 0.5772156649015329
+    basis = "DECLARED_TRIAL_DISPERSION"
+    if trials <= 1:
+        sr0 = 0.0
+        basis = "SINGLE_TRIAL_NO_DEFLATION"
+        used_sigma = 0.0
+    else:
+        bracket = ((1 - euler) * norm.ppf(1 - 1 / trials)
+                   + euler * norm.ppf(1 - 1 / (trials * math.e)))
+        used_sigma = float(sigma_sr) if sigma_sr is not None and math.isfinite(float(sigma_sr)) else 0.0
+        if used_sigma <= 0:
+            used_sigma = math.sqrt((1 + 0.5 * sr ** 2) / (periods - 1))
+            basis = "NULL_ESTIMATOR_APPROXIMATION"
+        sr0 = used_sigma * bracket
+    dsr = float(norm.cdf((sr - sr0) / math.sqrt(variance)))
+    return {"status": "COMPUTED", "sr_daily": float(sr), "sr0_daily": float(sr0), "dsr": dsr,
+            "skew": float(skewness), "kurtosis": float(kurt), "trials": trials,
+            "sigma_sr_daily": used_sigma, "deflation_basis": basis,
+            "note": "Bailey/Lopez de Prado deflated Sharpe; PBO is not computed here."}
+
+
+def _deflated_sharpe(returns, trials, sigma_sr=None):
+    from scipy.stats import kurtosis, skew
     need(len(returns) > 2, "TOO_FEW_RETURN_DAYS")
     mean, sd = float(np.mean(returns)), float(np.std(returns, ddof=1))
     if sd <= 0:
         return {"status": "UNDEFINED_CONSTANT_RETURN", "dsr": None, "sr_daily": None}
     sr = mean / sd
-    skewness, kurt = float(skew(returns)), float(kurtosis(returns, fisher=False))
-    variance = (1 - skewness * sr + (kurt - 1) / 4 * sr ** 2) / (len(returns) - 1)
-    if variance <= 0:
-        return {"status": "UNDEFINED_VARIANCE", "dsr": None, "sr_daily": sr}
-    euler = 0.5772156649015329
-    if trials <= 1:
-        sr0 = 0.0
-    else:
-        sr0 = ((1 - euler) * norm.ppf(1 - 1 / trials)
-               + euler * norm.ppf(1 - 1 / (trials * math.e)))
-    dsr = float(norm.cdf((sr - sr0) / math.sqrt(variance)))
-    return {"status": "COMPUTED", "sr_daily": sr, "sr0_daily": sr0, "dsr": dsr,
-            "skew": skewness, "kurtosis": kurt, "trials": trials,
-            "note": "Bailey/Lopez de Prado deflated Sharpe approximation; PBO is not computed."}
+    return deflated_sharpe_from_moments(sr, len(returns), float(skew(returns)),
+                                        float(kurtosis(returns, fisher=False)), trials, sigma_sr)
 
 
 def _metrics(daily, equity, spec, turnover, exposure):
@@ -214,7 +239,8 @@ def _metrics(daily, equity, spec, turnover, exposure):
         "gross_exposure_mean": float(np.mean([x["gross"] for x in exposure])) if exposure else None,
         "net_exposure_mean": float(np.mean([x["net"] for x in exposure])) if exposure else None,
         "short_exposure_mean": float(np.mean([x["short"] for x in exposure])) if exposure else None,
-        "deflated_sharpe": _deflated_sharpe(np.asarray(daily), spec["evaluation"]["trials"]),
+        "deflated_sharpe": _deflated_sharpe(np.asarray(daily), spec["evaluation"]["trials"],
+                                            spec["evaluation"].get("trial_sharpe_sd")),
         "pbo": "NOT_COMPUTED",
     }
 

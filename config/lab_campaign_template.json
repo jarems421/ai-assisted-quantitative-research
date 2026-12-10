@@ -1,0 +1,33 @@
+{
+  "schema": "LAB_CAMPAIGN_V001",
+  "campaign_id": "LAB-PILOT-001",
+  "fixture": "RETROSPECTIVE",
+  "question": "State the one question this campaign tests.",
+  "dataset": {
+    "manifest": "data/selection/manifest.json",
+    "sha256": "REPLACE_WITH_THE_SELECTION_PANEL_SHA256"
+  },
+  "selection": {
+    "policy": "FIXED"
+  },
+  "experiments": [
+    {
+      "id": "EXP-001",
+      "hypothesis_id": "HYP-001",
+      "family": "FAMILY_NAME",
+      "specs": {
+        "crucible": "specs/crucible-001.json",
+        "whetstone": "specs/whetstone-001.json",
+        "temper": "specs/temper-001.json"
+      }
+    }
+  ],
+  "rules": {
+    "max_experiments": 10,
+    "max_stage_runs": 30,
+    "confirmation": {
+      "enabled": true,
+      "manifest": "data/confirmation/manifest.json"
+    }
+  }
+}
