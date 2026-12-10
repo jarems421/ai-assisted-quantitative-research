@@ -29,9 +29,12 @@ CLAIM_TYPES = {"DOCUMENTARY", "REFORMULATED", "REGISTERED_PANEL"}
 ROLES = {"PREDICTOR", "OUTCOME", "CONTEXT"}
 STATUSES = {"AVAILABLE", "UNCONFIRMED", "BLOCKED", "MISSING"}
 MODES = {"EXPLORATORY", "CONFIRMATORY"}
+REVIEW_STATUSES = {"VERIFIED", "PASS", "FAIL", "NOT_REVIEWED"}
+REVIEWERS = {"HUMAN", "SOFTWARE"}
 PLACEHOLDERS = {"", "UNKNOWN", "TBD", "N/A", "NONE", "PLACEHOLDER"}
-# One tier definition, shared with the Level A verifier.
-from src.research.study_readiness_v1.gate import REVIEW_TIERS as TIER_CHECKS
+# One tier definition, shared with the Level A verifier. Three named tiers
+# replace the two-mode shorthand. The exploratory check set is unchanged.
+from src.research.study_readiness_v1 import tiers as T
 # A registered panel field is not a novel predictor. The screen checks that the
 # object can be measured; it does not judge novelty and does not certify M.
 M_FULL_SIX = ("distinctive_predictor", "meaning_and_units", "separate_outcome", "valid_join",
@@ -100,6 +103,17 @@ def _request(value):
     need(dataset.get("role") in ("SELECTION", "CONFIRMATION"), "DATASET_ROLE")
     review = value.get("review")
     need(isinstance(review, dict) and review.get("mode") in MODES, "REVIEW_MODE")
+    records = review.get("records", [])
+    need(isinstance(records, list), "REVIEW_RECORDS")
+    for index, row in enumerate(records):
+        need(isinstance(row, dict) and set(row) == {"check", "status", "reviewer_kind", "reviewer"},
+             f"REVIEW_RECORD_{index}_FIELDS")
+        _text(row.get("check"), f"REVIEW_RECORD_{index}_CHECK", 80)
+        need(row.get("status") in REVIEW_STATUSES, f"REVIEW_RECORD_{index}_STATUS")
+        need(row.get("reviewer_kind") in REVIEWERS, f"REVIEW_RECORD_{index}_REVIEWER_KIND")
+        if row.get("reviewer_kind") == "HUMAN":
+            # A named human. The record is supplied, never drafted here.
+            _declared(row.get("reviewer"), f"REVIEW_RECORD_{index}_REVIEWER", 120)
     specs = value.get("specs")
     need(isinstance(specs, dict) and set(specs) == {"crucible", "whetstone", "temper"}, "SPECS")
     for key, relative in specs.items():
@@ -107,22 +121,32 @@ def _request(value):
     return value
 
 
-def m_profile(claim):
-    """Declare what measurement review the claim needs. Never a pass."""
+def m_profile(claim, records=None):
+    """Declare what measurement review the claim needs. Never a pass.
+
+    A supplied record whose ``check`` names an M requirement is copied into the
+    table with its own status. This code never invents a status and never drafts
+    the record; an unsupplied requirement stays ``NOT_REVIEWED``.
+    """
+    supplied = {row["check"]: row for row in (records or [])}
     if claim["type"] == "REGISTERED_PANEL":
         return {
             "requirement": "PANEL_MEASUREMENT_SCREEN",
             "distinctive_predictor_required": False,
             "human_review_required": False,
             "checks": [{"id": key, "status": "SCREEN_ONLY"} for key in M_PANEL_SCREEN],
+            "records_supplied": 0,
             "note": "A registered panel field is not a novel predictor. The screen checks that the "
                     "object can be measured. It is not an M review and authorises nothing.",
         }
+    checks = [{"id": key, "status": supplied[key]["status"] if key in supplied else "NOT_REVIEWED"}
+              for key in M_FULL_SIX]
     return {
         "requirement": "MEASUREMENT_GATE_M_FULL",
         "distinctive_predictor_required": True,
-        "human_review_required": True,
-        "checks": [{"id": key, "status": "NOT_REVIEWED"} for key in M_FULL_SIX],
+        "human_review_required": any(item["status"] != "VERIFIED" for item in checks),
+        "checks": checks,
+        "records_supplied": len([key for key in M_FULL_SIX if key in supplied]),
         "note": "A documentary or reformulated claim keeps the six M requirements. Only a named human "
                 "can review them; this record does not draft or complete that review.",
     }
@@ -140,12 +164,45 @@ def _spec_binding(path, dataset_sha, where, name):
             "source_file": str(path)}
 
 
-def _assess(verified, manifest, fixture, evidence, manifest_path=None):
-    """Derive blockers and warnings from the verified dataset and the evidence table.
+def _assess(verified, manifest, fixture, evidence, manifest_path=None, tier=None, records=None,
+            requires_features=False, m_review=None):
+    """Derive blockers, warnings and dataset eligibility.
 
     Build and verify call the same function, so readiness is never trusted as text.
+    A verified dataset is not an eligible one: byte verification is necessary and
+    not sufficient for a pilot.
     """
+    from . import eligibility as E
+
     blockers, warnings = [], []
+    eligible = (E.evaluate(manifest_path, E.purpose_for_fixture(fixture),
+                           requires_features=requires_features)
+                if manifest_path is not None else None)
+    assessment = None
+    if tier is not None:
+        # The handoff cannot run the study-packet mechanical checks. They are
+        # named as deferred, never counted as passed. Measurement-gate records
+        # belong to the M profile, not to the tier, so they are filtered out.
+        wanted = set(T.TIER_SPECS[tier]["checks"])
+        tier_records = {row["check"]: row for row in (records or [])
+                        if row["check"] in wanted}
+        assessment = T.assess(tier, tier_records, mechanical="DEFERRED")
+        if T.TIER_SPECS[tier]["execution"] != "LAB_CAMPAIGN":
+            blockers.append("REVIEW_ROUTE_NOT_LAB_CAMPAIGN")
+        # A tier label is not a review. A documentary or confirmatory claim always
+        # needs human records. An exploratory panel needs one whenever it rests on
+        # real data; a synthetic rehearsal has nothing for a human to inspect.
+        if tier != "EXPLORATORY_PANEL" or fixture != "SYNTHETIC":
+            if assessment["status"] != "HUMAN_REVIEW_COMPLETE":
+                blockers.append(f"REVIEW_TIER_INCOMPLETE:{assessment['status']}")
+                blockers.extend(f"REVIEW:{code}" for code in assessment["blockers"])
+    if m_review and m_review.get("human_review_required"):
+        blockers.append("MEASUREMENT_REVIEW_INCOMPLETE")
+    if eligible is not None:
+        if eligible["status"] == "REFUSED":
+            blockers.extend(f"DATASET_ELIGIBILITY_REFUSED:{code}"
+                            for code in eligible["refusals"])
+        warnings.extend(f"DATASET_ELIGIBILITY_WARN:{code}" for code in eligible["warnings"])
     if verified["fixture"] != fixture:
         blockers.append("DATASET_FIXTURE_MISMATCH")
     quality = verified.get("quality_status")
@@ -180,7 +237,7 @@ def _assess(verified, manifest, fixture, evidence, manifest_path=None):
             warnings.append(f"EVIDENCE_{item['status']}:{item['id']}")
             if item["status"] in ("MISSING", "BLOCKED"):
                 blockers.append("EVIDENCE_REQUIRED_UNAVAILABLE")
-    return sorted(set(blockers)), sorted(set(warnings))
+    return sorted(set(blockers)), sorted(set(warnings)), eligible, assessment
 
 
 def _seal(handoff):
@@ -199,8 +256,14 @@ def build(request_path, out_dir):
     need(verified.get("status") == "VERIFIED", "DATASET_NOT_VERIFIED")
     manifest = read_json(dataset_path)
     custody = manifest.get("custody")
-    blockers, warnings = _assess(verified, manifest, request["fixture"], request["evidence"],
-                                 dataset_path)
+    mode = request["review"]["mode"]
+    tier = T.tier_for(request["claim"]["type"], mode)
+    records = request["review"].get("records", [])
+    m_review = m_profile(request["claim"], records)
+    blockers, warnings, eligible, assessment = _assess(
+        verified, manifest, request["fixture"], request["evidence"], dataset_path,
+        tier=tier, records=records, requires_features=request["claim"]["type"] == "REGISTERED_PANEL",
+        m_review=m_review)
     specs = {}
     for stage, relative in request["specs"].items():
         path = (base / relative).resolve()
@@ -210,7 +273,6 @@ def build(request_path, out_dir):
     fingerprint = M.fingerprint(request["hypothesis"]["mechanism"],
                                 request["hypothesis"]["predictor"],
                                 request["hypothesis"]["outcome"])
-    mode = request["review"]["mode"]
     # Paths are recorded relative to the handoff, so a handoff stays portable.
     relative = Path(os.path.relpath(dataset_path.resolve(), out_dir.resolve())).as_posix()
     handoff = {
@@ -230,9 +292,17 @@ def build(request_path, out_dir):
             "quality_sha256": verified.get("quality_sha256"),
             "scope": verified.get("scope"), "custody": custody,
         },
-        "review": {"mode": mode, "required_checks": list(TIER_CHECKS[mode]),
-                   "review_is_human": True, "authorises": []},
-        "measurement_review": m_profile(request["claim"]),
+        "eligibility": eligible,
+        "review": {"mode": mode, "tier": tier,
+                   "required_checks": list(T.TIER_SPECS[tier]["checks"]),
+                   "mechanical_checks": list(T.TIER_SPECS[tier]["mechanical_checks"]),
+                   "execution": T.TIER_SPECS[tier]["execution"],
+                   # A tier name is not an attestation. No human review is asserted
+                   # here; the records are the evidence, and they are empty until a
+                   # named human supplies them.
+                   "review_is_human": None, "records": records,
+                   "assessment": assessment, "authorises": []},
+        "measurement_review": m_review,
         "specs": specs,
         "lab_plan_seed": {
             "dataset": {"manifest": relative, "sha256": verified["sha256"]},
@@ -274,7 +344,13 @@ def _markdown(handoff):
         f"hash `{handoff['claim']['claim_sha256']}`",
         f"- Dataset: {handoff['dataset']['dataset_id']} `{handoff['dataset']['sha256']}`",
         f"- Dataset quality: {handoff['dataset']['quality_status']}",
-        f"- Review tier: {handoff['review']['mode']} ({len(handoff['review']['required_checks'])} checks)",
+        f"- Review tier: {handoff['review']['tier']} ({handoff['review']['mode']}, "
+        f"{len(handoff['review']['required_checks'])} checks, execution "
+        f"{handoff['review']['execution']})",
+        f"- Tier assessment: {handoff['review']['assessment']['status']} "
+        f"({len(handoff['review']['records'])} review records supplied)",
+        f"- Dataset eligibility: {handoff['eligibility']['status']} for "
+        f"{handoff['eligibility']['purpose']} ({handoff['eligibility']['evidence_grade']})",
         f"- Measurement review: {handoff['measurement_review']['requirement']}",
         f"- Readiness: **{handoff['readiness']}**", "",
         "## Evidence requirements", "",
@@ -308,9 +384,17 @@ def verify(handoff_path):
     manifest_path = root / handoff["dataset"]["manifest"]
     verified = D.verify(manifest_path)
     need(verified["sha256"] == handoff["dataset"]["sha256"], "HANDOFF_DATASET_CHANGED")
-    blockers, _warnings = _assess(verified, read_json(manifest_path), handoff["fixture"],
-                                  handoff["evidence"], manifest_path)
+    review = handoff.get("review") or {}
+    claim_type = (handoff.get("claim") or {}).get("type")
+    m_review = m_profile({"type": claim_type}, review.get("records"))
+    need(m_review == handoff.get("measurement_review"), "HANDOFF_MEASUREMENT_REVIEW_CHANGED")
+    blockers, _warnings, eligible, assessment = _assess(
+        verified, read_json(manifest_path), handoff["fixture"], handoff["evidence"],
+        manifest_path, tier=review.get("tier"), records=review.get("records"),
+        requires_features=claim_type == "REGISTERED_PANEL", m_review=m_review)
     need(blockers == handoff["blockers"], "HANDOFF_BLOCKERS_CHANGED")
+    need(eligible == handoff.get("eligibility"), "HANDOFF_ELIGIBILITY_CHANGED")
+    need(assessment == review.get("assessment"), "HANDOFF_REVIEW_ASSESSMENT_CHANGED")
     readiness = "READY_FOR_LAB" if not blockers else "BLOCKED"
     need(readiness == handoff["readiness"], "HANDOFF_READINESS_CHANGED")
     for stage, binding in handoff["specs"].items():
@@ -321,5 +405,6 @@ def verify(handoff_path):
              f"HANDOFF_SPEC_UNBOUND:{stage}")
     return {"status": "VERIFIED", "schema": SCHEMA, "investigation_id": handoff["investigation_id"],
             "dataset_sha256": verified["sha256"], "quality_status": verified.get("quality_status"),
-            "readiness": readiness, "authorises": []}
+            "readiness": readiness, "tier": review.get("tier"),
+            "execution": review.get("execution"), "authorises": []}
 

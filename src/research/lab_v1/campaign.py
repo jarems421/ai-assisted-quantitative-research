@@ -105,6 +105,14 @@ def _validate(manifest, base):
     verified = D.verify(dataset_path)
     need(verified["sha256"] == dataset.get("sha256"), "DATASET_HASH_MISMATCH")
     need(verified["fixture"] == manifest["fixture"], "DATASET_FIXTURE_MISMATCH")
+    # A verified panel is not an eligible panel. The campaign refuses a dataset
+    # that fails eligibility for the purpose its fixture can support, so a FAIL
+    # quality report or an unbound legacy manifest cannot enter a campaign.
+    from . import eligibility as E
+    eligible = E.evaluate(dataset_path, E.purpose_for_fixture(manifest["fixture"]))
+    need(eligible["status"] != "REFUSED",
+         "DATASET_NOT_ELIGIBLE:" + ",".join(eligible["refusals"]))
+    manifest["_eligibility"] = eligible
     memory = manifest.get("memory")
     if memory is not None:
         need(isinstance(memory, dict) and set(memory) == {"root"}, "MEMORY")
@@ -119,6 +127,9 @@ def _validate(manifest, base):
         checked = INV.verify(path)
         need(checked["status"] == "VERIFIED", "HANDOFF_NOT_VERIFIED")
         need(checked["readiness"] == "READY_FOR_LAB", "HANDOFF_NOT_READY")
+        # The tier declares its execution route. A confirmatory handoff belongs to
+        # a Level A study packet, never to a Lab campaign with no signed packet.
+        need(checked.get("execution") == "LAB_CAMPAIGN", "HANDOFF_REVIEW_ROUTE_NOT_LAB")
         need(checked["dataset_sha256"] == verified["sha256"], "HANDOFF_DATASET_MISMATCH")
         actual = hashlib.sha256(path.read_bytes()).hexdigest()
         if handoff.get("sha256") is not None:
@@ -190,8 +201,8 @@ def _validate(manifest, base):
     need(multipliers[0] == 1.0, "COST_BASE_MUST_BE_FIRST")
     maximum_pbo = rules.get("maximum_pbo", 0.5)
     need(type(maximum_pbo) in (int, float) and 0.0 <= maximum_pbo <= 1.0, "MAXIMUM_PBO")
-    need(type(rules.get("max_signal_age_days", 5)) is int and 0 <= rules["max_signal_age_days"] <= 365,
-         "MAX_SIGNAL_AGE")
+    signal_age = rules.get("max_signal_age_days", 5)
+    need(type(signal_age) is int and 0 <= signal_age <= 365, "MAX_SIGNAL_AGE")
     confirmation = rules.get("confirmation")
     if confirmation is not None:
         need(isinstance(confirmation, dict) and confirmation.get("enabled") is True, "CONFIRMATION")
@@ -261,7 +272,10 @@ def _plan_value(manifest):
     value = {"schema": "LAB_CAMPAIGN_PLAN_V002", "campaign_id": manifest["campaign_id"],
             "question": manifest["question"], "fixture": manifest["fixture"],
             "dataset": {"manifest": manifest["dataset"]["manifest"],
-                        "sha256": manifest["dataset"]["sha256"]},
+                        "sha256": manifest["dataset"]["sha256"],
+                        "eligibility": {
+                            key: manifest["_eligibility"][key] for key in
+                            ("status", "purpose", "evidence_grade", "refusals", "warnings")}},
             "experiments": experiments, "selection": manifest.get("selection", {"policy": "FIXED"}),
             "rules": rules, "authorises": []}
     if manifest.get("memory") is not None:
@@ -853,14 +867,9 @@ def status(out):
 
 
 def index(root):
-    root = Path(root)
-    need(root.is_dir(), "INDEX_ROOT")
-    rows = []
-    for child in sorted(root.iterdir()):
-        if child.is_dir() and (child / "summary.json").exists():
-            value = status(child)
-            rows.append({"run": child.name, **value})
-    return {"status": "INDEXED", "runs": len(rows), "rows": rows, "authorises": []}
+    """Delegate to the one operational index. Read-only."""
+    from . import ops
+    return ops.index(root)
 
 
 def run(manifest_path, out, owner, confirm):

@@ -275,6 +275,9 @@ def main(argv=None):
     p = sub.add_parser("dataset-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("pit-build"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("pit-verify"); p.add_argument("--manifest", required=True)
+    p = sub.add_parser("pit-eligibility"); p.add_argument("--manifest", required=True)
+    p.add_argument("--purpose", default="DEMO", choices=("DEMO", "RETROSPECTIVE_PILOT", "LIVE_PILOT"))
+    p.add_argument("--requires-features", action="store_true")
     p = sub.add_parser("pit-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("investigation"); p.add_argument("--request", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("investigation-verify"); p.add_argument("--handoff", required=True)
@@ -284,7 +287,19 @@ def main(argv=None):
     p = sub.add_parser("run"); p.add_argument("--manifest", required=True); p.add_argument("--out", required=True); p.add_argument("--owner", required=True); p.add_argument("--confirm", required=True)
     p = sub.add_parser("status"); p.add_argument("--out", required=True)
     p = sub.add_parser("report"); p.add_argument("--out", required=True)
-    p = sub.add_parser("index"); p.add_argument("--root", required=True)
+    p = sub.add_parser("index"); p.add_argument("--root", required=True); p.add_argument("--kind", default=None)
+    p = sub.add_parser("locks"); p.add_argument("--root", required=True)
+    p = sub.add_parser("recover"); p.add_argument("--out", required=True)
+    p = sub.add_parser("resources"); p.add_argument("--root", required=True)
+    p = sub.add_parser("diagnose"); p.add_argument("--text", required=True)
+    p = sub.add_parser("dataset-custody"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("tiers")
+    p = sub.add_parser("reproduce"); p.add_argument("--left", required=True); p.add_argument("--right", required=True)
+    p = sub.add_parser("repro-record"); p.add_argument("--root", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("repro-verify"); p.add_argument("--root", required=True); p.add_argument("--record", required=True)
+    p = sub.add_parser("reproduce-demo"); p.add_argument("--out", required=True)
+    p.add_argument("--experiments", type=int, default=2)
+    p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("ledger"); p.add_argument("--path", required=True); p.add_argument("--campaign", required=True)
     p = sub.add_parser("memory"); p.add_argument("--root", required=True); p.add_argument("--text", default=""); p.add_argument("--tag", action="append", default=[])
     p = sub.add_parser("demo"); p.add_argument("--out", required=True)
@@ -311,6 +326,11 @@ def main(argv=None):
                            "quality_status": manifest["quality_status"], "authorises": []})
         if args.command == "pit-verify":
             return _print(D.verify(args.manifest))
+        if args.command == "pit-eligibility":
+            from . import eligibility
+            result = eligibility.evaluate(args.manifest, args.purpose,
+                                          requires_features=args.requires_features)
+            return _print(result, 0 if result["status"] != "REFUSED" else 2)
         if args.command == "pit-slice":
             manifest, path = D.slice_panel(args.manifest, args.start, args.end, args.out)
             return _print({"status": "BUILT", "manifest": str(path), "scope": manifest["scope"],
@@ -319,7 +339,8 @@ def main(argv=None):
             from . import investigation
             handoff, path = investigation.build(args.request, args.out)
             return _print({"status": "HANDOFF_WRITTEN", "handoff": str(path),
-                           "readiness": handoff["readiness"], "tier": handoff["review"]["mode"],
+                           "readiness": handoff["readiness"], "tier": handoff["review"]["tier"],
+                           "eligibility": handoff["eligibility"]["status"],
                            "blockers": handoff["blockers"], "authorises": []})
         if args.command == "investigation-verify":
             from . import investigation
@@ -343,7 +364,53 @@ def main(argv=None):
             print((Path(args.out) / "report.md").read_text(encoding="utf-8"))
             return 0
         if args.command == "index":
-            return _print(C.index(args.root))
+            from . import ops
+            return _print(ops.index(args.root, args.kind))
+        if args.command == "locks":
+            from . import ops
+            return _print(ops.locks(args.root))
+        if args.command == "recover":
+            from . import ops
+            result = ops.recover(args.out)
+            return _print(result, 0 if result["status"] in ("COMPLETE", "RECOVERABLE") else 2)
+        if args.command == "resources":
+            from . import ops
+            return _print(ops.resources(args.root))
+        if args.command == "diagnose":
+            from . import ops
+            return _print(ops.diagnose(args.text))
+        if args.command == "dataset-custody":
+            from src.research.quarry_v1 import dataset_custody
+            return _print(dataset_custody.build(args.spec, args.out))
+        if args.command == "tiers":
+            from src.research.study_readiness_v1 import tiers
+            return _print(tiers.matrix())
+        if args.command == "reproduce":
+            from . import repro
+            result = repro.compare(args.left, args.right)
+            return _print(result, 0 if result["status"] == "SUBSTANTIVE_MATCH" else 2)
+        if args.command == "repro-record":
+            from . import repro
+            return _print(repro.record(args.root, args.out))
+        if args.command == "repro-verify":
+            from . import repro
+            result = repro.verify_record(args.root, args.record)
+            return _print(result, 0 if result["status"] == "SUBSTANTIVE_MATCH" else 2)
+        if args.command == "reproduce-demo":
+            from . import repro
+            root = Path(args.out)
+            root.mkdir(parents=True, exist_ok=False)
+            first = demo(root / "first", args.max_stage_runs, 0.5, args.experiments)
+            second = demo(root / "second", args.max_stage_runs, 0.5, args.experiments)
+            compared = repro.compare(root / "first", root / "second")
+            replayed = repro.reproduce(root / "first")
+            return _print({
+                "status": compared["status"], "plans": [first["plan"], second["plan"]],
+                "same_plan": first["plan"] == second["plan"],
+                "counts": compared["counts"], "differing": compared["differing"],
+                "replay": replayed["status"], "replay_failures": replayed["failures"],
+                "limitations": compared["limitations"], "authorises": []},
+                0 if compared["status"] == "SUBSTANTIVE_MATCH" else 2)
         if args.command == "ledger":
             return _print(L.Ledger(args.path).count(args.campaign))
         if args.command == "memory":
