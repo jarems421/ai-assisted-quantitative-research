@@ -2,7 +2,7 @@
 
 # Documentation index
 
-295 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+296 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 40 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 41 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -67,6 +67,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Evidence infrastructure V001: point-in-time datasets, custody, handoff](evidence_infrastructure_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO LIVE DATA, VENDOR CALL, PROVIDER CALL OR STUDY. Scope: the evidence and investigation-preparation layer — Quarry, Source Retrieval, Source Custody, Discovery Lab, Measurement Gate M... |
 | [Evidence integrity V001: dataset eligibility and refusal rules](evidence_integrity_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. SYNTHETIC FIXTURES ONLY. NO VENDOR EXTRACT, LICENCE OR LIVE PANEL. Branch completion/evidence-operations. Code: src/research/lab_v1/eligibility.py, src/research/lab_v1/quality.py... |
 | [Intelligence layer V001: Scout memory, Jev and evaluation](intelligence_layer_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, REAL CARD, HUMAN LABEL, CAMPAIGN RUN OR AUTHORITY. |
+| [Intelligence loop V001: operational Scout, Jev consumers and bounded adaptation](intelligence_loop_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, HUMAN LABEL, REAL DATA, CAMPAIGN RUN OR AUTHORITY. |
 | [Jev navigation: TypeSafe adapter and Quarry integration V001](jev_navigation_provider_v001.md) | 2026-10-25 | 2026-10-25. Additive integration over main 78d3f7c and Quarry PR A. No research provider or source was called. No live permission, effectiveness result, M/H decision, campaign or study activation follows from this code... |
 | [Jev Research Navigation V001](jev_navigation_v001.md) | 2026-10-24 | 2026-10-24 · Offline, read-only navigation; no provider activated. The owner's strategic direction replaces Jev's former shadow-critic role with three bounded classification tasks. Scientific criticism remains... |
 | [Lab V001: one bounded campaign with durable accounting](lab_v1.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO ACQUISITION, PROVIDER CALL, ORDER OR AUTHORITY. |
