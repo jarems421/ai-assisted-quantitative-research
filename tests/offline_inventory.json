@@ -2321,7 +2321,7 @@
   "tests/test_provider_transport_v1.py": {
     "baseline_ci": false,
     "runner": "additional",
-    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "reason": "Authorised provider pathway: an in-process fake transport only, with a fictional credential under a patched environment. No socket, process, real key or spend; the money ceiling is a reservation, never an invoice.",
     "declared_tests": [
       "AuditTests.test_the_audit_record_holds_metadata_only",
       "AuthorisationTests.test_an_unsupported_adapter_or_model_is_refused",
@@ -2399,7 +2399,7 @@
   "tests/test_research_lifecycle_v1.py": {
     "baseline_ci": false,
     "runner": "additional",
-    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "reason": "Integrated lifecycle: the real Scout workflow on an injected fixture provider, the real campaign consumer, the real Crucible/Whetstone/Temper engines on the Lab synthetic dataset, and Jev and memory over the recorded result. Synthetic fixture data only; no market claim, provider call or human label.",
     "declared_tests": [
       "FullLifecycleTests.test_a_second_campaign_from_the_same_handoff_is_refused",
       "FullLifecycleTests.test_scout_handoff_runs_a_real_campaign_and_feeds_jev_and_memory",
