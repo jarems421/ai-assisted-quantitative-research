@@ -82,13 +82,13 @@ def refinement(cards, critique, revised, out, *, revision=2):
 
 
 def declaration(card, *, experiment_id, hypothesis_id, family, specs,
-                fingerprint, review_tier="STANDARD", tags=()):
+                fingerprint, review_tier="STANDARD", tags=(), comparison_family=None):
     """Declare the exact Lab experiment for one card. It executes nothing.
 
-    The returned ``experiment`` matches the Lab V001 manifest experiment fields
-    exactly (``id``, ``hypothesis_id``, ``family``, ``specs``, ``review_tier``,
-    ``tags``, ``hypothesis``). The campaign owner remains responsible for the
-    plan hash, the budgets and the run.
+    The returned ``experiment`` matches the Lab manifest experiment fields
+    exactly (``id``, ``hypothesis_id``, ``family``, ``comparison_family``,
+    ``specs``, ``review_tier``, ``tags``, ``hypothesis``). The campaign owner
+    remains responsible for the plan hash, the budgets and the run.
     """
     need(isinstance(card, dict), "DECLARATION_CARD")
     for field in ("mechanism", "predictor", "outcome"):
@@ -104,6 +104,12 @@ def declaration(card, *, experiment_id, hypothesis_id, family, specs,
     need(isinstance(hypothesis_id, str) and hypothesis_id, "DECLARATION_HYPOTHESIS_ID")
     need(isinstance(family, str) and family, "DECLARATION_FAMILY")
     need(len(family) <= 53, "DECLARATION_FAMILY_TOO_LONG")
+    # ``comparison_family`` is what the campaign groups PBO members and the
+    # selection family by. It defaults to the mechanism family, and the campaign
+    # still refuses a declared family whose members mix portfolio or cost policy.
+    comparison_family = family if comparison_family is None else comparison_family
+    need(isinstance(comparison_family, str) and 1 <= len(comparison_family) <= 60,
+         "DECLARATION_COMPARISON_FAMILY")
     need(isinstance(fingerprint, str) and len(fingerprint) == 64
          and all(c in "0123456789abcdef" for c in fingerprint), "DECLARATION_FINGERPRINT")
     need(isinstance(specs, dict) and set(specs) == {"crucible", "whetstone", "temper"},
@@ -119,7 +125,8 @@ def declaration(card, *, experiment_id, hypothesis_id, family, specs,
     clean_tags = [tag] + [value for value in clean_tags if value != tag]
     clean_tags = clean_tags[:20]
     experiment = {"id": experiment_id, "hypothesis_id": hypothesis_id,
-                  "family": family, "specs": dict(specs), "review_tier": review_tier,
+                  "family": family, "comparison_family": comparison_family,
+                  "specs": dict(specs), "review_tier": review_tier,
                   "tags": clean_tags,
                   "hypothesis": {"mechanism": card["mechanism"],
                                  "predictor": card["predictor"],

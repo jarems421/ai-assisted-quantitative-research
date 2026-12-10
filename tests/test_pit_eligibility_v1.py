@@ -1,12 +1,20 @@
 """Dataset eligibility: a verified panel is not an eligible panel."""
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from src.research.lab_v1 import LabError, campaign, eligibility, pit
+from src.research.lab_v1.__main__ import demo
 from tests import pit_fixtures_v002 as F
+
+
+def _write_campaign(base, campaign):
+    path = base / "campaign.json"
+    path.write_text(json.dumps(campaign, indent=2), encoding="utf-8")
+    return path
 
 
 class EligibilityTests(unittest.TestCase):
@@ -133,11 +141,12 @@ class EligibilityTests(unittest.TestCase):
         manifest, path = F.build_panel(self.root, minimum_entities=10)
         campaign_path = self.root / "campaign.json"
         campaign_path.write_text(__import__("json").dumps({
-            "schema": "LAB_CAMPAIGN_V001", "campaign_id": "LAB-ELIG-001",
+            "schema": "LAB_CAMPAIGN_V002", "campaign_id": "LAB-ELIG-001",
             "fixture": "SYNTHETIC", "question": "dummy",
             "dataset": {"manifest": "panel/out/manifest.json",
                         "sha256": manifest["sha256"]},
             "experiments": [{"id": "EXP-A", "hypothesis_id": "H-A", "family": "TREND",
+                             "comparison_family": "TREND-EW",
                              "specs": {stage: f"{stage}.json"
                                        for stage in ("crucible", "whetstone", "temper")}}],
             "rules": {"max_experiments": 1, "max_stage_runs": 1},
@@ -150,28 +159,21 @@ class EligibilityTests(unittest.TestCase):
 
     def test_campaign_plan_records_the_grade(self):
         manifest, path = F.build_panel(self.root)
-        (self.root / "crucible.json").write_text('{"dataset": {"sha256": "%s"}}'
-                                                 % manifest["sha256"], encoding="utf-8")
-        for stage in ("whetstone", "temper"):
-            (self.root / f"{stage}.json").write_text('{"dataset": {"sha256": "%s"}}'
-                                                     % manifest["sha256"], encoding="utf-8")
-        campaign_path = self.root / "campaign.json"
-        campaign_path.write_text(__import__("json").dumps({
-            "schema": "LAB_CAMPAIGN_V001", "campaign_id": "LAB-ELIG-002",
-            "fixture": "SYNTHETIC", "question": "dummy",
-            "dataset": {"manifest": "panel/out/manifest.json", "sha256": manifest["sha256"]},
-            "experiments": [{"id": "EXP-A", "hypothesis_id": "H-A", "family": "TREND",
-                             "specs": {stage: f"{stage}.json"
-                                       for stage in ("crucible", "whetstone", "temper")}}],
-            "rules": {"max_experiments": 1, "max_stage_runs": 3},
-        }), encoding="utf-8")
-        manifest_value = campaign._validate(
-            __import__("json").loads(campaign_path.read_text(encoding="utf-8")),
-            campaign_path.parent)
-        manifest_value["_base"] = str(campaign_path.parent)
-        value = campaign._plan_value(manifest_value)
-        self.assertEqual(value["dataset"]["eligibility"]["status"], "ELIGIBLE")
-        self.assertEqual(value["dataset"]["eligibility"]["evidence_grade"], "SYNTHETIC")
+        # A schema-faithful campaign comes from the Lab demo; only the dataset
+        # binding is replaced, so the plan must record the grade of the panel the
+        # campaign actually declared.
+        out = self.root / "demo"
+        demo(out)
+        declared = json.loads((out / "campaign.json").read_text(encoding="utf-8"))
+        declared["dataset"] = {"manifest": str(path), "sha256": manifest["sha256"]}
+        checked = campaign.check(_write_campaign(out, declared))
+        validated = campaign._validate(declared, out)
+        validated["_base"] = str(out)
+        plan = campaign._plan_value(validated)
+        self.assertEqual(plan["dataset"]["eligibility"]["status"], "ELIGIBLE")
+        self.assertEqual(plan["dataset"]["eligibility"]["evidence_grade"], "SYNTHETIC")
+        self.assertEqual(checked["status"], "READY")
+
 
 
 if __name__ == "__main__":

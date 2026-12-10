@@ -40,8 +40,9 @@ HANDOFF_SCHEMA = "SCOUT_TO_LAB_HANDOFF_V001"
 # The Lab manifest accepts exactly this set on one experiment
 # (``lab_v1/campaign.py``, ``_validate``). A test re-derives it from that source
 # so the two cannot drift apart silently.
-LAB_EXPERIMENT_FIELDS = frozenset({"id", "hypothesis_id", "family", "specs",
-                                   "review_tier", "tags", "tuning", "hypothesis"})
+LAB_EXPERIMENT_FIELDS = frozenset({"id", "hypothesis_id", "family", "comparison_family",
+                                   "specs", "review_tier", "tags", "tuning",
+                                   "hypothesis"})
 LANES = S.LANES
 TWO_STAGE_LANES = S.TWO_STAGE_LANES
 PROVIDER_KIND = "INJECTED_FIXTURE"
@@ -368,7 +369,8 @@ def _experiment(card, *, session, fingerprint, index_number, review_tier, specs,
     return L.declaration(card,
                          experiment_id=f"{session['campaign']['campaign_id']}-E{index_number:02d}",
                          hypothesis_id=hypothesis_id,
-                         family=session["campaign"]["family"], specs=specs,
+                         family=session["campaign"]["family"],
+                         comparison_family=session["campaign"]["family"], specs=specs,
                          fingerprint=fingerprint, review_tier=review_tier,
                          tags=[f"lane:{lane}", *tags])
 
@@ -486,9 +488,12 @@ def validate_handoff(value):
         extra = set(experiment) - LAB_EXPERIMENT_FIELDS
         if extra:
             problems.append(f"{where}: fields {sorted(extra)}")
-        for key in ("id", "hypothesis_id", "family", "specs"):
+        for key in ("id", "hypothesis_id", "family", "comparison_family", "specs"):
             if not experiment.get(key):
                 problems.append(f"{where}: {key}")
+        comparison_family = experiment.get("comparison_family")
+        if (not isinstance(comparison_family, str) or not 1 <= len(comparison_family) <= 60):
+            problems.append(f"{where}: comparison_family")
         if experiment.get("id") in seen:
             problems.append(f"{where}: duplicate id {experiment.get('id')}")
         seen.add(experiment.get("id"))
