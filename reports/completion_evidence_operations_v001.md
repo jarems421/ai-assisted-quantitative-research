@@ -76,6 +76,24 @@ All runs on Windows, Python 3.13.15, AMD64, 12 CPUs, 2026-12-10.
 | Inventory | `python -m src.research.offline_checks --inventory` | exit 0; 131 reviewed entries |
 | 100-run index rehearsal | `tests.test_operations_v1` | 100 runs indexed in one pass, one state model |
 
+## 4a. Independent clean checkout
+
+Commit `80f13ee` was exported with `git archive` into two separate directories. Neither export
+carries git metadata. Each export built the full synthetic campaign twice and compared its own
+two trees. The two exports were then compared with each other.
+
+| Check | Export A | Export B |
+| --- | --- | --- |
+| Internal two-tree status | `SUBSTANTIVE_MATCH` | `SUBSTANTIVE_MATCH` |
+| Same `plan_sha256` | yes | yes |
+| Independent replay | `REPRODUCED` | `REPRODUCED` |
+| Cross-export comparison | `SUBSTANTIVE_MATCH` | |
+| Cross-export counts | 21 identical, 23 runtime-metadata-only, 63 bindings-only, 0 differing | |
+| Cross-export approved plan hash | equal | |
+
+This is the criterion R-13 demonstration on an isolated copy of the committed tree, not on the
+development working directory.
+
 ## 5. The reproducibility result
 
 Two full synthetic campaigns were built in two directories from the same declared inputs.

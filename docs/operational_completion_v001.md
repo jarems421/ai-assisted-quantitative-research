@@ -102,6 +102,11 @@ Measured on this host (Windows, Python 3.13.15), 2026-12-10:
 spec. The approved plan hash is path-free and equal, because the plan binds the **declared**
 specs, not the resolved per-run specs.
 
+**Independent clean checkout.** Commit `80f13ee` was exported with `git archive` into two
+separate directories with no git metadata. Each export built the campaign twice and compared its
+own trees; both reported `SUBSTANTIVE_MATCH` and `REPRODUCED`. The two exports were then
+compared with each other: 0 substantive differences and an equal approved plan hash.
+
 ### 2.4 What this proves, and what it does not
 
 It proves that two independent executions of the declared synthetic chain produce the same
