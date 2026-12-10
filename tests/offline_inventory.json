@@ -2367,12 +2367,16 @@
     "runner": "additional",
     "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and test-overlap refusals, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
     "declared_tests": [
+      "WhetstoneTests.test_block_bootstrap_ic_inference_is_deterministic",
       "WhetstoneTests.test_cli_demo_is_synthetic_only",
       "WhetstoneTests.test_dataset_tamper_is_refused",
       "WhetstoneTests.test_embargo_violation_is_refused",
+      "WhetstoneTests.test_hac_ic_inference_is_deterministic",
+      "WhetstoneTests.test_linear_baseline_is_declared_and_used",
       "WhetstoneTests.test_noise_has_no_supported_skill",
       "WhetstoneTests.test_per_fold_parameters_are_applied_by_fold",
       "WhetstoneTests.test_signal_detected_and_reproduced",
+      "WhetstoneTests.test_target_horizon_purge_excludes_crossing_labels",
       "WhetstoneTests.test_test_overlap_is_refused"
     ]
   },
@@ -2429,7 +2433,9 @@
     "reason": "Lab V001: one bounded campaign on temporary synthetic fixtures. Dataset builder and tamper refusal, hash-chained trial ledger, fixed and adaptive declared-order policies, derived memory query, provider-free measurement-first Scout, one-approval campaign and one disjoint confirmation run. No real data, provider call, capital or order.",
     "declared_tests": [
       "CampaignTests.test_demo_end_to_end",
+      "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
       "CampaignTests.test_panel_hac_is_refused_by_the_contract",
+      "CampaignTests.test_stage_budget_stops_the_chain",
       "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
       "DatasetTests.test_build_and_verify",
       "DatasetTests.test_duplicate_key_refused",
@@ -2454,6 +2460,100 @@
       "ScoutTests.test_kappa",
       "ScoutTests.test_placeholder_measurement_is_refused",
       "ScoutTests.test_prompts_include_memory"
+    ]
+  },
+  "tests/test_pit_dataset_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "PIT dataset V002: synthetic CSV fixtures in temporary directories; seeded defects for future availability, duplicate and conflicting keys, link windows, identifier reuse, delistings, splits, restatements and missing prices. No network, vendor extract, credential or model call.",
+    "declared_tests": [
+      "AsOfTests.test_delisting_return_is_carried_on_the_last_row",
+      "AsOfTests.test_restatement_is_not_used_early",
+      "AsOfTests.test_row_availability_never_exceeds_the_decision_date",
+      "AsOfTests.test_split_is_removed_from_the_return",
+      "AsOfTests.test_still_listed_rows_carry_no_delisting_return",
+      "AsOfTests.test_target_clock_is_explicit_and_blank_where_unrealised",
+      "AsOfTests.test_unexplained_disappearance_is_blank_not_zero",
+      "BuildTests.test_ambiguous_and_early_vintage_refused",
+      "BuildTests.test_build_and_verify",
+      "BuildTests.test_changed_input_refused",
+      "BuildTests.test_clock_order_refused",
+      "BuildTests.test_duplicate_and_conflicting_key_refused",
+      "BuildTests.test_future_availability_refused",
+      "BuildTests.test_identifier_reuse_is_detected",
+      "BuildTests.test_licensed_vendor_needs_custody",
+      "BuildTests.test_link_window_refused",
+      "BuildTests.test_missing_price_refused",
+      "BuildTests.test_price_after_delisting_refused",
+      "BuildTests.test_rebuild_is_byte_identical",
+      "BuildTests.test_tampered_panel_refused",
+      "QualityTests.test_gate_report_is_content_only",
+      "QualityTests.test_missing_delisting_is_detected_not_repaired",
+      "QualityTests.test_undated_corporate_action_is_detected",
+      "QualityTests.test_weak_coverage_is_detected",
+      "SliceTests.test_slice_outside_parent_refused",
+      "SliceTests.test_slice_re_derives_from_parent",
+      "SliceTests.test_slice_tamper_refused"
+    ]
+  },
+  "tests/test_dataset_custody_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Dataset-level custody V001: synthetic custody records in temporary directories; create-once, canonical form, rights refusal and manifest binding to the record hash. No vendor call or download.",
+    "declared_tests": [
+      "CustodyTests.test_create_once",
+      "CustodyTests.test_custody_id_must_bind_dataset_and_version",
+      "CustodyTests.test_dataset_manifest_binds_the_record",
+      "CustodyTests.test_missing_fields_refused",
+      "CustodyTests.test_non_canonical_bytes_refused",
+      "CustodyTests.test_prohibited_use_is_recorded_not_hidden",
+      "CustodyTests.test_record_verify_and_rights",
+      "CustodyTests.test_terms_check_date_required"
+    ]
+  },
+  "tests/test_investigation_handoff_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Investigation handoff V001: a synthetic PIT panel, three stub stage specs and evidence tables in temporary directories; readiness, blockers, seal, claim hash, tier and M profile, spec binding and post-hoc change detection. No model or provider call.",
+    "declared_tests": [
+      "HandoffTests.test_changed_spec_after_handoff_is_detected",
+      "HandoffTests.test_confirmatory_requires_eight_checks",
+      "HandoffTests.test_documentary_claim_keeps_the_six_requirements",
+      "HandoffTests.test_edited_claim_is_refused",
+      "HandoffTests.test_edited_handoff_is_refused",
+      "HandoffTests.test_failed_dataset_quality_blocks_readiness",
+      "HandoffTests.test_handoff_never_authorises",
+      "HandoffTests.test_missing_evidence_blocks_readiness",
+      "HandoffTests.test_ready_handoff_binds_every_identity",
+      "HandoffTests.test_spec_bound_to_another_dataset_is_refused",
+      "HandoffTests.test_unbound_spec_is_refused"
+    ]
+  },
+  "tests/test_evidence_plan_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Offline source planning: a fictional three-source catalogue in a temporary directory; access ceilings, institutional eligibility flags, no-known-source and create-once. No request, credential or network.",
+    "declared_tests": [
+      "PlanTests.test_access_ceiling_excludes_institutional",
+      "PlanTests.test_institutional_route_is_listed_but_unconfirmed",
+      "PlanTests.test_matches_documented_personal_source",
+      "PlanTests.test_no_known_source_is_named",
+      "PlanTests.test_non_point_in_time_is_refused_for_a_pit_requirement",
+      "PlanTests.test_plan_is_create_once_and_deterministic",
+      "PlanTests.test_unknown_feature_is_rejected_not_ignored"
+    ]
+  },
+  "tests/test_study_readiness_tiers.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "Review tiers: a fake Level A packet and a temporary fictional trust/signature pair; the tier rule is exercised, the signature check is patched out and no key, human record or real packet is used.",
+    "declared_tests": [
+      "TierTests.test_confirmatory_tier_keeps_eight",
+      "TierTests.test_default_profile_is_unchanged",
+      "TierTests.test_exploratory_packet_refuses_the_full_eight",
+      "TierTests.test_exploratory_tier_needs_three_checks",
+      "TierTests.test_mode_must_match_the_packet",
+      "TierTests.test_unknown_mode_is_refused"
     ]
   }
 }

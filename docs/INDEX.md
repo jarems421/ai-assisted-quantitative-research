@@ -2,7 +2,7 @@
 
 # Documentation index
 
-283 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+285 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 28 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 30 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -62,6 +62,8 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Connected offline investigation rehearsal V001](campaign_connected_rehearsal_v001.md) | — | This campaign-side integration references native records. It adds no source dispatcher, scientific gate, scheduler, acquisition permission or source-discovery request schema. The existing campaign_evidence_v1 rehearse... |
 | [Campaign Continuity V001](campaign_continuity_v001.md) | — | One persistent campaign groups exact hypothesis versions and references existing offline operator runs. It does not run those activities, call a provider, acquire evidence, write human decisions or change research... |
 | [Crucible V001: one frozen, reproducible investigation](crucible_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, CAMPAIGN OR DOWNSTREAM AUTHORITY. |
+| [Data access and licensing V001: a practical strategy for the owner](data_access_v001.md) | 2026-12-10 | 2026-12-10. RESEARCH AND PLANNING; NO SUBSCRIPTION, CONTRACT OR ACQUISITION. For a second-year Mathematics student at Loughborough University. Sources were checked on 2026-12-10. Prices and terms change; re-check before... |
+| [Evidence infrastructure V001: point-in-time datasets, custody, handoff](evidence_infrastructure_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO LIVE DATA, VENDOR CALL, PROVIDER CALL OR STUDY. Scope: the evidence and investigation-preparation layer — Quarry, Source Retrieval, Source Custody, Discovery Lab, Measurement Gate M... |
 | [Jev navigation: TypeSafe adapter and Quarry integration V001](jev_navigation_provider_v001.md) | 2026-10-25 | 2026-10-25. Additive integration over main 78d3f7c and Quarry PR A. No research provider or source was called. No live permission, effectiveness result, M/H decision, campaign or study activation follows from this code... |
 | [Jev Research Navigation V001](jev_navigation_v001.md) | 2026-10-24 | 2026-10-24 · Offline, read-only navigation; no provider activated. The owner's strategic direction replaces Jev's former shadow-critic role with three bounded classification tasks. Scientific criticism remains... |
 | [Lab V001: one bounded campaign with durable accounting](lab_v1.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO ACQUISITION, PROVIDER CALL, ORDER OR AUTHORITY. |
