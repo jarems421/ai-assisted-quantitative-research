@@ -136,6 +136,8 @@ The count and the dispersion must describe the same strategies. A count taken fr
 
 `trial_accounting.dispersion` is `MEASURED` only with at least two strategies and a non-zero spread. A candidate whose dispersion is `NOT_MEASURABLE` keeps the null-estimator approximation and cannot qualify.
 
+The count is the measured strategies, not the declared hypotheses: a hypothesis that stops at Crucible or Whetstone produced no Sharpe ratio and could not be selected. The record keeps both (`declared_experiments`, `not_measured`) and each candidate records `sensitivity.dsr_at_declared_experiments`, so the more conservative convention is visible and measured. `trial_accounting.effective_trials.participation_ratio` reports how many independent bets the correlated family contains; it is descriptive and never used for the gate, because a lower count would lower the threshold.
+
 Each candidate records a `sensitivity`: the deflated Sharpe if every tuning candidate were also counted. It is reported so a reader can see the effect of a different defensible convention; the campaign never switches convention silently.
 
 ### Grouped PBO

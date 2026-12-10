@@ -84,11 +84,6 @@ def sharpe(values):
     return value if math.isfinite(value) else None
 
 
-def mean(values):
-    values = [value for value in values if value is not None]
-    return sum(values) / len(values) if values else None
-
-
 def dispersion(values):
     """Cross-trial Sharpe dispersion, in per-period units."""
     usable = [value for value in values if value is not None and math.isfinite(value)]
@@ -105,12 +100,59 @@ def dispersion(values):
             "mean_sr_per_period": center}
 
 
-def selection_family(base_variants):
+def _effective_trials(base_variants):
+    """How many independent strategies the family really contains.
+
+    The participation ratio ``(sum of eigenvalues)^2 / sum of squared
+    eigenvalues`` of the correlation matrix of the trial return series. Two
+    identical strategies give 1, and fully independent strategies give N. It is
+    descriptive only: using it to lower the trial count would lower the
+    deflation threshold, which is the anti-conservative direction.
+    """
+    try:
+        import numpy as np
+    except Exception:  # pragma: no cover - numpy is a declared dependency
+        return {"status": "NOT_COMPUTABLE", "reason": "NUMPY_UNAVAILABLE"}
+    series = {}
+    for item in sorted(base_variants, key=lambda value: value["id"]):
+        series[item["id"]] = {row["date"]: row["return"] for row in item["daily_returns"]}
+    names = [name for name in series if series[name]]
+    if len(names) < 2:
+        return {"status": "NOT_COMPUTABLE", "reason": "NEEDS_TWO_STRATEGIES"}
+    dates = sorted(set.intersection(*(set(series[name]) for name in names)))
+    if len(dates) < 20:
+        return {"status": "NOT_COMPUTABLE", "reason": "TOO_FEW_COMMON_DATES",
+                "common_dates": len(dates)}
+    matrix = np.asarray([[series[name][when] for name in names] for when in dates], dtype=float)
+    sd = np.std(matrix, axis=0, ddof=1)
+    keep = sd > 1e-12
+    if int(np.sum(keep)) < 2:
+        return {"status": "NOT_COMPUTABLE", "reason": "ZERO_VARIANCE_COLUMN"}
+    correlation = np.corrcoef(matrix[:, keep], rowvar=False)
+    eigenvalues = np.clip(np.linalg.eigvalsh(correlation), 0, None)
+    total = float(np.sum(eigenvalues))
+    squares = float(np.sum(eigenvalues ** 2))
+    if squares <= 0:
+        return {"status": "NOT_COMPUTABLE", "reason": "DEGENERATE_CORRELATION"}
+    return {"status": "MEASURED", "n": len(names), "variables": int(np.sum(keep)),
+            "common_dates": len(dates),
+            "participation_ratio": round(total * total / squares, 6),
+            "note": ("Descriptive effective count of correlated trials. Not used for the gate: "
+                     "a lower count would lower the deflation threshold.")}
+
+
+def selection_family(base_variants, declared_experiments=None):
     """The declared selection family and its measured dispersion.
 
     ``base_variants`` comes from the driver: one item per experiment that
     completed its base Temper configuration. Ordering is by experiment id so the
     record cannot depend on execution order.
+
+    A declared hypothesis that stops before Temper produces no Sharpe ratio, so
+    it cannot be selected and it does not enter the count. It is recorded as
+    ``not_measured``: with a weak association gate, stopping is itself a
+    data-dependent decision, so the declared count is reported and used as a
+    sensitivity rather than hidden.
     """
     members = []
     for item in sorted(base_variants, key=lambda value: value["id"]):
@@ -124,13 +166,17 @@ def selection_family(base_variants):
             ).hexdigest(),
         })
     measured = dispersion([member["sharpe_per_period"] for member in members])
+    declared = int(declared_experiments) if declared_experiments is not None else len(members)
     body = {
         "schema": ACCOUNTING_SCHEMA,
         "selection_unit": SELECTION_UNIT,
         "strategies": len(members),
         "trials": len(members),
+        "declared_experiments": declared,
+        "not_measured": max(0, declared - len(members)),
         "members": members,
         "dispersion": {**measured, "source": DISPERSION_SOURCE, "units": "PER_PERIOD"},
+        "effective_trials": _effective_trials(base_variants),
         "rationale": RATIONALE,
         "authorises": [],
     }
@@ -198,16 +244,26 @@ def reserve(experiments, cost_multipliers, confirmation_enabled, folds_of, basel
 
 
 def budget_verdict(reservation, rules):
-    """Compare the reservation with the owner-declared ceilings."""
+    """Compare the reservation with the owner-declared ceilings.
+
+    Only ``max_stage_runs`` is mandatory. A ceiling the owner did not declare
+    falls back to a wide default and is listed in ``defaulted``, so a reader can
+    see that it was not a deliberate control for this plan.
+    """
     limits = {
         "stage_runs": rules["max_stage_runs"],
         "model_fits": rules.get("max_model_fits", MAX_MODEL_FITS),
         "tuning_configurations": rules.get("max_tuning_configurations", 100000),
         "cost_stress_runs": rules.get("max_cost_stress_runs", 1000),
     }
+    defaulted = [key for key in ("model_fits", "tuning_configurations", "cost_stress_runs")
+                 if rules.get(f"max_{key}") is None]
     required = {key: reservation[key] for key in limits}
     breaches = {key: {"required": required[key], "declared": limits[key]}
                 for key in limits if required[key] > limits[key]}
     return {"status": "REFUSED" if breaches else "FEASIBLE",
             "declared": limits, "required": required, "breaches": breaches,
+            "defaulted": defaulted,
+            "note": ("Only max_stage_runs is mandatory; a defaulted ceiling is a fallback, "
+                     "not an owner control for this plan."),
             "authorises": []}

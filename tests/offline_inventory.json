@@ -1703,6 +1703,7 @@
       "CampaignTests.test_campaign_requires_declared_inference_and_hold_mode",
       "CampaignTests.test_candidate_pbo_group_controls_eligibility",
       "CampaignTests.test_candidate_set_is_invariant_to_execution_order",
+      "CampaignTests.test_check_refuses_before_approval_and_signals_it",
       "CampaignTests.test_comparison_family_policy_mismatch_is_refused",
       "CampaignTests.test_confirmation_folds_apply_horizon_gap",
       "CampaignTests.test_demo_end_to_end",

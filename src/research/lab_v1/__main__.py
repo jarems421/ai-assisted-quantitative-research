@@ -331,7 +331,10 @@ def main(argv=None):
             from . import evidence_demo
             return _print(evidence_demo.run(args.out))
         if args.command == "check":
-            return _print(C.check(args.manifest))
+            checked = C.check(args.manifest)
+            # A refused plan is not a ready plan: an owner script or CI job must
+            # not treat exit 0 as approval.
+            return _print(checked, 2 if checked.get("status") == "REFUSED" else 0)
         if args.command == "run":
             return _print(C.run(args.manifest, args.out, args.owner, args.confirm))
         if args.command == "status":

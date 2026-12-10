@@ -37,12 +37,18 @@ The old convention refused every candidate in every campaign. That is why the 10
 
 The 10-experiment run shows the same effect: EXP-B gives DSR 0.878 under the old convention, 0.918 if cost stress is counted, and 0.994 under the declared selection family.
 
+### Two conventions the count must not hide
+
+The primary count is the strategies that produced a measured return series: 85 of 100 in the largest run. A declared hypothesis that stops at Crucible or Whetstone produced no Sharpe ratio, so it could not be selected. The accounting still records it: `declared_experiments` (100), `not_measured` (15) and, for each candidate, `dsr_at_declared_experiments`. Counting all 100 hypotheses gives EXP-005 a DSR of 0.952 instead of 0.963. No verdict changes, and the conservative number is recorded rather than argued.
+
+Correlated trials: the family is not 85 independent bets. The participation ratio `(sum of eigenvalues)^2 / sum of squared eigenvalues` of the trial return correlation matrix is 4.75 in the 100-experiment run, 4.31 at 50 and 3.74 at 10. A real campaign should expect a value well below its strategy count. The number is descriptive only: using it to lower N would lower the threshold, which is the anti-conservative direction, so the gate keeps the raw count and reports the effective one beside it.
+
 ### What was a correct refusal
 
 - The weak strategies never pass under any convention. Their base Sharpe is about 0.006 per day. The deflation needs about 0.8 per day at N=10.
 - PBO passed every computed group (0.0 to 0.4). Selection overfitting inside a declared family was not the binding constraint; the deflated Sharpe was.
 - Under a pure null, the gate almost never passes. A calibrated test of ten null strategies over 250 periods passes 0 of 40 replications (section 4).
-- Raising N lowers the DSR of the same strategy. At N=85 the best candidate in the 100-experiment run falls from 0.981 to 0.963. The correction grows with the campaign, which is the intended behaviour.
+- Raising N lowers the DSR of the same strategy. The same synthetic experiment is measured at N=45 in the 50-experiment campaign and at N=85 in the 100-experiment campaign. Its DSR falls from 0.981 to 0.963. The correction grows with the campaign, which is the intended behaviour.
 
 So the earlier zero was a mixture: correct for the weak majority, wrong for the strong minority.
 
@@ -98,7 +104,7 @@ This closes the question in the handover: "Can a candidate be eligible through t
 
 ## 5. Campaign budget
 
-The review cap was 300 stage runs. A 100-experiment plan needs 604 before tuning: 100 × (Crucible + Whetstone + 3 cost runs) + 100 final evaluations + 4 confirmation runs. The cap was not a scientific limit. It was a bare number, and the same number was reused as the trial count.
+The review cap was 300 stage runs. The 100-experiment plan reserves 605: 100 × (Crucible + Whetstone + 3 cost runs) + 1 tuning run + 100 final evaluations + 4 confirmation runs. It reserves 516 model fits. The cap was not a scientific limit. It was a bare number, and the same number was reused as the trial count.
 
 The new contract separates five counts:
 
@@ -106,14 +112,14 @@ The new contract separates five counts:
 | --- | --- | --- |
 | experiments | declared hypotheses | 100 |
 | strategies | distinct base Temper configurations | up to 100 |
-| stage runs | runner invocations | 604 |
-| model fits | Crucible 1 + Whetstone folds × (1 + linear baseline) + tuning candidates × folds | 616 |
+| stage runs | runner invocations | 605 |
+| model fits | Crucible 1 + Whetstone folds × (1 + linear baseline) + tuning candidates × folds | 516 |
 | cost stress | higher-cost reruns | 200 |
 | tuning configurations | product of each declared grid | 3 |
 
 `check` computes this reservation exactly from the manifest and the specs, and refuses a plan that does not fit its declared budget. A run cannot exceed its own reservation. `rules.max_stage_runs` may now be up to 2000, and `max_model_fits`, `max_tuning_configurations` and `max_cost_stress_runs` are optional extra ceilings. All are in the plan hash, so the owner approves them with the plan.
 
-The 100-experiment run used 513 stage runs against a reservation of 605 and a declared ceiling of 808. There was no mid-run budget stop. The trial count is unchanged by the ceiling.
+The 100-experiment run used 513 stage runs against a reservation of 605 and a declared ceiling of 808. There was no mid-run budget stop. The trial count is unchanged by the ceiling. A refused `check` now exits 2, and `check` validates the Crucible spec as well as the other two stages, so an owner cannot approve a plan hash that cannot execute.
 
 ## 6. Portfolio realism
 
@@ -131,12 +137,22 @@ The research review asked for drift, turnover, benchmark, capacity and target se
 
 Battle keeps its own contract. The Lab freeze after confirmation is unchanged. The Lab does not read a Battle result, and a Battle fault cannot change a confirmation. The interface for the Battle workstream is the confirmed candidate record and the frozen forecast; no new coupling was added.
 
-## 7. Verification record
+## 7. Defects found after the first draft and fixed
+
+The independent review of the first draft found five defects. All are fixed and covered by tests.
+
+1. **`check` exited 0 when it refused.** A plan that breached its budget printed `REFUSED` and still returned success, so a CI job could treat it as ready. The CLI now exits 2 on `REFUSED`; `test_check_refuses_before_approval_and_signals_it` checks the code.
+2. **`check` did not validate the Crucible spec.** An unknown estimator could be approved into a plan hash and fail after approval. `_load_specs` now validates all three stages before the hash is computed, and a stage error becomes a campaign refusal naming the experiment.
+3. **The tuning sensitivity used the campaign-wide tuning count.** A candidate that declared no tuning recorded another experiment's candidates. Each candidate now records its own count and its own `dsr_with_tuning_candidates`.
+4. **The budget table first said 604 stage runs and 616 model fits.** The 100-experiment plan reserves 605 and 516. The table and both other documents are corrected.
+5. **One sentence compared two campaigns as if it compared one campaign.** It now names the N of each.
+
+## 8. Verification record
 
 Focused suite, Windows, `python -s`, 2026-12-10:
 
 ```text
-tests.test_lab_v1                               42 tests
+tests.test_lab_v1                               43 tests
 tests.test_temper_v1                            16 tests
 tests.test_whetstone_v1                         11 tests
 tests.test_pbo_v1                                6 tests
@@ -146,7 +162,7 @@ tests.test_intelligence_v1                      59 tests
 tests.test_pit_dataset_v1                       27 tests
 tests.test_docs_index                            6 tests
 ------------------------------------------------------------
-combined                                       182 tests, OK, 146 s
+combined                                       183 tests, OK, 144 s
 ```
 
 `python -s -m src.research.offline_checks --inventory` accepts 127 modules and 756 declared additional tests. `python -s -m src.research.docs_index check` passes with 291 documents. The full guarded offline suite and the public suite are left to the central integration agent, as instructed.
@@ -155,16 +171,16 @@ Rehearsals:
 
 | Command | Result |
 | --- | --- |
-| `demo --out <t>` | 3 strategies, 2 eligible, `CONFIRMED`, `FROZEN`, `status VERIFIED` |
-| `demo --experiments 10` | 10 strategies, 6 candidates, 3 eligible, `CONFIRMED` EXP-A |
-| `demo --experiments 50` | 45 strategies, 25 candidates, 1 eligible, `CONFIRMED` EXP-005 |
-| `demo --experiments 100` | 85 strategies, 54 candidates, 2 eligible, `CONFIRMED` EXP-005 |
+| `demo --out <t>` | 3 of 3 declared measured, 2 eligible, `CONFIRMED`, `FROZEN`, `status VERIFIED` |
+| `demo --experiments 10` | 10 of 10 measured, 6 candidates, 3 eligible, `CONFIRMED` EXP-A |
+| `demo --experiments 50` | 45 of 50 measured, 25 candidates, 1 eligible, `CONFIRMED` EXP-005 |
+| `demo --experiments 100` | 85 of 100 measured, 54 candidates, 2 eligible, `CONFIRMED` EXP-005 |
 | `status` on each | `VERIFIED` |
 | `tools/campaign_diagnostics.py --run <run>` | reproduces the counts and both DSR conventions |
 
 The documents index must be rebuilt after this file is added: `python -s -m src.research.docs_index build`.
 
-## 8. What is not established
+## 10. What is not established
 
 - No real market data, licence or vendor panel is used. Every number above is synthetic.
 - The synthetic generator is bimodal. It cannot locate the pass/fail boundary. A calibrated continuous-strength generator is the next step for a real pilot.
@@ -175,7 +191,7 @@ The documents index must be rebuilt after this file is added: `python -s -m src.
 - Two eligible candidates in the 100-experiment run share one synthetic mechanism family. A real campaign must show that its declared families are economically distinct.
 - A passing candidate is still not an edge, a forecast or an order.
 
-## 9. Integration requirements
+## 11. Integration requirements
 
 1. Merge `completion/scientific-optimisation` into `development/operational-v1` with a merge commit. Do not squash: `status` binds the plan, not the commit, but the evaluation record names the branch.
 2. Accept the schema breaks. `LAB_CAMPAIGN_V001` manifests are refused; the template is now `LAB_CAMPAIGN_V002`. `LAB_PBO_V002` becomes `LAB_PBO_V003` and `LAB_CAMPAIGN_SUMMARY_V002` becomes `LAB_CAMPAIGN_SUMMARY_V003`. No committed run artifact uses the old schemas.
@@ -184,7 +200,7 @@ The documents index must be rebuilt after this file is added: `python -s -m src.
 5. Rebuild `docs/INDEX.md` and re-run the guarded offline suite in CI.
 6. Keep the independent audit's question open: the next check is a real PIT panel (R-01, R-03), not a larger synthetic campaign.
 
-## 10. Reproduction
+## 12. Reproduction
 
 ```sh
 python -s -m src.research.lab_v1 demo --out /tmp/lab-3

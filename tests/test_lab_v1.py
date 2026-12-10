@@ -1,6 +1,8 @@
 """Lab V001 tests: dataset, ledger, policy, memory, Scout, campaign, DSR."""
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import math
 import sys
@@ -17,7 +19,7 @@ from src.research.lab_v1 import ledger as L
 from src.research.lab_v1 import memory as M
 from src.research.lab_v1 import policy as P
 from src.research.lab_v1 import scout as S
-from src.research.lab_v1.__main__ import demo
+from src.research.lab_v1.__main__ import demo, main
 
 
 def _meta():
@@ -298,6 +300,14 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(summary["selection_family_trials"], 3)
             self.assertEqual(summary["trial_accounting"]["trials"], 3)
             self.assertEqual(summary["trial_accounting"]["strategies"], 3)
+            # Every declared hypothesis reached Temper here, so the declared and
+            # measured counts agree and the sensitivity is not conservative.
+            self.assertEqual(summary["trial_accounting"]["declared_experiments"], 3)
+            self.assertEqual(summary["trial_accounting"]["not_measured"], 0)
+            effective = summary["trial_accounting"]["effective_trials"]
+            self.assertEqual(effective["status"], "MEASURED")
+            self.assertGreaterEqual(effective["participation_ratio"], 1.0)
+            self.assertLessEqual(effective["participation_ratio"], 3.0)
             self.assertLess(summary["selection_family_trials"], summary["ledger"]["configurations"])
             self.assertEqual(summary["trial_accounting"]["dispersion"]["status"], "MEASURED")
             self.assertEqual(summary["trial_accounting"]["dispersion"]["source"],
@@ -320,6 +330,13 @@ class CampaignTests(unittest.TestCase):
                 self.assertEqual(candidate["final_evaluation"]["trials"], summary["selection_family_trials"])
             self.assertEqual({candidate["final_evaluation"]["trials"] for candidate in summary["candidates"]},
                              {summary["selection_family_trials"]})
+            # The tuning sensitivity counts this experiment's own candidates, not
+            # every tuning candidate in the campaign.
+            for candidate in summary["candidates"]:
+                own = 3 if candidate["experiment_id"] == "EXP-A" else 0
+                sensitivity = candidate["final_evaluation"]["sensitivity"]
+                self.assertEqual(sensitivity["trials_with_tuning_candidates"], 3 + own)
+                self.assertEqual(sensitivity["trials_at_declared_experiments"], 3)
             tuning_record = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["tuning"]
             self.assertEqual(tuning_record["inner_purge_days"], 4)
             whetstone_folds = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["whetstone"]["folds"]
@@ -356,6 +373,32 @@ class CampaignTests(unittest.TestCase):
             with self.assertRaisesRegex(LabError, "STAGE_BUDGET"):
                 demo(out, max_stage_runs=4)
             self.assertFalse((out / "run").exists())
+
+    def test_check_refuses_before_approval_and_signals_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            path = out / "campaign.json"
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+            reserve = C.check(path)["reservation"]["stage_runs"]
+            manifest["rules"]["max_stage_runs"] = reserve - 1
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            checked = C.check(path)
+            self.assertEqual(checked["status"], "REFUSED")
+            self.assertIn("stage_runs", checked["budget"]["breaches"])
+            # A refused plan is not exit 0: a CI job or owner script must see it.
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["check", "--manifest", str(path)]), 2)
+            # A valid budget with an unrunnable Crucible spec is refused before
+            # the owner can approve a plan hash for it.
+            manifest["rules"]["max_stage_runs"] = reserve
+            spec = json.loads((out / "specs" / "crucible.json").read_text(encoding="utf-8"))
+            spec["model"]["estimator"] = "NOT_A_MODEL"
+            (out / "specs" / "crucible_bad.json").write_text(json.dumps(spec), encoding="utf-8")
+            manifest["experiments"][0]["specs"]["crucible"] = "specs/crucible_bad.json"
+            path.write_text(json.dumps(manifest), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "ESTIMATOR"):
+                C.check(path)
 
     def test_budget_reservation_separates_the_counts(self):
         experiments = [{"id": "E1", "tuning": {"grid": {"alpha": [0.1, 1.0]}}},

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from src.research.armoury_v1 import memory as A
 from src.research.artifact_v1 import read_json, write_once
+from src.research.crucible_v1 import contract as CC
 from src.research.spec import canonical, digest
 from src.research.temper_v1 import contract as TC
 from src.research.temper_v1 import pbo as P
@@ -61,8 +62,17 @@ def _load_specs(experiment, base):
     for stage, value in experiment["specs"].items():
         path = _spec_path(base, value, f"{experiment['id']}_{stage.upper()}")
         loaded[stage] = (path, read_json(path))
-    WHC.validate_spec(loaded["whetstone"][1])
-    TC.validate_spec(loaded["temper"][1])
+    # All three stages are validated before the plan hash is computed, so an
+    # owner cannot approve a plan whose spec would fail after approval. A stage
+    # error becomes a LabError, so the CLI reports a refusal instead of a crash.
+    for stage, validate in (("crucible", CC.validate_spec), ("whetstone", WHC.validate_spec),
+                            ("temper", TC.validate_spec)):
+        try:
+            validate(loaded[stage][1])
+        except LabError:
+            raise
+        except Exception as error:
+            need(False, f"{experiment['id']}_{stage.upper()}_INVALID: {error}")
     return loaded
 
 
@@ -665,7 +675,7 @@ def _accounting_from_run(out, summary, plan):
                      "portfolio": analysis.get("portfolio"), "costs": analysis.get("costs"),
                      "comparison_family": families.get(record["id"]),
                      "daily_returns": analysis.get("daily_returns") or []})
-    return ACC.selection_family(base)
+    return ACC.selection_family(base, len(plan["experiments"]))
 
 
 def status(out):
@@ -693,6 +703,10 @@ def status(out):
         need(recorded.get("sha256") == accounting["sha256"], "TRIAL_ACCOUNTING_CHANGED")
         need(recorded.get("trials") == accounting["trials"], "TRIAL_ACCOUNTING_CHANGED")
         need(recorded.get("dispersion") == accounting["dispersion"], "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("declared_experiments") == accounting["declared_experiments"],
+             "TRIAL_ACCOUNTING_CHANGED")
+        need(recorded.get("effective_trials") == accounting["effective_trials"],
+             "TRIAL_ACCOUNTING_CHANGED")
         need(summary.get("selection_family_trials") == accounting["trials"],
              "TRIAL_ACCOUNTING_CHANGED")
         for record in summary["experiments"]:

@@ -103,7 +103,7 @@ def _temper_block(manifest, ledger, memory, experiment, record, panel, whetstone
     return base_pass, runs, None
 
 
-def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=1):
+def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0):
     """Rerun the selected base strategy with the complete selection-family count.
 
     This is a derived evaluation of an existing configuration, not a new trial.
@@ -127,9 +127,11 @@ def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=1):
     _, result = C._run_stage("temper", work / "spec.json", work, owner)
     deflation = (result.get("analysis", {}).get("metrics", {})
                  .get("deflated_sharpe", {}))
-    # Sensitivity: if every tuning candidate were also counted as a trial, how
-    # much would the verdict move? Recorded so a reader can see the effect of a
-    # different defensible convention, without switching convention silently.
+    # Sensitivity: two other defensible conventions, recorded so a reader can see
+    # the effect without the campaign switching convention silently.
+    #   1. every tuning candidate of THIS experiment also counted as a trial;
+    #   2. every DECLARED hypothesis counted, including the ones that stopped
+    #      before Temper and produced no Sharpe ratio.
     daily = [row["return"] for row in result["analysis"]["daily_returns"]]
     sensitivity = None
     if sigma_sr is not None and len(daily) > 2:
@@ -138,12 +140,22 @@ def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=1):
         sr = sum(daily) / len(daily)
         sd = (sum((value - sr) ** 2 for value in daily) / (len(daily) - 1)) ** 0.5
         if sd > 0:
-            wider = deflated_sharpe_from_moments(sr / sd, len(daily), float(skew(daily)),
-                                                 float(kurtosis(daily, fisher=False)),
-                                                 trials + max(int(tuning_configurations), 1) - 1,
-                                                 sigma_sr)
-            sensitivity = {"trials_with_tuning_candidates": trials + max(int(tuning_configurations), 1) - 1,
-                           "dsr": wider.get("dsr"), "deflation_basis": wider.get("deflation_basis")}
+            moments = (sr / sd, len(daily), float(skew(daily)),
+                       float(kurtosis(daily, fisher=False)))
+            own = max(int(tuning_configurations), 0)
+            wider = deflated_sharpe_from_moments(*moments, trials + own, sigma_sr)
+            declared = max(int(accounting.get("declared_experiments", trials)), trials)
+            conservative = (deflated_sharpe_from_moments(*moments, declared, sigma_sr)
+                            if declared != trials + own else wider)
+            sensitivity = {
+                "trials_with_tuning_candidates": trials + own,
+                "dsr_with_tuning_candidates": wider.get("dsr"),
+                "trials_at_declared_experiments": max(declared, trials),
+                "dsr_at_declared_experiments": conservative.get("dsr"),
+                "deflation_basis": wider.get("deflation_basis"),
+                "note": ("Tuning candidates and unmeasured declared hypotheses are not in the "
+                         "primary count; these rows show what each convention would give."),
+            }
     return {
         "status": "COMPLETE", "trials": trials,
         "classification": result.get("classification"),
@@ -289,6 +301,7 @@ def run(manifest_path, out, owner, confirm):
     remaining = list(manifest["experiments"])
     records, runs, candidates, base_variants = [], 0, [], []
     cost_stress, tuning_total, final_runs = 0, 0, 0
+    tuning_by_experiment = {}
     max_runs = manifest["rules"]["max_stage_runs"]
 
     while remaining and len(records) < manifest["rules"]["max_experiments"]:
@@ -379,6 +392,7 @@ def run(manifest_path, out, owner, confirm):
                                         "inner_purge_days": tuning.get("inner_purge_days"),
                                         "sha256": hashlib.sha256(tuning_raw).hexdigest()}
                     tuning_total += len(tuning["candidates"])
+                    tuning_by_experiment[experiment["id"]] = len(tuning["candidates"])
                     runs += 1
             if stop is None and runs >= max_runs:
                 stop = "STAGE_BUDGET"
@@ -458,13 +472,14 @@ def run(manifest_path, out, owner, confirm):
     # One count and one dispersion, from one set: the base Temper configurations
     # the final selection compares. Cost stress and tuning are recorded beside
     # it, never folded into it.
-    accounting = ACC.selection_family(base_variants)
+    accounting = ACC.selection_family(base_variants, len(manifest["experiments"]))
     selection_family_trials = accounting["trials"]
     groups = {group.get("group"): group for group in pbo.get("groups", [])}
     for candidate in candidates:
         try:
             need(runs < max_runs, "STAGE_BUDGET")
-            final = _final_evaluate(candidate, out, owner, accounting, tuning_total)
+            final = _final_evaluate(candidate, out, owner, accounting,
+                                    tuning_by_experiment.get(candidate["experiment_id"], 0))
             runs += 1
             final_runs += 1
             candidate["final_evaluation"] = final
