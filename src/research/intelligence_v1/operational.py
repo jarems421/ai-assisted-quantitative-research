@@ -108,13 +108,24 @@ def _tokens(chars):
     return (int(chars) + 3) // 4
 
 
-def check_provider(provider):
-    """Only an injected fixture may be called by this module."""
+def check_provider(provider, *, authorised=False):
+    """Only an injected fixture, or an explicitly authorised provider, may run.
+
+    ``authorised=True`` is the owner's own decision recorded twice: once as a
+    hash-bound authorisation record, once as this explicit argument. Without
+    both, a live-capable provider is refused exactly as before.
+    """
     need(provider is not None, "PROVIDER_REQUIRED")
     kind = getattr(provider, "kind", None)
-    need(kind == PROVIDER_KIND,
+    if kind == PROVIDER_KIND:
+        need(callable(getattr(provider, "complete", None)), "PROVIDER_COMPLETE")
+        need(callable(getattr(provider, "usage", None)), "PROVIDER_USAGE")
+        return provider
+    from . import provider_transport as PT
+    need(authorised and kind == PT.KIND,
          "PROVIDER_ACTIVATION_REQUIRES_OWNER_AUTHORISATION: this workflow calls an "
-         "injected fixture only")
+         "injected fixture only, or a provider with an owner authorisation record")
+    PT.verify_authorisation(getattr(provider, "authorisation", None))
     need(callable(getattr(provider, "complete", None)), "PROVIDER_COMPLETE")
     need(callable(getattr(provider, "usage", None)), "PROVIDER_USAGE")
     return provider
@@ -551,7 +562,7 @@ def validate_handoff(value):
 # --------------------------------------------------------------------------
 def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback=None,
         critique=True, refine=None, specs=None, review_tier="STANDARD",
-        tags=(), batch_id=None, batch_number=1):
+        tags=(), batch_id=None, batch_number=1, authorised=False):
     """Run one generation batch end to end and return a validated handoff.
 
     ``out`` is required: the immutable batch record is an artifact, not a value
@@ -560,7 +571,7 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
     need(isinstance(session, dict) and session.get("schema") == OBJECTIVE_SCHEMA,
          "RUN_OBJECTIVE")
     need(lane in LANES, f"RUN_LANE:{lane}")
-    check_provider(provider)
+    check_provider(provider, authorised=authorised)
     if refine is None:
         refine = critique
     out = Path(out)

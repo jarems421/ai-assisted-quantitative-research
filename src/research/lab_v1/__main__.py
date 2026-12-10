@@ -19,6 +19,14 @@ from . import policy as P
 from . import scout as S
 
 
+def _json_arg(value):
+    """Read a JSON argument or a file holding one."""
+    raw = Path(value)
+    if raw.is_file():
+        return json.loads(raw.read_text(encoding="utf-8"))
+    return json.loads(value)
+
+
 def _print(value, code=0):
     print(json.dumps(value, indent=2, allow_nan=False, default=str))
     return code
@@ -318,6 +326,14 @@ def main(argv=None):
     p.add_argument("--requires-features", action="store_true")
     p = sub.add_parser("pit-slice"); p.add_argument("--manifest", required=True); p.add_argument("--start", required=True); p.add_argument("--end", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("investigation"); p.add_argument("--request", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("campaign-from-handoff")
+    p.add_argument("--handoff", required=True); p.add_argument("--out", required=True)
+    p.add_argument("--campaign-id", required=True); p.add_argument("--question", required=True)
+    p.add_argument("--dataset", required=True); p.add_argument("--dataset-sha256", required=True)
+    p.add_argument("--specs", required=True, help="JSON mapping experiment id to three spec paths")
+    p.add_argument("--rules", required=True, help="JSON budget block")
+    p.add_argument("--fixture", default="SYNTHETIC"); p.add_argument("--memory-root")
+    p.add_argument("--maximum-pbo", type=float)
     p = sub.add_parser("investigation-verify"); p.add_argument("--handoff", required=True)
     p = sub.add_parser("evidence-plan"); p.add_argument("--request", required=True); p.add_argument("--catalogue", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("pit-demo"); p.add_argument("--out", required=True)
@@ -388,6 +404,15 @@ def main(argv=None):
             manifest, path = D.slice_panel(args.manifest, args.start, args.end, args.out)
             return _print({"status": "BUILT", "manifest": str(path), "scope": manifest["scope"],
                            "sha256": manifest["sha256"], "rows": manifest["rows"], "authorises": []})
+        if args.command == "campaign-from-handoff":
+            from . import consumer as CO
+            return _print(CO.build(args.handoff, args.out, campaign_id=args.campaign_id,
+                                   question=args.question,
+                                   dataset={"manifest": args.dataset,
+                                            "sha256": args.dataset_sha256},
+                                   specs=_json_arg(args.specs), rules=_json_arg(args.rules),
+                                   fixture=args.fixture, memory_root=args.memory_root,
+                                   maximum_pbo=args.maximum_pbo))
         if args.command == "investigation":
             from . import investigation
             handoff, path = investigation.build(args.request, args.out)

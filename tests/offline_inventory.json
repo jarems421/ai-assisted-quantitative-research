@@ -2318,6 +2318,31 @@
     "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "runner": "public"
   },
+  "tests/test_provider_transport_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "AuditTests.test_the_audit_record_holds_metadata_only",
+      "AuthorisationTests.test_an_unsupported_adapter_or_model_is_refused",
+      "AuthorisationTests.test_authorisation_is_hash_bound_and_a_change_is_refused",
+      "AuthorisationTests.test_retries_are_bounded_at_declaration",
+      "BudgetTests.test_a_reported_usage_replaces_the_reservation",
+      "BudgetTests.test_a_role_outside_the_authorisation_is_refused",
+      "BudgetTests.test_call_token_and_spend_ceilings_all_refuse",
+      "BudgetTests.test_the_worst_case_reservation_is_never_released",
+      "CredentialTests.test_a_missing_variable_refuses_and_a_present_one_never_prints",
+      "CredentialTests.test_the_credential_reaches_only_the_transport",
+      "FailureTests.test_a_final_failure_is_classified_recorded_and_never_falls_back",
+      "FailureTests.test_a_non_retryable_failure_is_not_retried",
+      "FailureTests.test_one_retryable_failure_is_retried_once_and_counted",
+      "ReplayTests.test_a_recorded_reply_replays_and_a_changed_prompt_is_refused",
+      "ReplayTests.test_an_empty_store_is_refused",
+      "ReplyTests.test_structured_replies_are_accepted_and_prose_is_refused",
+      "ScoutBoundaryTests.test_a_tampered_authorisation_is_refused_by_the_scout",
+      "ScoutBoundaryTests.test_the_scout_still_refuses_an_authorised_provider_without_the_flag"
+    ]
+  },
   "tests/test_quarry_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -2370,6 +2395,19 @@
     "exclude": {},
     "reason": "Independent reproducibility: three-level comparison, runtime metadata versus substantive results, a digest-only file that is not certified, and a clean-checkout replay.",
     "runner": "additional"
+  },
+  "tests/test_research_lifecycle_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "FullLifecycleTests.test_a_second_campaign_from_the_same_handoff_is_refused",
+      "FullLifecycleTests.test_scout_handoff_runs_a_real_campaign_and_feeds_jev_and_memory",
+      "HandoffConsumerTests.test_a_changed_handoff_is_refused",
+      "HandoffConsumerTests.test_a_missing_spec_binding_is_refused",
+      "HandoffConsumerTests.test_a_session_is_accepted_as_its_own_recorded_handoff",
+      "HandoffConsumerTests.test_the_consumer_never_changes_an_experiment"
+    ]
   },
   "tests/test_research_operator_v1.py": {
     "baseline_ci": false,
