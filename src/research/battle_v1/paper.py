@@ -13,7 +13,7 @@ import math
 import numpy as np
 
 from . import BANNER, PAPER_RESULT_SCHEMA
-from .contract import BattleError, EVIDENTIAL, need
+from .contract import BattleError, EVIDENTIAL, need, strategy_hash
 from src.research.artifact_v1 import write_json_once, write_once
 from src.research.spec import digest
 
@@ -93,9 +93,18 @@ def _metrics(daily, equity, benchmark, attribution, costs, exposure, turnover):
     }
 
 
-def run(strategy, panel, out):
-    """Value one frozen strategy on a forward panel and write the result once."""
+def run(strategy, panel, out, *, expected_state_hash=None):
+    """Value one frozen strategy on a forward panel and write the result once.
+
+    The result binds ``strategy_state_hash``. ``expected_state_hash`` is the
+    ledger record's hash; when it is supplied, a strategy whose recomputed hash
+    differs is refused, so a result can never be filed under another frozen
+    state.
+    """
     need(isinstance(strategy, dict) and isinstance(panel, dict), "PAPER_INPUT")
+    state_hash = strategy_hash(strategy)
+    if expected_state_hash is not None:
+        need(state_hash == expected_state_hash, "PAPER_STRATEGY_STATE_MISMATCH")
     out_path = out
     retrain_required_at = _window(strategy, panel)
     state = strategy["state"]
@@ -197,7 +206,7 @@ def run(strategy, panel, out):
     body = {
         "schema": PAPER_RESULT_SCHEMA, "banner": BANNER,
         "strategy_id": strategy["strategy_id"],
-        "strategy_state_hash": None,
+        "strategy_state_hash": state_hash,
         "fixture": strategy["fixture"],
         "evidential_status": EVIDENTIAL[strategy["fixture"]],
         "claim_scope": "FORWARD_PAPER_ONLY_NO_EXECUTION",

@@ -118,6 +118,13 @@ classes:
 - `ECONOMICALLY_IMMATERIAL`
 - `OPERATIONAL_FAILURE`
 
+`INTELLIGENCE_FAILURE_TAXONOMY_V002` (2026-12-10) adds one stage, `BATTLE`, and
+changes no V001 label. `PROSPECTIVE_ALIGNED` is `NO_FAILURE_RECORDED`; a
+discrepancy, a deterioration signal, a mixed result and an inconclusive run map
+to `INSUFFICIENT_STATISTICAL_EVIDENCE`; observations without a paper account map
+to `OPERATIONAL_FAILURE`. A prospective miss is never `MECHANISM_FALSIFIED`.
+Battle's `feedback.jev_record` supplies the record shape this table reads.
+
 The mapping is a fixed table over stage, classification and an optional recorded
 reason code. It refuses an unknown stage or classification instead of guessing.
 Only `CRUCIBLE` / `CONTRADICTED` produces `MECHANISM_FALSIFIED`. The boolean
@@ -373,7 +380,8 @@ For the 100-experiment campaign:
   absent block produces `DESIGN_NOT_SUPPLIED`; missing keys inside a supplied
   block are reported as undeclared fields, not as guessed facts about the study.
 - The failure taxonomy is a fixed table. A new stage or classification is
-  refused until the table is versioned.
+  refused until the table is versioned. V002 is such a version: it adds
+  `BATTLE` and keeps every V001 label.
 - The provider prices are list prices, not invoices. Thinking tokens,
   subscriptions and provider request counts stay `UNKNOWN`.
 - No human rating exists. The evaluation module is infrastructure, not a result.

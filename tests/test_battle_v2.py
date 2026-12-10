@@ -129,6 +129,15 @@ def pairs_of(forecast, realized, status="OBSERVED", reason=None, realized_map=No
     return {"forecast": forecast, "observation": observation, "status": status}
 
 
+def paper_for(strategy, *, net=-0.01, days=20, result_hash="f" * 64, complete=True):
+    """A paper result bound to one exact frozen state."""
+    return {"result_sha256": result_hash, "strategy_state_hash": C.strategy_hash(strategy),
+            "daily": [{"net_return": net, "benchmark_return": 0.0} for _ in range(days)],
+            "complete": complete, "classification": "PAPER_NON_POSITIVE",
+            "metrics": {"total_net_return": net * days, "total_benchmark_return": 0.0,
+                        "days": days}}
+
+
 class ContractTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -212,6 +221,17 @@ class ContractTests(unittest.TestCase):
         with self.assertRaisesRegex(C.BattleError, "ALREADY_OBSERVED"):
             self.ledger.observe("BTL-TEST-001", 0.02, "2026-03-03T12:00:00+00:00", "d" * 64)
 
+    def test_retrospective_state_may_be_frozen_after_as_of_but_live_may_not(self):
+        retrospective = make_strategy()
+        retrospective["fixture"] = "RETROSPECTIVE"
+        retrospective["frozen_at_utc"] = "2026-12-10T09:00:00+00:00"
+        C.validate_strategy(retrospective)
+        live = make_strategy()
+        live["fixture"] = "LIVE"
+        live["frozen_at_utc"] = "2026-02-01T09:00:00+00:00"
+        with self.assertRaisesRegex(C.BattleError, "FROZEN_AFTER_AS_OF"):
+            C.validate_strategy(live, check_clock=False)
+
     def test_v001_ledger_replays_and_v001_forecast_still_freezes(self):
         legacy = {"schema": FORECAST_SCHEMA, "forecast_id": "BTL-LEGACY-001",
                   "fixture": "SYNTHETIC", "subject": "legacy scalar",
@@ -266,6 +286,18 @@ class FamilyTests(unittest.TestCase):
                                              subject_kind="ENTITY", family_size=3,
                                              horizon_days=10))
 
+    def test_family_quantile_grid_must_match(self):
+        wide = [{"level": level, "value": float(norm.ppf(level))}
+                for level in (0.1, 0.25, 0.5, 0.75, 0.9)]
+        narrow = [{"level": level, "value": float(norm.ppf(level))}
+                  for level in (0.2, 0.5, 0.8)]
+        self.ledger.freeze(make_forecast(representation="QUANTILES", family_size=2,
+                                         point=None, quantiles=wide))
+        with self.assertRaisesRegex(C.BattleError, "FAMILY_QUANTILE_GRID_MISMATCH"):
+            self.ledger.freeze(make_forecast(forecast_id="BTL-TEST-002",
+                                             representation="QUANTILES", family_size=2,
+                                             point=None, quantiles=narrow))
+
     def test_family_with_only_missing_members_is_reported(self):
         board = F.scoreboard([pairs_of(make_forecast(family_size=1), None, status="MISSING",
                                        reason="SOURCE_UNAVAILABLE")])
@@ -314,6 +346,63 @@ class ScoringTests(unittest.TestCase):
         quantiles = F.normal_quantiles(0.0, 1.0, levels)
         self.assertLess(abs(F.crps_quantiles(quantiles, 0.0) - F.crps_normal(0.0, 1.0, 0.0)), 2e-3)
         self.assertLess(abs(F.crps_quantiles(quantiles, 1.0) - F.crps_normal(0.0, 1.0, 1.0)), 2e-3)
+
+    def test_crps_quantiles_matches_a_hand_computed_grid(self):
+        # Levels 0.25/0.5/0.75 at values 0/1/2, observed 1.5. The quantile
+        # function is linear between the levels and flat outside them. The
+        # crossing of the observation and the quantile function is at 0.625,
+        # inside the third segment, so this case exercises the split the
+        # median case cannot (the median is a grid node).
+        coarse = [{"level": 0.25, "value": 0.0}, {"level": 0.5, "value": 1.0},
+                  {"level": 0.75, "value": 2.0}]
+        self.assertAlmostEqual(F.crps_quantiles(coarse, 1.5), 0.3541666666666667, places=9)
+        from scipy.integrate import quad
+
+        def quantile(tau):
+            if tau <= 0.25:
+                return 0.0
+            if tau <= 0.5:
+                return (tau - 0.25) * 4.0
+            if tau <= 0.75:
+                return 1.0 + (tau - 0.5) * 4.0
+            return 2.0
+
+        for observed in (0.0, 1.5, 2.0):
+            independent = 2.0 * quad(
+                lambda tau: (observed - quantile(tau))
+                * (tau - (1.0 if observed - quantile(tau) < 0 else 0.0)),
+                0.0, 1.0, points=[0.25, 0.5, 0.75], limit=200)[0]
+            self.assertAlmostEqual(F.crps_quantiles(coarse, observed), independent, places=9)
+
+    def test_quantile_crps_integrates_the_declared_probability_grid(self):
+        flat = [{"level": level, "value": 0.5} for level in (0.1, 0.5, 0.9)]
+        self.assertAlmostEqual(F.crps_quantiles(flat, 0.2), 0.3, places=12)
+        self.assertAlmostEqual(F.crps_quantiles(flat, 0.9), 0.4, places=12)
+        levels = F.standard_levels(199)
+        quantiles = F.normal_quantiles(0.0, 1.0, levels)
+        values = np.array([item["value"] for item in quantiles])
+        positions = np.arange(values.size, dtype=float)
+        pairwise = 2.0 * float(np.sum((2 * positions - values.size + 1) * values))
+        for observed in (0.0, 0.5, 1.0, 2.5):
+            exact = F.crps_normal(0.0, 1.0, observed)
+            self.assertLess(abs(F.crps_quantiles(quantiles, observed) - exact), 4e-4)
+        sample_formula = (float(np.mean(np.abs(values))) - pairwise / (2.0 * values.size ** 2))
+        self.assertGreater(abs(F.crps_quantiles(quantiles, 0.0) - sample_formula), 1e-3)
+
+    def test_quantile_grids_are_separate_score_groups(self):
+        wide = make_forecast(representation="QUANTILES", point=None, family_id="BTF-WIDE",
+                             quantiles=[{"level": level, "value": float(norm.ppf(level))}
+                                        for level in (0.1, 0.25, 0.5, 0.75, 0.9)])
+        narrow = make_forecast(forecast_id="BTL-TEST-002", representation="QUANTILES",
+                               point=None, family_id="BTF-NARROW",
+                               quantiles=[{"level": level, "value": float(norm.ppf(level))}
+                                          for level in (0.2, 0.5, 0.8)])
+        board = F.scoreboard([pairs_of(wide, 0.01), pairs_of(narrow, 0.01)])
+        self.assertEqual(len(board["groups"]), 2)
+        self.assertEqual({group["n"] for group in board["groups"]}, {1})
+        grids = {group["quantile_grid_sha256"] for group in board["groups"]}
+        self.assertEqual(len(grids), 2)
+        self.assertNotIn(None, grids)
 
     def test_pinball_loss_is_asymmetric_and_median_equals_mae(self):
         self.assertAlmostEqual(F.pinball(0.9, 0.0, 1.0), 0.9)
@@ -437,8 +526,7 @@ class MonitoringTests(unittest.TestCase):
         ledger = L.Ledger(Path(temp.name) / "battle.jsonl")
         strategy = make_strategy()
         record = ledger.freeze_strategy(strategy)["record"]
-        paper = {"result_sha256": "f" * 64,
-                 "daily": [{"net_return": -0.01, "benchmark_return": 0.0} for _ in range(20)]}
+        paper = paper_for(strategy)
         assessment = M.finalise(M.assess(strategy, paper))
         self.assertEqual(assessment["decision"], "STOP_ACCRUAL")
         self.assertEqual(assessment["crossed_at"], 10)
@@ -454,8 +542,7 @@ class MonitoringTests(unittest.TestCase):
         strategy = make_strategy()
         strategy["review"]["stop_rule"] = "REVIEW_ONLY"
         before = C.digest(strategy)
-        paper = {"result_sha256": "f" * 64,
-                 "daily": [{"net_return": -0.01, "benchmark_return": 0.0} for _ in range(20)]}
+        paper = paper_for(strategy)
         assessment = M.finalise(M.assess(strategy, paper))
         self.assertEqual(assessment["decision"], "REVIEW_ONLY_ALERT")
         self.assertEqual(C.digest(strategy), before)
@@ -464,9 +551,56 @@ class MonitoringTests(unittest.TestCase):
 
     def test_improving_strategy_continues(self):
         strategy = make_strategy()
-        paper = {"result_sha256": "f" * 64,
-                 "daily": [{"net_return": 0.01, "benchmark_return": 0.0} for _ in range(20)]}
+        paper = paper_for(strategy, net=0.01)
         self.assertEqual(M.assess(strategy, paper)["decision"], "CONTINUE")
+
+    def test_monitoring_refuses_another_strategys_paper(self):
+        first, second = make_strategy(), make_strategy()
+        second["review"]["max_observations"] = 30
+        with self.assertRaisesRegex(C.BattleError, "MONITORING_STRATEGY_MISMATCH"):
+            M.assess(second, paper_for(first))
+        design = M.plan(first)
+        self.assertEqual(design["strategy_state_hash"], C.strategy_hash(first))
+        self.assertNotEqual(design["strategy_state_hash"], C.strategy_hash(second))
+
+    def test_dependence_diagnostics_are_reported_without_claiming_alpha(self):
+        strategy = make_strategy()
+        series = [0.01] * 10 + [-0.01] * 10
+        paper = paper_for(strategy, days=20)
+        paper["daily"] = [{"net_return": value, "benchmark_return": 0.0} for value in series]
+        assessment = M.assess(strategy, paper)
+        dependence = assessment["dependence"]
+        self.assertGreater(dependence["lag1_autocorrelation"], 0.5)
+        self.assertIsNotNone(dependence["ljung_box_p"])
+        self.assertLess(dependence["ljung_box_p"], 0.05)
+        self.assertAlmostEqual(dependence["sd_ratio"],
+                               dependence["realised_sd_daily"] / 0.01, places=12)
+        self.assertIn("independent daily increments",
+                      dependence["nominal_alpha_valid_only_under"])
+        self.assertIn("not proof", assessment["note"])
+
+    def test_declared_boundary_does_not_control_error_under_autocorrelation(self):
+        # The boundary is exact for independent increments. This test shows the
+        # same boundary on an AR(1) series and records the inflation. It is a
+        # limitation, not a fix: the design is never re-used as if it held.
+        fractions = [0.25, 0.5, 0.75, 1.0]
+        critical = np.array([row["critical_value"]
+                             for row in M.boundaries(fractions, 0.05)])
+        counts = np.array([max(1, int(round(fraction * 40))) for fraction in fractions])
+        rng = np.random.default_rng(11)
+        paths = np.zeros((20000, 40))
+        phi, scale = 0.6, math.sqrt(1 - 0.6 ** 2)
+        for index in range(40):
+            paths[:, index] = (0.0 if index == 0 else phi * paths[:, index - 1]
+                              + scale * rng.normal(0, 1, len(paths)))
+        rate = 0.0
+        for path in paths:
+            statistic = np.array([path[:count].mean() for count in counts]) * np.sqrt(counts)
+            if (statistic <= -critical).any():
+                rate += 1
+        rate /= len(paths)
+        self.assertGreater(rate, 0.09)
+        self.assertLess(rate, 0.30)
 
 
 class PaperTests(unittest.TestCase):
@@ -574,6 +708,22 @@ class PaperTests(unittest.TestCase):
             P.write(changed, self.root / "paper.json")
 
 
+class BoundPaperTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.strategy = make_strategy()
+
+    def test_paper_result_binds_the_strategy_state(self):
+        dates = weekdays(6)
+        panel = write_panel(self.root / "panel", dates, linear_paths(len(dates), {}))
+        result, _ = P.run(self.strategy, panel, self.root)
+        self.assertEqual(result["strategy_state_hash"], C.strategy_hash(self.strategy))
+        with self.assertRaisesRegex(C.BattleError, "PAPER_STRATEGY_STATE_MISMATCH"):
+            P.run(self.strategy, panel, self.root, expected_state_hash="0" * 64)
+
+
 class FeedbackAndExportTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -595,6 +745,11 @@ class FeedbackAndExportTests(unittest.TestCase):
                          "PROSPECTIVE_DETERIORATION_SIGNAL")
         thin = {"groups": [{"n": 2}], "items": [], "missing": []}
         self.assertEqual(FB.classify(self.strategy, thin, paper, {"decision": "CONTINUE"}),
+                         "PROSPECTIVE_DISCREPANCY")
+        short_paper = dict(paper, metrics={**paper["metrics"], "days": 3})
+        self.assertEqual(FB.classify(self.strategy, thin, short_paper, {"decision": "CONTINUE"}),
+                         "PROSPECTIVE_INCONCLUSIVE")
+        self.assertEqual(FB.classify(self.strategy, thin, None, {"decision": "CONTINUE"}),
                          "PROSPECTIVE_INCONCLUSIVE")
         feedback = FB.build(self.strategy, board, paper, {"decision": "STOP_ACCRUAL"})
         self.assertIn("not proof of mechanism failure", feedback["lesson"])
@@ -618,8 +773,111 @@ class FeedbackAndExportTests(unittest.TestCase):
         self.assertEqual(X.load(path)["spec_sha256"], value["spec_sha256"])
         self.assertEqual(value["evidence"]["prospective_groups"], 1)
 
+    def test_export_lists_pending_and_missing_forecasts(self):
+        state = self.record["strategy_state_hash"]
+        self.ledger.freeze(make_forecast(representation="POINT", subject_kind="ENTITY",
+                                         family_size=3, horizon_end="2026-03-02",
+                                         strategy_state_hash=state))
+        self.ledger.freeze(make_forecast(forecast_id="BTL-TEST-002", representation="POINT",
+                                         subject_kind="ENTITY", family_size=3,
+                                         strategy_state_hash=state))
+        self.ledger.freeze(make_forecast(forecast_id="BTL-TEST-003", representation="POINT",
+                                         subject_kind="ENTITY", family_size=3,
+                                         horizon_end="2026-03-02", strategy_state_hash=state))
+        self.ledger.observe("BTL-TEST-001", 0.01, "2026-03-03T12:00:00+00:00", "d" * 64)
+        self.ledger.observe("BTL-TEST-002", None, "2026-03-03T12:00:00+00:00", "d" * 64,
+                            reason="DELISTED_NO_PRICE")
+        rows = self.ledger.load()
+        board = F.scoreboard(L.Ledger.pairs(rows), fixture="SYNTHETIC",
+                             strategy_state_hash=self.record["strategy_state_hash"])
+        spec = X.build(rows, self.record["strategy_state_hash"], ledger_module=L,
+                       scoreboard=board)
+        evidence = spec["evidence"]
+        self.assertEqual(evidence["scored_forecast_ids"], ["BTL-TEST-001"])
+        self.assertEqual(evidence["missing_forecast_ids"], ["BTL-TEST-002"])
+        self.assertEqual([item["forecast_id"] for item in evidence["pending_forecasts"]],
+                         ["BTL-TEST-003"])
+        # A pending member has no outcome, so the recorded family is not complete.
+        # The evidence lists the pending forecast beside the family counts.
+        family = evidence["families"][0]
+        self.assertEqual((family["declared_size"], family["members"], family["scored"],
+                          family["missing"], family["complete"]), (3, 2, 1, 1, False))
+        self.assertEqual(len(evidence["pending_forecasts"]), 1)
+
+    def test_export_refuses_a_board_that_is_not_rederived(self):
+        self.ledger.freeze(make_forecast(strategy_state_hash=self.record["strategy_state_hash"]))
+        self.ledger.observe("BTL-TEST-001", 0.01, "2026-03-02T12:00:00+00:00", "d" * 64)
+        rows = self.ledger.load()
+        board = F.scoreboard(L.Ledger.pairs(rows), fixture="SYNTHETIC",
+                             strategy_state_hash=self.record["strategy_state_hash"])
+        seeded = deepcopy(board)
+        seeded["groups"][0]["mae"] = 0.0
+        with self.assertRaisesRegex(C.BattleError, "SCOREBOARD_NOT_REDERIVED"):
+            X.build(rows, self.record["strategy_state_hash"], ledger_module=L, scoreboard=seeded)
+        other_fixture = deepcopy(board)
+        other_fixture["scope"]["fixture"] = "LIVE"
+        with self.assertRaisesRegex(C.BattleError, "SCOREBOARD_FIXTURE"):
+            X.build(rows, self.record["strategy_state_hash"], ledger_module=L,
+                    scoreboard=other_fixture)
+
+    def test_feedback_and_jev_carry_coverage_and_pending(self):
+        board = {"groups": [{"n": 3, "subject": "s", "horizon_days": 20, "crps": 0.1}],
+                 "items": [], "missing": [{"forecast_id": "BTL-TEST-002"}],
+                 "families": [{"family_id": "F", "declared_size": 4, "members": 4,
+                               "scored": 3, "missing": 1, "complete": True}]}
+        paper = {"result_sha256": "a" * 64, "complete": True,
+                 "classification": "PAPER_POSITIVE_NET_AND_ABOVE_BENCHMARK",
+                 "metrics": {"total_net_return": 0.05, "total_benchmark_return": 0.01,
+                             "total_excess_return": 0.04, "days": 20}}
+        assessment = {"decision": "CONTINUE", "dependence": {"realised_sd_daily": 0.01,
+                                                               "declared_sd_daily": 0.01}}
+        feedback = FB.build(self.strategy, board, paper, assessment, pending=1)
+        self.assertNotEqual(feedback["classification"], "PROSPECTIVE_ALIGNED")
+        self.assertEqual(feedback["coverage"]["pending_forecasts"], 1)
+        self.assertEqual(feedback["coverage"]["missing_observations"], 1)
+        self.assertEqual(feedback["coverage"]["declared_family_members"], 4)
+        packet = FB.discrepancy(self.strategy, board, paper, assessment, pending=1)
+        self.assertEqual(packet["prospective"]["pending"], 1)
+        self.assertIn("follow_up_requirements", packet)
+        record = FB.jev_record(self.strategy, feedback, assessment, pending=1)
+        from src.research.intelligence_v1 import jev as JEV
+        from src.research.intelligence_v1 import taxonomy as T
+        diagnosis = JEV.diagnose(record)
+        self.assertEqual(diagnosis["status"], "DIAGNOSED")
+        self.assertEqual(diagnosis["primary_failure_class"],
+                         T.INSUFFICIENT_STATISTICAL_EVIDENCE)
+        self.assertFalse(diagnosis["scientific_conclusion_changed"])
+        self.assertEqual(diagnosis["authorises"], [])
+        aligned = dict(record, classification="PROSPECTIVE_ALIGNED")
+        self.assertEqual(JEV.diagnose(aligned)["primary_failure_class"],
+                         T.NO_FAILURE_RECORDED)
+
+    def test_prospective_aligned_requires_no_missing_outcome(self):
+        board = {"groups": [{"n": 20, "subject": "s", "horizon_days": 20, "crps": 0.1}],
+                 "items": [], "missing": [{"forecast_id": "BTL-TEST-002"}],
+                 "families": [{"family_id": "F", "declared_size": 1, "members": 1,
+                               "complete": True}],
+                 "scope": {"fixture": "SYNTHETIC",
+                           "strategy_state_hash": self.record["strategy_state_hash"]}}
+        paper = {"result_sha256": "a" * 64, "complete": True,
+                 "classification": "PAPER_POSITIVE_NET_AND_ABOVE_BENCHMARK",
+                 "metrics": {"total_net_return": 0.05, "total_benchmark_return": 0.01,
+                             "total_excess_return": 0.04, "days": 20}}
+        assessment = {"decision": "CONTINUE", "realised_mean": 0.0025,
+                      "dependence": {"realised_sd_daily": 0.01, "declared_sd_daily": 0.01}}
+        blocked = FB.build(self.strategy, board, paper, assessment)
+        self.assertNotEqual(blocked["classification"], "PROSPECTIVE_ALIGNED")
+        clean = dict(board, missing=[])
+        aligned = FB.build(self.strategy, clean, paper, assessment)
+        self.assertEqual(aligned["classification"], "PROSPECTIVE_ALIGNED")
+        self.assertEqual(aligned["evidence"]["strategy_state_hash"],
+                         self.record["strategy_state_hash"])
+        packet = FB.discrepancy(self.strategy, clean, paper, assessment)
+        self.assertEqual(packet["gaps"][0]["prospective"], 0.0025)
+
     def test_export_detects_tampering(self):
-        board = F.scoreboard([], strategy_state_hash=self.record["strategy_state_hash"])
+        board = F.scoreboard(L.Ledger.pairs(self.ledger.load()), fixture="SYNTHETIC",
+                             strategy_state_hash=self.record["strategy_state_hash"])
         with self.assertRaisesRegex(C.BattleError, "SCOREBOARD_SCOPE"):
             X.build(self.ledger.load(), self.record["strategy_state_hash"], ledger_module=L,
                     scoreboard={"groups": [], "items": [], "missing": []})
@@ -650,13 +908,15 @@ class DemoTests(unittest.TestCase):
         self.assertEqual(first["monitoring"]["decision"], "STOP_ACCRUAL")
         self.assertEqual(first["feedback"], "PROSPECTIVE_DETERIORATION_SIGNAL")
         self.assertFalse(first["execution_permitted"])
-        self.assertEqual(first["forecasts"], 6)
+        self.assertEqual(first["forecasts"], 8)
+        self.assertEqual(first["pending_forecasts"], 1)
         one = json.loads((Path(temp.name) / "one" / "paper.json").read_text(encoding="utf-8"))
         two = json.loads((Path(temp.name) / "two" / "paper.json").read_text(encoding="utf-8"))
         self.assertEqual(one["result_sha256"], two["result_sha256"])
         ledger = L.Ledger(Path(temp.name) / "one" / "battle.jsonl")
         status = ledger.status()
-        self.assertEqual((status["forecasts"], status["observations"], status["missing"]), (6, 6, 0))
+        self.assertEqual((status["forecasts"], status["observations"], status["missing"],
+                          status["pending"]), (8, 6, 1, 1))
         strategy_family = next(item for item in status["families"]
                                if item["family_id"] == "BTF-DEMO-STRATEGY")
         self.assertEqual(strategy_family["declared_size"], 3)

@@ -232,11 +232,23 @@ class Ledger:
             need(first["subject"] == value["subject"], "FAMILY_SUBJECT_MISMATCH")
             need(first["subject_kind"] == value["subject_kind"], "FAMILY_SUBJECT_KIND_MISMATCH")
             need(first["horizon_days"] == value["horizon_days"], "FAMILY_HORIZON_MISMATCH")
+            # A family may mix representations and is then reported as not
+            # comparable. Two quantile members must share one grid, because
+            # their CRPS values are otherwise not comparable while the family
+            # would still print one best-minus-mean gap.
+            if first["representation"] == "QUANTILES" == value["representation"]:
+                need(C.forecast_family_key(first) == C.forecast_family_key(value),
+                     "FAMILY_QUANTILE_GRID_MISMATCH")
         need(len(family) < value["family_size"], "FAMILY_SIZE_EXCEEDED")
         strategy = value.get("strategy_state_hash")
         if strategy is not None:
-            need(any(s["strategy_state_hash"] == strategy for s in self.strategies(rows)),
-                 "UNKNOWN_STRATEGY_STATE")
+            states = [s for s in self.strategies(rows) if s["strategy_state_hash"] == strategy]
+            need(states, "UNKNOWN_STRATEGY_STATE")
+            # A forecast about a strategy is a forecast in that strategy's
+            # fixture class. A live strategy cannot borrow a synthetic forecast
+            # or the reverse.
+            need(states[-1]["strategy"]["fixture"] == value["fixture"],
+                 "FORECAST_STRATEGY_FIXTURE_MISMATCH")
             for record in self._kind(rows, "MONITORING"):
                 if (record["strategy_state_hash"] == strategy
                         and record["assessment"].get("decision") == "STOP_ACCRUAL"):
@@ -314,6 +326,10 @@ class Ledger:
         need(isinstance(assessment, dict) and assessment.get("schema") == MONITORING_SCHEMA,
              "MONITORING_SCHEMA")
         rows = self.load()
+        need(assessment.get("strategy_state_hash") == strategy_state_hash,
+             "MONITORING_STRATEGY_MISMATCH")
+        need(assessment.get("paper_result_sha256") == paper_result_sha256,
+             "MONITORING_PAPER_MISMATCH")
         need(not any(item["kind"] == "MONITORING"
                      and item["paper_result_sha256"] == paper_result_sha256
                      for item in self._kind(rows, "MONITORING")), "LOOK_ALREADY_RECORDED")

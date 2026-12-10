@@ -244,6 +244,44 @@ def demo(out, max_stage_runs=40, maximum_pbo=0.5, experiments=3):
             "authorises": []}
 
 
+def battle_demo(out, experiments=3):
+    """One confirmed synthetic campaign, one frozen state, one forward lifecycle.
+
+    The forward panel is synthetic and the held long names fall. The failure is
+    retained in the scoreboard, the monitoring decision, the memory entry and
+    the export. No market claim follows.
+    """
+    from . import battle_bridge as BRIDGE
+    from . import battle_lifecycle as LIFE
+    root = Path(out)
+    need(not root.exists(), "DEMO_OUTPUT_EXISTS")
+    root.mkdir(parents=True)
+    campaign = root / "lab"
+    campaign_summary = demo(campaign, 40, 0.5, experiments)
+    review = {"schema": BRIDGE.REVIEW_SCHEMA, "looks": [0.25, 0.5, 0.75, 1.0], "alpha": 0.05,
+              "metric": "MEAN_NET_RETURN_VS_EXPECTATION", "min_observations": 5,
+              "max_observations": 20, "stop_rule": "STOP_ACCRUAL",
+              "spending": "OBRIEN_FLEMING"}
+    review_path = root / "review.json"
+    _write(review_path, review)
+    panel, meta, dates, as_of = LIFE.forward_panel(campaign / "run", root / "forward", days=32)
+    lifecycle = LIFE.run(campaign / "run", review=review, paper_notional=1_000_000.0,
+                         panel=panel, meta=meta, out=root / "battle",
+                         memory=str(root / "battle" / "armoury.jsonl"))
+    return {"status": "DEMO_COMPLETE", "campaign": str(campaign),
+            "campaign_confirmation": campaign_summary["confirmation"],
+            "strategy_state_hash": lifecycle["strategy_state_hash"],
+            "strategy_id": lifecycle["strategy_id"],
+            "as_of": as_of, "forward_first_date": dates[0],
+            "fixture": lifecycle["fixture"], "evidential_status": lifecycle["evidential_status"],
+            "realized_strategy_return": lifecycle["realized_strategy_return"],
+            "paper": lifecycle["paper"], "monitoring": lifecycle["monitoring"],
+            "feedback": lifecycle["feedback"]["classification"],
+            "forecasts": lifecycle["forecasts"],
+            "execution_permitted": lifecycle["execution"]["execution_permitted"],
+            "authorises": []}
+
+
 def doctor():
     import sys
     checks = {"python": sys.version.split()[0], "python_ok": sys.version_info >= (3, 11)}
@@ -282,6 +320,20 @@ def main(argv=None):
     p = sub.add_parser("demo"); p.add_argument("--out", required=True)
     p.add_argument("--experiments", type=int, default=3)
     p.add_argument("--max-stage-runs", type=int, default=40)
+    p = sub.add_parser("battle-strategy"); p.add_argument("--campaign", required=True)
+    p.add_argument("--review", required=True); p.add_argument("--paper-notional", type=float, required=True)
+    p.add_argument("--out", required=True); p.add_argument("--strategy-id")
+    p.add_argument("--frozen-at"); p.add_argument("--supersedes"); p.add_argument("--revision-reason")
+    p.add_argument("--ledger")
+    p = sub.add_parser("battle-strategy-verify"); p.add_argument("--campaign", required=True)
+    p.add_argument("--strategy", required=True); p.add_argument("--bindings", required=True)
+    p = sub.add_parser("battle-lifecycle"); p.add_argument("--campaign", required=True)
+    p.add_argument("--review", required=True); p.add_argument("--paper-notional", type=float, required=True)
+    p.add_argument("--panel", required=True); p.add_argument("--meta", required=True)
+    p.add_argument("--out", required=True); p.add_argument("--ledger"); p.add_argument("--memory")
+    p.add_argument("--strategy-id"); p.add_argument("--frozen-at")
+    p = sub.add_parser("battle-demo"); p.add_argument("--out", required=True)
+    p.add_argument("--experiments", type=int, default=3)
     p = sub.add_parser("doctor")
     args = parser.parse_args(argv)
     try:
@@ -339,6 +391,38 @@ def main(argv=None):
             return _print(M.query(M.load(args.root), args.text, args.tag))
         if args.command == "demo":
             return _print(demo(args.out, args.max_stage_runs, 0.5, args.experiments))
+        if args.command == "battle-strategy":
+            from . import battle_bridge as BRIDGE
+            review = json.loads(Path(args.review).read_text(encoding="utf-8"))
+            strategy, bindings = BRIDGE.build(
+                args.campaign, review=review, paper_notional=args.paper_notional,
+                strategy_id=args.strategy_id, frozen_at=args.frozen_at,
+                supersedes=args.supersedes, revision_reason=args.revision_reason)
+            strategy_path, bindings_path = BRIDGE.write(strategy, bindings, args.out)
+            result = {"status": "STRATEGY_WRITTEN", "strategy": str(strategy_path),
+                      "bindings": str(bindings_path),
+                      "strategy_id": strategy["strategy_id"],
+                      "strategy_state_hash": bindings["strategy_state_hash"],
+                      "fixture": strategy["fixture"],
+                      "checks": bindings["checks"], "authorises": []}
+            if args.ledger:
+                result["frozen"] = BRIDGE.freeze(args.ledger, strategy, bindings)
+            return _print(result)
+        if args.command == "battle-strategy-verify":
+            from . import battle_bridge as BRIDGE
+            strategy = json.loads(Path(args.strategy).read_text(encoding="utf-8"))
+            bindings = json.loads(Path(args.bindings).read_text(encoding="utf-8"))
+            return _print(BRIDGE.verify(args.campaign, strategy, bindings))
+        if args.command == "battle-lifecycle":
+            from . import battle_lifecycle as LIFE
+            review = json.loads(Path(args.review).read_text(encoding="utf-8"))
+            return _print(LIFE.run(args.campaign, review=review,
+                                   paper_notional=args.paper_notional, panel=args.panel,
+                                   meta=args.meta, out=args.out, ledger=args.ledger,
+                                   memory=args.memory, strategy_id=args.strategy_id,
+                                   frozen_at=args.frozen_at))
+        if args.command == "battle-demo":
+            return _print(battle_demo(args.out, args.experiments))
         return _print(doctor())
     except (LabError, ValueError, OSError, KeyError, TypeError) as error:
         return _print({"status": "REFUSED", "reason": str(error), "authorises": []}, 2)
