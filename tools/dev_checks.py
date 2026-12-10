@@ -26,25 +26,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 import reviewed  # noqa: E402
 
-# These tests assert lock contention or bounded concurrency. Running them next to
-# seven other processes makes their own locks time out, so they run alone after
-# the parallel phase. This is a dev-runner scheduling rule, not a test exemption.
-SERIAL_MODULES = {"tests/test_sec_pilot_acquisition.py"}
-
-
-def shards(modules, count, durations=None):
-    bins = [{"modules": [], "weight": 0} for _ in range(count)]
-    inventory = reviewed.entries()
-    if durations:
-        weight = lambda name: float(durations.get(name, 1.0))
-    else:
-        weight = lambda name: max(1, len(inventory[name].get("declared_tests", [])))
-    ordered = sorted(modules, key=lambda name: (-weight(name), name))
-    for name in ordered:
-        target = min(bins, key=lambda item: item["weight"])
-        target["modules"].append(name)
-        target["weight"] += weight(name)
-    return [item for item in bins if item["modules"]]
+SERIAL_MODULES = reviewed.CONTENTION_MODULES
 
 
 def run_shard(index, names, output_dir):
@@ -61,9 +43,12 @@ def run_shard(index, names, output_dir):
 
 def internal(names):
     suite, excluded = reviewed.load(names)
-    print(f"REVIEWED {suite.countTestCases()} tests, {len(excluded)} declared exclusions")
+    planned = suite.countTestCases()
+    print(f"REVIEWED {planned} tests, {len(excluded)} declared exclusions")
     result = unittest.TextTestRunner(verbosity=1).run(suite)
-    return 0 if result.wasSuccessful() else 1
+    okay = (result.wasSuccessful() and not result.skipped
+            and result.testsRun == planned and planned > 0)
+    return 0 if okay else 1
 
 
 def main(argv=None):
@@ -81,12 +66,15 @@ def main(argv=None):
     if args.jobs < 1:
         raise SystemExit("--jobs must be positive")
     modules = reviewed.selected_names(args.runner)
+    unknown_serial = SERIAL_MODULES - set(modules)
+    if unknown_serial:
+        raise SystemExit(f"SERIAL_MODULE_NOT_REVIEWED: {sorted(unknown_serial)}")
     serial = [name for name in modules if name in SERIAL_MODULES]
     parallel = [name for name in modules if name not in SERIAL_MODULES]
     durations = None
     if args.durations:
         durations = json.loads(Path(args.durations).read_text(encoding="utf-8"))["modules"]
-    groups = shards(parallel, args.jobs, durations)
+    groups = reviewed.partition(parallel, args.jobs, durations)
     started = time.perf_counter()
     with tempfile.TemporaryDirectory(prefix="research-dev-checks-") as tmp:
         with ThreadPoolExecutor(max_workers=len(groups)) as pool:

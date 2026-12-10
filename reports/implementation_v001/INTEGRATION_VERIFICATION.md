@@ -13,7 +13,7 @@
 
 The integration worktree is `C:/Users/runni/quant-operational-v1`. `main` was restored to a clean tree; only unrelated untracked files remain there. No branch was deleted, reset or force-pushed. Legacy Search, Pipeline and Loop V001 code is preserved and not extended.
 
-Shared-file conflicts were resolved by re-deriving the reviewed inventory from merged source (126 entries, 1,799 declared tests), regenerating `docs/INDEX.md` (290 documents) and keeping the richer Lab inventory metadata. `AGENTS.md` received one Lab, one intelligence and one integration section rather than one side's version.
+Shared-file conflicts were resolved by re-deriving the reviewed inventory from merged source (126 entries, 1,799 declared tests), regenerating `docs/INDEX.md` (291 documents) and keeping the richer Lab inventory metadata. `AGENTS.md` received one Lab, one intelligence and one integration section rather than one side's version.
 
 ## 2. Audits and corrections
 
@@ -69,14 +69,15 @@ Acceptance run on commit `89c8c74`, Windows, `python -s`, 2026-12-10:
 | Command | Result | Wall time |
 | --- | --- | --- |
 | `python -s -m src.research.offline_checks` | **732 tests, OK**, 0 failures, 0 skipped, 11 declared exclusions, 0 forbidden operations | 2021.6 s |
+| `python -s tools/guarded_shards.py --jobs 8` (final state) | **732 planned, 732 run, OK**, 11 exclusions, 0 skips, 0 forbidden operations, full guard per shard | **281.6 s** |
 | `python -s -m src.research.public_checks` | **521 tests, OK** | 625.8 s |
 | Focused 13-module suite (before the final demo change) | 222 tests, OK | 107.1 s |
 | Inventory validation (`--inventory`) | exit 0, 126 entries, 1,799 declared tests | ~1 s |
-| Docs index | 290 documents | ~1 s |
+| Docs index | 291 documents | ~1 s |
 | Demo | exit 0, `CONFIRMED`, `FROZEN` | ~10 s |
 | 50-experiment rehearsal | exit 0, 238 configurations | 155 s |
 
-The 732 run count and the 11 exclusions equal the 743 declared `additional` tests. The guard was not changed. Public checks passed after the documentation index rebuild.
+The 732 run count and the 11 exclusions equal the 743 declared `additional` tests. The guard was not changed. The guarded shard run used the same modules, exclusions and guard logic, in separate processes. The full public suite passed at `89c8c74` before the performance note was added; the documentation-index test was rerun after the index rebuild to 291 documents, and the public suite will run again on the final commit in CI.
 
 Performance work after this acceptance run adds development tooling only. It does not change the guarded suite. The timing and the before/after record are in `docs/verification_performance_v001.md`.
 

@@ -187,8 +187,16 @@ def load_additional(entries):
 def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--inventory', action='store_true', help='print reviewed module/method inventory without importing tests')
+    parser.add_argument('--modules', help='comma-separated reviewed additional modules for one guarded shard')
     args = parser.parse_args()
     entries = inventory()
+    if args.modules:
+        chosen = [value.strip() for value in args.modules.split(',') if value.strip()]
+        unknown = [value for value in chosen
+                   if value not in entries or entries[value]['runner'] != 'additional']
+        if unknown or len(set(chosen)) != len(chosen):
+            raise SystemExit('UNREVIEWED_OR_DUPLICATE_SHARD_MODULE: ' + repr(unknown or chosen))
+        entries = {name: entries[name] for name in chosen}
     if args.inventory:
         print(json.dumps(entries, indent=2))
         return

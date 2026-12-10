@@ -70,7 +70,7 @@ These are honest gaps. They are not hidden by the demos.
 ## 5. Scientific rules enforced in code
 
 - **Point-in-time clocks.** Observation, availability, ingestion and target realisation stay separate. A future `available_at`, an ingestion earlier than availability, or a row available after its decision date is refused. A target is blank until its horizon closes.
-- **Manifest identity.** `pit-verify` re-derives the panel from retained inputs and re-checks the spec, fixture, source, licence, universe, policy, defect list and version. A relabelled panel is refused.
+- **Manifest identity.** `pit-verify` re-derives the panel from retained inputs and re-checks the spec, fixture, source, licence, universe, policy, defect list and version. A manifest that disagrees with its hashed spec is refused. This is identity, not provenance: a caller who rewrites both files and recomputes the hash can change a label. Real data needs custody.
 - **Slice custody.** A slice keeps the parent hash and now copies and verifies the parent's custody record. Its readiness follows the parent's quality. A failed parent blocks the handoff.
 - **Target-horizon purge.** Outer training rows whose target reaches the test start are removed. Inner tuning applies the same purge before its own split. Confirmation folds use `embargo + horizon + 1`.
 - **Training-only tuning.** Each outer fold selects its own parameters from an inner time split. The outer test is never used. `outer_test_used` is false.

@@ -31,8 +31,8 @@
 
 ## Verification performance V001: fast development checks (2026-12-10)
 
-- `docs/verification_performance_v001.md`; `tools/test_timings.py` profiles reviewed tests and `tools/dev_checks.py` runs the same 56 reviewed offline modules in isolated parallel processes. `dev_checks` does **not** apply the offline guard and is not acceptance. Release still requires the sequential guarded `python -s -m src.research.offline_checks` and `python -s -m src.research.public_checks`.
-- Do not remove tests, exclusions, platform assurance or the guard to make the fast path shorter. Do not cite a `dev_checks` pass as verification. The review inventory remains the source of truth, and both tools apply its declared exclusions.
+- `docs/verification_performance_v001.md`; `tools/test_timings.py`, `tools/module_timings.py` and `tools/dev_checks.py` profile and run reviewed tests. `dev_checks` does **not** apply the offline guard and is not acceptance. `tools/guarded_shards.py` is acceptance: it runs the same 56 modules as separate `offline_checks --modules` processes, each with the full guard, and refuses a skip, a guard violation or `run != planned`. The sequential guarded command remains the fallback.
+- Do not remove tests, exclusions, platform assurance or the guard to make the fast path shorter. Do not cite a `dev_checks` pass as verification. The review inventory remains the source of truth, and all tools apply its declared exclusions.
 
 ## Crucible V001: frozen investigation runner (2026-12-09)
 

@@ -11,7 +11,7 @@ This package is for an independent reviewer. It states the exact state, where th
 - Branch: `development/operational-v1`, not merged to `main`.
 - Worktree: `C:/Users/runni/quant-operational-v1`.
 - Reviewed inventory: 126 test entries, 1,799 declared tests.
-- Docs index: 290 documents.
+- Docs index: 291 documents.
 - Full verification record: `reports/implementation_v001/VERIFICATION.md`.
 - Integration record: `reports/implementation_v001/INTEGRATION_VERIFICATION.md`.
 - Readiness: `reports/implementation_v001/READINESS.md`.

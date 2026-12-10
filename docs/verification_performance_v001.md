@@ -4,7 +4,9 @@
 
 The complete offline suite is the main development bottleneck. This note records the profile, the options considered and the one change that gives a large speed gain without changing release acceptance.
 
-## 1. Baseline
+## 1. Baseline and result
+
+Guarded release acceptance fell from **2021.6 s to 281.6 s** (7.2×) with the same 732 tests, 11 exclusions and full guard per shard. The sequential command is unchanged and remains the fallback.
 
 Windows 10 host, Python 3.13, `python -s`, commit `89c8c74`, 2026-12-10.
 
@@ -47,9 +49,9 @@ The sequential profiler covered 692 tests. Two modules (`test_jev_navigation_v1`
 
 ## 4. Where the time goes
 
-The profile shows four costs:
+The module profile locates the cost. It does not by itself prove the cause; no phase-level `cProfile` was taken. The test bodies and the slow modules point to four costs:
 
-1. **Repeated model fitting.** Whetstone and Lab tests fit ridge, OLS, forest and boosting models over multiple folds. Many tests build a fresh synthetic panel and rerun the campaign chain. This is the dominant cost and it is scientific work, not waste.
+1. **Repeated model fitting and campaign runs.** Whetstone and Lab tests fit ridge, OLS, forest and boosting models over multiple folds. The campaign modules build a fresh synthetic panel and rerun the chain. This fits the observed concentration in `campaign_*`, `research_operator` and `lab`.
 2. **Repeated campaign construction.** A Lab campaign test can build a dataset, write specs, run three stages, tune, build PBO groups and confirm. Each test repeats the setup to keep isolation.
 3. **Process and filesystem overhead.** The guard patches `os.open`, audits every file event and redirects the temp directory. On Windows, each create-once write and each `Path.resolve()` is slower than on Linux. Process-assurance tests also start real child processes by design.
 4. **Import and collection.** Importing 56 modules costs seconds, not minutes. It is not the bottleneck.
@@ -65,9 +67,20 @@ The profile shows four costs:
 | Fewer duplicate tests | Saves time | Removes coverage; the public and offline guards test different boundaries | Rejected |
 | Dependency cache | Faster clean install | Does not affect a warm local run; CI already uses pip cache | Not applicable locally |
 | WSL or Linux verification | Often faster filesystem and process start | Not measured on this host; the platform-specific Windows guard tests must still run on Windows | Not measured; CI runs Ubuntu and Windows |
-| Guard inside each shard | Full assurance in parallel | Each shard needs its own guard, temp root and readable set; a partial copy could silently weaken the guard | Not attempted; release acceptance stays sequential |
+| Guard inside each shard | Full assurance in parallel | Each shard needs its own guard, temp root and readable set; a partial copy could silently weaken the guard | **Implemented and measured** |
 
-## 6. Implemented development runner
+## 6. Guarded sharding for release acceptance
+
+`tools/guarded_shards.py` runs the complete reviewed `additional` suite as separate `python -s -m src.research.offline_checks --modules ...` processes. Every shard keeps the full guard, its own readable set and its own temp root. The driver refuses an unreviewed or duplicate module, checks that the union is exact, and fails if any shard has a failure, a skip, `run != planned` or a forbidden operation.
+
+```sh
+python -s tools/module_timings.py --jobs 8 --json /tmp/module_durations.json
+python -s tools/guarded_shards.py --jobs 8 --durations /tmp/module_durations.json
+```
+
+Measured at `788a722` + this change: **732 planned, 732 run, 11 excluded, 0 skips, 0 forbidden operations, wall 281.6 s**. That is the same test set and the same exclusions as the sequential run, with no guard removed.
+
+## 7. Development runner
 
 `tools/dev_checks.py` runs the same 56 reviewed modules and applies the same declared exclusions as `offline_checks`. Each shard is a separate `python -s` process. By default, modules are sorted by declared test count and assigned to the least-loaded shard. A measured duration file gives a better balance:
 
@@ -87,7 +100,7 @@ python -s -m src.research.offline_checks
 python -s -m src.research.public_checks
 ```
 
-## 7. Before and after
+## 8. Before and after
 
 | Run | Scope | Jobs | Wall time | Speedup | All pass |
 | --- | --- | --- | --- | --- | --- |
@@ -96,23 +109,26 @@ python -s -m src.research.public_checks
 | Dev runner, test-count weights | 56 modules | 8 | **419.5 s** | **4.8×** | yes |
 | Module profile, one process per module | 56 modules | 8 | **306.3 s** | **6.6×** | yes |
 | Dev runner, measured-duration weights | 56 modules | 8 + 1 serial | **302.7 s** | **6.7×** | yes |
+| **Guarded shards (acceptance)** | **732 tests, 11 exclusions** | **8 + 1 serial** | **281.6 s** | **7.2×** | **yes** |
 
-The parallel runs use the same reviewed modules and the same 11 exclusions. The guarded sequential run remains the only acceptance result.
+All parallel rows use the same reviewed modules and the same 11 exclusions. The guarded shard row is acceptance: every shard ran under the full guard, with 0 skips and 0 forbidden operations. The sequential guarded run at `89c8c74` remains the reference for planned/run counts.
 
 The module profile shows the limit of module-level parallelism: one module takes 283.6 s, so no shard plan can finish faster than that without splitting a module. The duration-weighted dev run adds a final serial pass for the lock-contention test, which failed once when it competed with seven other shards. With that pass alone (1.1 s), all 56 modules passed. Shard times were 118–302 s; the longest carries `test_campaign_continuity_v1`.
 
-## 8. What did not change
+## 9. What did not change
 
 - The offline guard, its readable set, its audit hooks and its forbidden-operation list are unchanged.
 - No reviewed test, exclusion or reason was removed.
 - The inventory still matches the test files exactly.
-- The release command is still sequential and guarded.
+- Release acceptance can be the sequential guarded command or the guarded shard driver; both select the same reviewed modules and exclusions. The sequential command remains the fallback.
 - The public suite is unchanged.
 - Platform-specific process-assurance tests still run in their own suites.
 
-## 9. Limits
+## 10. Limits
 
-- The parallel runner bypasses the guard, so it can pass a test that the guarded run would refuse. It must never be cited as verification.
+- The unguarded development runner can pass a test that the guarded run would refuse. It must never be cited as verification. The guarded shard driver is the acceptance path when it is used.
+- Module-level sharding cannot finish faster than the slowest module (283.6 s). Splitting a module's tests would be the next step, but a module can share class fixtures and global state, so it needs its own stability evidence.
+- A persistence or temp-root failure in one shard fails the whole run; the driver retains shard logs and refuses a missing `OFFLINE_RESULT`.
 - The profile is from one Windows host. A different CPU, disk or Python build will change absolute times.
 - No WSL run was measured. A future comparison should use the same commit and the same suite.
 - Sharding by declared test count is a proxy. A duration file can improve balance, but it must be regenerated after large test changes.
