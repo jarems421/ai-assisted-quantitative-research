@@ -6,8 +6,9 @@ This record states exactly what was run, against which source, with which result
 
 ## 1. Accepted source state
 
-- Accepted commit: `9ba29e9` (`Fix the Battle hold-mode contract, the reproduce-demo minimum and the run index schema`), plus `02b7469`, which changes one test assertion and no production code.
-- The acceptance runs below were executed against `02b7469`.
+- Accepted source state: `9afaf45` (`Locate every spelling of a tree root, and make the tamper test change the panel`). The record itself is added by a later documentation-only commit.
+- The guarded and public acceptance runs below were executed against `9afaf45`.
+- History of this pass: `9ba29e9` froze the integration source; `02b7469` corrected one test assertion; `9afaf45` corrects two defects that the first remote CI run found (section 10).
 - Integration base: `b993142`, the head of `development/operational-v1` before this pass.
 - Merge order: `completion/scientific-optimisation` -> `completion/evidence-operations` -> `completion/intelligence-loop` -> `completion/battle-integration`.
 - Environment: Windows 10/11 host, CPython 3.13.15, 12 CPUs, AMD64. `python -s` is used for every guarded run, as before.
@@ -29,6 +30,10 @@ Defects found by running the merged branches together, and their corrections:
 | V001 campaign fixtures against `LAB_CAMPAIGN_V002` | `tests/test_pit_eligibility_v1.py` failed with `MANIFEST_SCHEMA` | Fixtures migrated; the grade test now builds a schema-faithful campaign from the Lab demo and replaces only the dataset binding | Same test file, 16 tests |
 | Handoff experiment lacked `comparison_family` | `test_handoff_field_set_matches_the_lab_validator` failed | Field declared in `lifecycle.declaration`, carried by `operational._experiment`, required by `validate_handoff` and listed in the field set | `tests/test_intelligence_completion.py` |
 | Older declaration test asserted the old field set | `tests/test_intelligence_v1.py` failed inside guarded shard 1 | Assertion updated to the current contract, with the comparison family checked explicitly | `tests/test_intelligence_v1.py` |
+| Reproduction located only the resolved spelling of a tree root | The remote Windows CI reported two identical trees as `SUBSTANTIVE_DIFFERENCE`, because the temporary directory is reached through a short name and the artifact recorded the caller's spelling | Every spelling of the root is located: the caller's, the resolved one and the real path, in both separator styles. A spelling the caller never used stays unknown, so this cannot merge two different trees | `tests/test_reproducibility_v1.py`, plus a scripted short-name check in section 10 |
+| The panel-tamper test changed nothing | The fixture writes `100`, not `100.000000`, so the literal replace missed; the test still passed on Windows because a text-mode rewrite turned every `
+` into `
+`. On Linux the bytes did not change and reproduce returned `REPRODUCED` | The test now changes the price field itself, writes bytes with an explicit newline, and asserts that the bytes changed before it checks the refusal | `tests/test_reproducibility_v1.py` |
 | No campaign consumer for the handoff | Intelligence produced a handoff that no campaign read | `lab_v1/consumer.py` and `lab_v1 campaign-from-handoff` | `tests/test_research_lifecycle_v1.py` |
 | No provider path beyond a fixture | Only an injected fixture could run | `intelligence_v1/provider_transport.py` | `tests/test_provider_transport_v1.py` |
 | Battle refused the campaign's `hold_mode` | `lab_v1 battle-demo` exited 2 with `PORTFOLIO: unknown fields ['hold_mode']` | `battle_v1/contract.py` records the declared hold mode and accepts only `DRIFT`, because the paper engine drifts between rebalances | New contract test in `tests/test_battle_v2.py`; 60 Battle tests pass |
@@ -63,8 +68,8 @@ Command: `python -s tools/guarded_shards.py --jobs 6 --write-summary <tmp>/accep
 | Modules | 66 reviewed modules, all run |
 | Shards | 7 (6 parallel plus the contention module `tests/test_sec_pilot_acquisition.py`) |
 | Guard | Full guard in every shard, own readable set and own temporary root |
-| Wall time | 604.5 s |
-| Summed shard time | 1694.6 s |
+| Wall time | 714.7 s |
+| Summed shard time | 1932.3 s |
 | Driver problems | none |
 
 The driver's own equivalence proof is part of the run: the union of the shards must equal the sequential plan computed from `tests/offline_inventory.json`, or the driver fails. The exit status was 0.
@@ -131,7 +136,26 @@ The adverse outcome is retained. The historical confirmation is unchanged by the
 - No remote CI result is recorded in this file. The workflow result for the pushed commit is reported on draft PR #50, and it is the only source for that claim.
 - No whole campaign was re-derived byte for byte in a second clean checkout.
 
-## 10. Reproduce this record
+## 10. What the first remote CI run found
+
+The first push (`5d4f7bf`) ran the GitHub workflows. `public-synthetic` passed in 14 min 20 s. `offline-verification` failed on both platforms, each in a different test of `tests/test_reproducibility_v1.py`:
+
+| Platform | Failing test | Message | Cause |
+| --- | --- | --- | --- |
+| Ubuntu | `DatasetReproductionTests.test_a_tampered_panel_fails_reproduction` | `'REPRODUCED' != 'FAILED'` | The tamper replaced a literal that the fixture never writes. On Windows a text-mode rewrite had changed the line endings instead, so the test passed for the wrong reason |
+| Windows | `ClassifyTests.test_a_different_checkout_location_is_not_a_difference` | `'SUBSTANTIVE_DIFFERENCE' != 'SUBSTANTIVE_MATCH'` | The runner's temporary directory is reached through a short name, so the caller's spelling and the resolved spelling differ. Only the resolved spelling was located |
+
+Both tests passed on the local Windows host, which is why the local guarded run did not show them. The two fixes are in `9afaf45`. The local check after the fixes, on the same host:
+
+- `tests/test_reproducibility_v1.py`: 19 tests, OK.
+- `tests/test_lab_v1.py` + `tests/test_operations_v1.py`: 60 tests, OK.
+- `lab_v1 reproduce-demo`: `REPRODUCED`, 0 differing files.
+- `tools/guarded_shards.py --jobs 6`: `PASS`, 978 of 978, section 4.
+- Short-name check: with the caller using the same spelling the artifact recorded, two trees now report `SUBSTANTIVE_MATCH`; a changed substantive value still reports `SUBSTANTIVE_DIFFERENCE`.
+
+The remote result for `9afaf45` is reported on draft PR #50 and is not written into this file.
+
+## 11. Reproduce this record
 
 ```sh
 python -m src.research.docs_index check
