@@ -269,13 +269,37 @@ class CampaignTests(unittest.TestCase):
             result = demo(out)
             self.assertEqual(result["status"], "DEMO_COMPLETE")
             self.assertEqual([row[0] for row in result["experiments"]], ["EXP-A", "EXP-C", "EXP-B"])
-            self.assertGreaterEqual(result["configurations"], 9)
+            self.assertGreaterEqual(result["configurations"], 18)
             self.assertEqual(result["confirmation"], "CONFIRMED")
             summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
             self.assertEqual(summary["status"], "COMPLETE")
+            plan = json.loads((out / "run" / "plan.json").read_text(encoding="utf-8"))
+            self.assertEqual(plan["rules"]["confirmation"]["procedure"], "RETUNE_EACH_CONFIRMATION_FOLD")
             self.assertEqual(summary["ledger"]["stages"].get("CONFIRMATION"), 1)
-            self.assertEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 2)
+            self.assertEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 3)
             self.assertTrue((out / "run" / "report.md").is_file())
+            group = summary["pbo"]["groups"][0]
+            self.assertEqual(summary["pbo"]["status"], "COMPUTED")
+            self.assertEqual(group["status"], "COMPUTED")
+            self.assertEqual(group["screen"], "PASS")
+            self.assertEqual(set(group["experiments"]), {"EXP-A", "EXP-B", "EXP-C"})
+            failed = next(row for row in summary["experiments"] if row["id"] == "EXP-C")
+            self.assertFalse(failed["candidate"])
+            self.assertEqual(failed["temper"]["classification"], "POSITIVE_BUT_NOT_DEFLATED")
+            self.assertEqual(len(summary["candidates"]), 2)
+            for candidate in summary["candidates"]:
+                self.assertTrue(candidate["pbo_pass"])
+                self.assertTrue(candidate["eligible"])
+                self.assertEqual(candidate["final_evaluation"]["classification"],
+                                 "POSITIVE_NET_PERFORMANCE_AFTER_COSTS")
+                self.assertEqual(candidate["final_evaluation"]["trials"], summary["selection_family_trials"])
+            self.assertEqual({candidate["final_evaluation"]["trials"] for candidate in summary["candidates"]},
+                             {summary["selection_family_trials"]})
+            tuning_record = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["tuning"]
+            self.assertEqual(tuning_record["inner_purge_days"], 4)
+            whetstone_folds = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["whetstone"]["folds"]
+            self.assertTrue(whetstone_folds)
+            self.assertTrue(all(fold["target_horizon_days"] == 1 for fold in whetstone_folds))
             self.assertEqual(C.status(out / "run")["status"], "VERIFIED")
             spec_path = out / "run" / "work" / "EXP-A" / "crucible" / "spec.json"
             tampered = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -285,6 +309,19 @@ class CampaignTests(unittest.TestCase):
             self.assertTrue((out / "run" / "trials.jsonl").is_file())
             temper = json.loads((out / "run" / "work" / "EXP-A" / "temper" / "cost-0" / "spec.json").read_text(encoding="utf-8"))
             self.assertEqual(temper["evaluation"]["trials"], 6)
+            confirmation_spec = json.loads((out / "run" / "confirmation" / "EXP-A" / "whetstone" /
+                                            "spec.json").read_text(encoding="utf-8"))
+            for fold in confirmation_spec["validation"]["folds"]:
+                gap = (date.fromisoformat(fold["test_start"])
+                       - date.fromisoformat(fold["train_end"])).days
+                self.assertGreater(gap, confirmation_spec["validation"]["embargo_days"]
+                                   + confirmation_spec["validation"]["target_horizon_days"])
+            self.assertGreaterEqual(len(confirmation_spec["model"].get("per_fold", [])), 2)
+            self.assertEqual(confirmation_spec["model"]["per_fold"],
+                             summary["confirmation"]["tuning"]["chosen_by_fold"])
+            self.assertEqual(summary["confirmation"]["procedure"], "RETUNE_EACH_CONFIRMATION_FOLD")
+            self.assertEqual(summary["confirmation"]["experiment_id"], "EXP-A")
+            self.assertEqual(summary["confirmation_selection"], "FIRST_ELIGIBLE_IN_DECLARED_ORDER")
             second = demo(Path(tmp) / "demo2")
             self.assertEqual(second["plan"], result["plan"])
 
@@ -315,7 +352,111 @@ class CampaignTests(unittest.TestCase):
             result = C._build_pbo(rows, Path(tmp), 0.5, [{"id": "A"}])
             self.assertEqual(result["status"], "COMPUTED")
             self.assertEqual(result["groups"][0]["status"], "COMPUTED")
+            self.assertIn(result["groups"][0]["screen"], {"PASS", "FAIL"})
             self.assertEqual(len(result["groups"][0]["matrix_sha256"]), 64)
+            self.assertEqual(len(result["groups"][0]["result_sha256"]), 64)
+
+    def test_campaign_pbo_screen_is_not_any_pass(self):
+        groups = [
+            {"group": "g1", "status": "COMPUTED", "screen": "PASS", "pbo": 0.2},
+            {"group": "g2", "status": "COMPUTED", "screen": "FAIL", "pbo": 0.8},
+        ]
+        candidates = [{"experiment_id": "A", "pbo_group": "g1"},
+                      {"experiment_id": "B", "pbo_group": "g2"}]
+        self.assertEqual(C._pbo_screen(groups, candidates), "FAIL")
+        self.assertEqual(C._pbo_screen(groups[:1], candidates[:1]), "PASS")
+        self.assertEqual(C._pbo_screen([groups[0], {"group": "g3", "status": "NOT_COMPUTED",
+                                                    "screen": "NOT_COMPUTED"}],
+                                       candidates + [{"experiment_id": "C", "pbo_group": "g3"}]),
+                         "NOT_COMPUTED")
+        self.assertEqual(C._pbo_screen([], [{"experiment_id": "D", "pbo_group": "missing"}]),
+                         "NOT_COMPUTED")
+        self.assertEqual(C._pbo_screen([], []), "NOT_APPLICABLE")
+
+    def test_status_rejects_changed_pbo_result_body(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
+            group = summary["pbo"]["groups"][0]
+            group["pbo"] = -0.1
+            group["screen"] = "PASS"
+            summary["pbo"]["screen"] = "PASS"
+            for candidate in summary["candidates"]:
+                candidate["pbo"]["pbo"] = -0.1
+                candidate["pbo"]["screen"] = "PASS"
+                candidate["pbo_pass"] = True
+            (out / "run" / "summary.json").write_text(
+                json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self.assertEqual(C.status(out / "run")["status"], "ARTIFACT_CHANGED")
+
+    def test_status_rejects_swapped_final_evaluation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
+            first, second = summary["candidates"]
+            first["final_evaluation"] = dict(second["final_evaluation"])
+            (out / "run" / "summary.json").write_text(
+                json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+            self.assertEqual(C.status(out / "run")["status"], "ARTIFACT_CHANGED")
+
+    def test_status_rejects_changed_confirmation_range(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            path = out / "run" / "confirmation.json"
+            confirmation = json.loads(path.read_text(encoding="utf-8"))
+            confirmation["confirmation_range"] = {"start": "2000-01-01", "end": "2000-01-02"}
+            path.write_text(json.dumps(confirmation, indent=2, sort_keys=True) + "\n",
+                            encoding="utf-8")
+            self.assertEqual(C.status(out / "run")["status"], "ARTIFACT_CHANGED")
+
+    def test_pbo_failure_blocks_confirmation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            result = demo(out, maximum_pbo=0.0)
+            self.assertEqual(result["pbo"], "FAIL")
+            self.assertEqual(result["confirmation"], "NOT_RUN")
+            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["confirmation"]["reason"], "NO_ELIGIBLE_CANDIDATE")
+            for candidate in summary["candidates"]:
+                self.assertFalse(candidate["pbo_pass"])
+                self.assertFalse(candidate["eligible"])
+
+    def test_candidate_pbo_group_controls_eligibility(self):
+        pbo = {"groups": [
+            {"group": "g1", "status": "COMPUTED", "screen": "FAIL", "pbo": 0.7, "experiments": ["A"]},
+            {"group": "g2", "status": "COMPUTED", "screen": "PASS", "pbo": 0.2, "experiments": ["B"]},
+            {"group": "g3", "status": "NOT_COMPUTED", "screen": "NOT_COMPUTED", "pbo": None,
+             "experiments": ["C"]},
+        ]}
+        candidates = [{"experiment_id": "A", "pbo_group": "g1"},
+                      {"experiment_id": "B", "pbo_group": "g2"},
+                      {"experiment_id": "C", "pbo_group": "g3"},
+                      {"experiment_id": "D", "pbo_group": "missing"}]
+        C._attach_candidate_pbo(pbo, candidates)
+        self.assertEqual([row["pbo_pass"] for row in candidates], [False, True, False, False])
+        self.assertEqual(candidates[2]["pbo"]["screen"], "NOT_COMPUTED")
+
+    def test_confirmation_folds_apply_horizon_gap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            start = date(2021, 1, 1)
+            rows = ["date,entity,price"]
+            for day in range(20):
+                for entity in range(40):
+                    rows.append(f"{(start + timedelta(days=day)).isoformat()},E{entity},{100 + day + entity}")
+            panel = Path(tmp) / "panel.csv"
+            panel.write_text("\n".join(rows) + "\n", encoding="utf-8")
+            spec = {"variables": {"time": "date"},
+                    "sample": {"min_train_rows": 40, "min_test_rows": 10},
+                    "validation": {"embargo_days": 2, "target_horizon_days": 4}}
+            folds = C._confirmation_folds(spec, panel)
+            self.assertGreaterEqual(len(folds), 2)
+            for fold in folds:
+                gap = (date.fromisoformat(fold["test_start"])
+                       - date.fromisoformat(fold["train_end"])).days
+                self.assertGreater(gap, 6)
 
     def test_trial_dispersion_is_accepted_by_the_temper_contract(self):
         from src.research.temper_v1 import contract as TC

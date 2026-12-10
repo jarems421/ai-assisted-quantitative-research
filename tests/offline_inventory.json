@@ -2365,14 +2365,18 @@
   "tests/test_whetstone_v1.py": {
     "baseline_ci": false,
     "runner": "additional",
-    "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and test-overlap refusals, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
+    "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and target-horizon purge, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
     "declared_tests": [
+      "WhetstoneTests.test_block_bootstrap_ic_inference_is_deterministic",
       "WhetstoneTests.test_cli_demo_is_synthetic_only",
       "WhetstoneTests.test_dataset_tamper_is_refused",
       "WhetstoneTests.test_embargo_violation_is_refused",
+      "WhetstoneTests.test_hac_ic_inference_is_deterministic",
+      "WhetstoneTests.test_linear_baseline_is_declared_and_used",
       "WhetstoneTests.test_noise_has_no_supported_skill",
       "WhetstoneTests.test_per_fold_parameters_are_applied_by_fold",
       "WhetstoneTests.test_signal_detected_and_reproduced",
+      "WhetstoneTests.test_target_horizon_purge_excludes_crossing_labels",
       "WhetstoneTests.test_test_overlap_is_refused"
     ]
   },
@@ -2426,10 +2430,19 @@
   "tests/test_lab_v1.py": {
     "baseline_ci": false,
     "runner": "additional",
-    "reason": "Lab V001: one bounded campaign on temporary synthetic fixtures. Dataset builder and tamper refusal, hash-chained trial ledger, fixed and adaptive declared-order policies, derived memory query, provider-free measurement-first Scout, one-approval campaign and one disjoint confirmation run. No real data, provider call, capital or order.",
+    "reason": "Lab V001: one bounded campaign on temporary synthetic fixtures. Dataset builder and tamper refusal, hash-chained trial ledger, fixed and adaptive declared-order policies, derived memory query, provider-free measurement-first Scout, grouped PBO over all completed comparable variants including failures, candidate-specific PBO eligibility, complete selection-family DSR rerun, per-fold confirmation retuning, frozen declared-order confirmation selection, and status refusal of changed PBO bodies, swapped final evaluations and changed confirmation ranges. No real data, provider call, capital or order.",
     "declared_tests": [
+      "CampaignTests.test_campaign_pbo_screen_is_not_any_pass",
+      "CampaignTests.test_candidate_pbo_group_controls_eligibility",
+      "CampaignTests.test_confirmation_folds_apply_horizon_gap",
       "CampaignTests.test_demo_end_to_end",
+      "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
       "CampaignTests.test_panel_hac_is_refused_by_the_contract",
+      "CampaignTests.test_pbo_failure_blocks_confirmation",
+      "CampaignTests.test_stage_budget_stops_the_chain",
+      "CampaignTests.test_status_rejects_changed_confirmation_range",
+      "CampaignTests.test_status_rejects_changed_pbo_result_body",
+      "CampaignTests.test_status_rejects_swapped_final_evaluation",
       "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
       "DatasetTests.test_build_and_verify",
       "DatasetTests.test_duplicate_key_refused",

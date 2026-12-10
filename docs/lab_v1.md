@@ -1,6 +1,6 @@
 # Lab V001: one bounded campaign with durable accounting
 
-**2026-12-09. IMPLEMENTED OFFLINE; NO ACQUISITION, PROVIDER CALL, ORDER OR AUTHORITY.**
+**2026-12-10. IMPLEMENTED OFFLINE; NO ACQUISITION, PROVIDER CALL, ORDER OR AUTHORITY.**
 
 `src/research/lab_v1/` is the operational layer above Crucible, Whetstone and Temper. It adds the four objects the stages did not own: a verified dataset manifest, a complete trial ledger, a declared experiment-selection policy and one campaign record with a confirmation run.
 
@@ -62,9 +62,12 @@ It does **not** certify the vendor, delisting completeness or restatement policy
 
 - one dataset manifest and its exact hash;
 - one Crucible, one Whetstone and one Temper spec per experiment;
-- one selection policy and one trial budget;
+- one review tier per experiment (`STANDARD` or `HIGH`);
+- one selection policy, one trial budget and one maximum PBO;
 - one optional confirmation dataset, strictly later than the selection range;
 - one fixture label. The dataset fixture must match.
+
+The plan also binds the frozen confirmation procedure and the confirmation manifest hash and range. The review tier records declared review intent. It does not change the execution gates in this version, so a tier label is not evidence that a separate review happened.
 
 See `config/lab_campaign_template.json`. The stage specs are ordinary `CRUCIBLE_INVESTIGATION_SPEC_V001`, `WHETSTONE_EVALUATION_SPEC_V001` and `TEMPER_BACKTEST_SPEC_V001`. The campaign replaces their dataset path and hash with the verified panel, so the same spec cannot silently point at another dataset.
 
@@ -86,11 +89,27 @@ A later bandit, Bayesian optimiser or model-guided policy can replace UCB1 witho
 
 ## Trial ledger and confirmation
 
-`trials.jsonl` is hash-chained. Every record carries campaign, experiment, family, stage, configuration id, parameters, execution status, outcome, result hash, parent, failure class and a selection flag. `count()` returns the multiple-testing count. The count includes errors, repeats and the confirmation run.
+`trials.jsonl` is hash-chained. Every record carries campaign, experiment, family, stage, configuration id, parameters, execution status, outcome, result hash, parent, failure class and a selection flag. `count()` returns the multiple-testing count. The count includes errors, repeats, tuning candidates, cost variants and the confirmation run.
 
-Only `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` is a **candidate**. `POSITIVE_BUT_NOT_DEFLATED` is recorded as a failure: the Sharpe is positive but the deflation gate refused it. One confirmation run on the disjoint dataset writes `confirmation.json` once, with status `CONFIRMED` or `REJECTED`. It records both date ranges and is appended to the ledger as a counted `CONFIRMATION` configuration. A second write refuses.
+Only `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` is a **candidate**. `POSITIVE_BUT_NOT_DEFLATED` is recorded as a failure: the Sharpe is positive but the deflation gate refused it.
 
-Each Temper spec gets `trials = max(declared trials, number of declared experiments)`. The campaign does not leave a single-trial DSR in place while it runs several experiments.
+### Grouped PBO
+
+The campaign groups completed base cost variants by identical `portfolio` and `costs` policy. Every completed variant enters its group, including a variant whose base classification is not a candidate. A group needs at least two distinct return columns and 24 common dates. The campaign runs CSCV on the aligned returns and stores the matrix hash and PBO result hash. `status` rechecks both hashes, the PBO result body (group, status, screen, PBO, experiments and matrix hash) and the plan-bound maximum. A group screen is `PASS` only when `PBO <= maximum_pbo`; otherwise it is `FAIL`. A group that is too small, ragged, degenerate or invalid is `NOT_COMPUTED`.
+
+Candidate eligibility is candidate-specific. A candidate must have its own group screen `PASS`. A global `PASS` from another group does not make it eligible. `FAIL` and `NOT_COMPUTED` both block confirmation. The campaign screen is `PASS` only when every candidate group passes; it is not an any-pass summary.
+
+### Final candidate trial count
+
+The first candidate Temper run uses the trial count known at that point. That count is order-dependent, so it is not the final DSR count. After all selection-stage work ends, the campaign reruns each candidate's base Temper configuration with `trials = selection_family_trials`, the complete number of ledger configurations before final evaluation and confirmation. The final rerun is a derived evaluation of an existing configuration; it is not appended to the selection ledger. Every candidate therefore sees the same final count, independent of run order. `status` re-reads the final spec and result, binds each to the candidate's base backtest and checks the declared trial count.
+
+### Confirmation
+
+`CONFIRMATION_PROCEDURE = RETUNE_EACH_CONFIRMATION_FOLD` is frozen in the plan. For a tuned candidate, the confirmation Whetstone spec retunes its declared grid inside each confirmation fold using only that fold's training rows. It records `chosen_by_fold` and writes those parameters to `model.per_fold`; it does not reuse the first selection-fold parameters. A fixed-model candidate keeps its declared model. `status` re-reads the confirmation range against the plan and the selection range against the campaign dataset. The confirmation tuning record, Whetstone run, Temper run and final confirmation record are appended to the ledger. One confirmation run on the disjoint dataset writes `confirmation.json` once with `CONFIRMED` or `REJECTED`. It records both date ranges. A second write refuses. If several candidates are eligible, the first in declared experiment order is confirmed (`FIRST_ELIGIBLE_IN_DECLARED_ORDER`); the plan binds that rule. Other eligible candidates remain `NOT_RUN`.
+
+### Target-horizon purge
+
+Whetstone purges outer training rows whose target window reaches the test start. Inner tuning uses `embargo_days + target_horizon_days + 1` days between inner training and inner validation, and records `inner_purge_days`. Confirmation folds use the same gap. The contract requires the outer fold order and embargo; the engine also applies the target-horizon purge. The demo checks the outer horizon field, the inner purge value and the confirmation fold gaps.
 
 ## Memory
 
@@ -107,10 +126,11 @@ The index never rewrites a record. A future Jev, retrieval or knowledge-graph la
 ## Limitations
 
 - The demo is synthetic. A passing demo is software evidence, not market evidence.
-- The campaign does not compute PBO or a deflated Sharpe across its own variants. It records the trial count for a later PBO step.
-- The campaign does not purge training labels by target horizon. That remains a Whetstone change.
+- PBO is computed only for a group with at least two completed, distinct, aligned return series. A single strategy has no PBO.
+- The final DSR rerun uses the complete selection-family count. Confirmation is a separate evaluation and remains a single pre-declared test.
+- Target-horizon purge is implemented in Whetstone outer evaluation, inner tuning and confirmation folds. It is not a substitute for correct point-in-time labels from the data supplier.
 - The dataset builder validates bytes, not economic meaning or vendor completeness.
-- A confirmation run is one pre-declared test, not a guarantee and not a forecast.
+- A confirmation run is one pre-declared test, not a guarantee and not a forecast. If several candidates are eligible, only the first in declared order is confirmed.
 - No order, capital allocation or downstream authority follows from any output.
 
 ## Extension points

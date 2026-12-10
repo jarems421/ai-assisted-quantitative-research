@@ -72,7 +72,9 @@ def _score(spec, rows, minimum_periods, only_index=None):
         split = max(1, int(len(dates) * 0.8))
         validation_dates = dates[split:]
         need(validation_dates, f"TUNING_FOLD_{index}_NO_INNER_VALIDATION")
-        cutoff = validation_dates[0] - timedelta(days=spec["validation"]["embargo_days"] + 1)
+        horizon = spec["validation"].get("target_horizon_days", 0)
+        gap = spec["validation"]["embargo_days"] + horizon + 1
+        cutoff = validation_dates[0] - timedelta(days=gap)
         inner_train = [r for r in train if r.when <= cutoff]
         inner_test = [r for r in train if r.when >= validation_dates[0]]
         if spec["point_in_time"]["mode"] == "ENFORCED":
@@ -139,5 +141,6 @@ def tune(spec, dataset, grid, *, minimum_periods=2):
         "chosen_by_fold": chosen_by_fold,
         "chosen_index_by_fold": chosen_index_by_fold,
         "maximum_candidates": MAX_CANDIDATES,
+        "inner_purge_days": spec["validation"]["embargo_days"] + spec["validation"].get("target_horizon_days", 0) + 1,
         "authorises": [],
     }

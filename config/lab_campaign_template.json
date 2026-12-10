@@ -15,6 +15,7 @@
       "id": "EXP-001",
       "hypothesis_id": "HYP-001",
       "family": "FAMILY_NAME",
+      "review_tier": "STANDARD",
       "specs": {
         "crucible": "specs/crucible-001.json",
         "whetstone": "specs/whetstone-001.json",
@@ -25,6 +26,7 @@
   "rules": {
     "max_experiments": 10,
     "max_stage_runs": 30,
+    "maximum_pbo": 0.5,
     "confirmation": {
       "enabled": true,
       "manifest": "data/confirmation/manifest.json"
