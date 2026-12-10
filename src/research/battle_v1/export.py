@@ -4,10 +4,16 @@ This module writes a description of a frozen strategy and of the evidence that
 exists for it. It never grants approval, capital or an order. The approval
 fields are fixed strings, so no caller can set them, and a consumer must refuse
 a document that claims execution permission.
+
+The evidence block is re-derived from the ledger rather than trusted. A caller
+can pass a scoreboard, but ``build`` recomputes the same board from the recorded
+forecasts and observations and refuses a difference. That keeps one strategy's
+forecasts, missing outcomes and pending commitments from being replaced by a
+hand-written summary.
 """
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 from src.research.artifact_v1 import read_json, write_json_once
 from src.research.spec import digest
@@ -21,18 +27,42 @@ REQUIRED = ["SCIENTIFIC_REVIEW", "STRATEGY_APPROVAL", "EXECUTION_AUTHORISATION",
             "BROKER_CONNECTIVITY_OUTSIDE_RESEARCH_OS"]
 
 
+def _board(rows, ledger_module, strategy_hash, fixture):
+    from . import forecast as F
+    return F.scoreboard(ledger_module.Ledger.pairs(rows), fixture=fixture,
+                        strategy_state_hash=strategy_hash)
+
+
 def build(rows, strategy_state_hash, *, ledger_module, scoreboard):
-    # The evidence must describe this strategy only. A fixture-wide board would
-    # export another strategy's forecasts, so a missing or different scope refuses.
+    # The evidence must describe this strategy only, in its own fixture class.
+    # A fixture-wide board would export another strategy's forecasts, so a
+    # missing or different scope refuses.
     need(isinstance(scoreboard, dict)
          and scoreboard.get("scope", {}).get("strategy_state_hash") == strategy_state_hash,
          "SCOREBOARD_SCOPE")
     strategy_record = ledger_module.Ledger.strategy(rows, strategy_state_hash)
     strategy = strategy_record["strategy"]
-    paper_records = [item for item in ledger_module.Ledger.records(rows, "PAPER_RUN")
-                     if item["strategy_state_hash"] == strategy_record["strategy_state_hash"]]
+    need(scoreboard.get("scope", {}).get("fixture") == strategy["fixture"],
+         "SCOREBOARD_FIXTURE")
+    # Re-derive the board and require the exact bytes. A supplied summary cannot
+    # add a scored outcome, hide a missing one or move a forecast between groups.
+    expected = _board(rows, ledger_module, strategy_record["strategy_state_hash"],
+                      strategy["fixture"])
+    need(digest(expected) == digest(scoreboard), "SCOREBOARD_NOT_REDERIVED")
+    papers = [item for item in ledger_module.Ledger.records(rows, "PAPER_RUN")
+              if item["strategy_state_hash"] == strategy_record["strategy_state_hash"]]
     monitoring = [item for item in ledger_module.Ledger.records(rows, "MONITORING")
                   if item["strategy_state_hash"] == strategy_record["strategy_state_hash"]]
+    forecasts = [forecast for forecast in ledger_module.Ledger.forecasts(rows)
+                 if forecast.get("strategy_state_hash") == strategy_record["strategy_state_hash"]]
+    observed = {item["forecast_id"] for item in ledger_module.Ledger.records(rows, "OBSERVATION")}
+    scored = [forecast for forecast in forecasts if forecast["forecast_id"] in observed
+              and forecast["forecast_id"] not in {row["forecast_id"] for row in scoreboard["missing"]}]
+    pending = [forecast for forecast in forecasts if forecast["forecast_id"] not in observed]
+    missing = [forecast for forecast in forecasts if forecast["forecast_id"] in
+               {row["forecast_id"] for row in scoreboard["missing"]}]
+    frozen_at = datetime.fromisoformat(strategy["frozen_at_utc"].replace("Z", "+00:00"))
+    as_of = date.fromisoformat(strategy["as_of"])
     body = {
         "schema": EXECUTION_SCHEMA, "banner": BANNER,
         "spec_id": "BTSX-" + strategy["strategy_id"].removeprefix("BTS-"),
@@ -51,14 +81,28 @@ def build(rows, strategy_state_hash, *, ledger_module, scoreboard):
         },
         "evidence": {
             "confirmation_result_sha256": strategy["confirmation_result_sha256"],
-            "prospective_forecasts": sum(1 for group in scoreboard["groups"]
-                                         for _ in range(group["n"])),
+            "freeze_lag_days": (frozen_at.date() - as_of).days,
+            "prospective_forecasts": len(scored),
+            "forecasts_frozen": len(forecasts),
             "prospective_groups": len(scoreboard["groups"]),
-            "missing_observations": len(scoreboard["missing"]),
+            "missing_observations": len(missing),
+            "pending_forecasts": [{"forecast_id": forecast["forecast_id"],
+                                   "family_id": forecast["family_id"],
+                                   "representation": forecast["representation"],
+                                   "horizon_end": forecast["horizon_end"]}
+                                  for forecast in sorted(pending, key=lambda item: item["forecast_id"])],
+            "missing_forecast_ids": sorted(forecast["forecast_id"] for forecast in missing),
+            "scored_forecast_ids": sorted(forecast["forecast_id"] for forecast in scored),
+            "families": [{"family_id": row["family_id"], "declared_size": row["declared_size"],
+                          "members": row["members"], "scored": row["scored"],
+                          "missing": row["missing"], "complete": row["complete"],
+                          "comparable": row["comparable"]}
+                         for row in scoreboard["families"]],
             "scoreboard_sha256": digest(scoreboard),
             "paper_runs": [{"result_sha256": item["result_sha256"], "period": item["period"],
-                            "complete": item["complete"]} for item in paper_records],
+                            "complete": item["complete"]} for item in papers],
             "monitoring": [{"decision": item["assessment"]["decision"],
+                            "crossed_at": item["assessment"].get("crossed_at"),
                             "assessment_sha256": item["assessment"].get("assessment_sha256")}
                            for item in monitoring],
             "evidential_status": {"SYNTHETIC": "SYNTHETIC_ONLY",
@@ -74,6 +118,7 @@ def build(rows, strategy_state_hash, *, ledger_module, scoreboard):
             "No capital, order, broker session or credential is created or implied.",
             "A consumer must obtain separate scientific review, strategy approval and execution authorisation.",
             "Prospective paper evidence does not certify executable performance, capacity or borrow.",
+            "A pending forecast is an unobserved commitment. It is listed, not scored and never assumed.",
         ],
     }
     return body

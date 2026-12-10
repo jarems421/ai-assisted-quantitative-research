@@ -16,7 +16,11 @@ from __future__ import annotations
 
 from . import need
 
-VERSION = "INTELLIGENCE_FAILURE_TAXONOMY_V001"
+VERSION = "INTELLIGENCE_FAILURE_TAXONOMY_V002"
+# V002 is additive: every V001 stage and classification keeps its label and a
+# BATTLE row is added, so a prospective record can be classified without a
+# Battle-specific branch in the intelligence layer. A prospective miss is
+# informational, never a mechanism falsification.
 
 MECHANISM_FALSIFIED = "MECHANISM_FALSIFIED"
 INSUFFICIENT_STATISTICAL_EVIDENCE = "INSUFFICIENT_STATISTICAL_EVIDENCE"
@@ -110,6 +114,17 @@ _STAGE_TABLE = {
         "NOT_RUN": OPERATIONAL_FAILURE,
         "ERROR": OPERATIONAL_FAILURE,
         "STAGE_BUDGET": OPERATIONAL_FAILURE,
+    },
+    # Battle V002. A forward run that disagrees with its frozen expectation is a
+    # sample result about that period, not a falsification of the mechanism. The
+    # classification stays descriptive and the ledger keeps the raw record.
+    "BATTLE": {
+        "PROSPECTIVE_ALIGNED": None,
+        "PROSPECTIVE_MIXED": INSUFFICIENT_STATISTICAL_EVIDENCE,
+        "PROSPECTIVE_DISCREPANCY": INSUFFICIENT_STATISTICAL_EVIDENCE,
+        "PROSPECTIVE_DETERIORATION_SIGNAL": INSUFFICIENT_STATISTICAL_EVIDENCE,
+        "PROSPECTIVE_INCONCLUSIVE": INSUFFICIENT_STATISTICAL_EVIDENCE,
+        "PROSPECTIVE_OBSERVATIONS_WITHOUT_PAPER": OPERATIONAL_FAILURE,
     },
 }
 

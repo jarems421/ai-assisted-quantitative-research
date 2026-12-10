@@ -42,6 +42,23 @@ def _latest_monitoring(ledger, rows, strategy_state_hash):
     return items[-1]["assessment"] if items else None
 
 
+def _pending(ledger, rows, strategy_state_hash):
+    observed = {item["forecast_id"] for item in ledger._kind(rows, "OBSERVATION")}
+    return [forecast for forecast in ledger.forecasts(rows)
+            if forecast.get("strategy_state_hash") == strategy_state_hash
+            and forecast["forecast_id"] not in observed]
+
+
+def _paper_for(ledger, rows, strategy_state_hash, paper_sha):
+    """Resolve a recorded paper result that belongs to this exact strategy."""
+    recorded = [item for item in ledger._kind(rows, "PAPER_RUN")
+                if item["result_sha256"] == paper_sha]
+    C.need(recorded, "PAPER_RESULT_NOT_RECORDED")
+    C.need(recorded[-1]["strategy_state_hash"] == strategy_state_hash,
+           "PAPER_RESULT_OTHER_STRATEGY")
+    return recorded[-1]
+
+
 def _board(ledger, rows, fixture=None, strategy_state_hash=None):
     return S.scoreboard(ledger.pairs(rows), fixture=fixture,
                         strategy_state_hash=strategy_state_hash)
@@ -180,8 +197,16 @@ def demo(out):
                "family_id": "BTF-DEMO-RANKING", "family_size": 1,
                "strategy_state_hash": None}
     ledger.freeze(ranking)
+    # One forecast stays pending and one outcome is explicitly missing, so the
+    # demonstration shows that neither disappears from the evidence.
+    ledger.freeze({**base, "forecast_id": "BTL-DEMO-007", "representation": "STRATEGY_RETURN",
+                   "family_id": "BTF-DEMO-OPEN", "family_size": 2, "point": 0.020,
+                   "horizon_end": "2026-03-27"})
+    ledger.freeze({**base, "forecast_id": "BTL-DEMO-008", "representation": "PORTFOLIO_RETURN",
+                   "family_id": "BTF-DEMO-MISSING", "family_size": 1, "point": 0.019})
     panel = C.read_panel(root / "panel.csv", root / "meta.json")
-    result, _ = P.run(strategy, panel, root)
+    result, _ = P.run(strategy, panel, root,
+                      expected_state_hash=frozen["strategy_state_hash"])
     paper_body, _ = P.write(result, root / "paper.json", root / "paper.md")
     ledger.record_paper(frozen["strategy_state_hash"], panel["sha256"], paper_body["result_sha256"],
                         paper_body["period"], complete=paper_body["complete"])
@@ -198,21 +223,27 @@ def demo(out):
     ledger.observe("BTL-DEMO-005", None, "2026-02-09T12:00:00+00:00",
                    hashlib.sha256(json.dumps(realized_map, sort_keys=True).encode()).hexdigest(),
                    realized_map=realized_map)
+    ledger.observe("BTL-DEMO-008", None, observed_at, paper_body["result_sha256"],
+                   reason="SOURCE_UNAVAILABLE")
     board = _board(ledger, ledger.load())
     scoped = _board(ledger, ledger.load(), frozen["strategy"]["fixture"],
                     frozen["strategy_state_hash"])
     assessment = M.finalise(M.assess(strategy, paper_body))
     ledger.record_monitoring(frozen["strategy_state_hash"], paper_body["result_sha256"], assessment)
-    feedback = F.build(strategy, scoped, paper_body, assessment)
+    pending = len(_pending(ledger, ledger.load(), frozen["strategy_state_hash"]))
+    feedback = F.build(strategy, scoped, paper_body, assessment, pending=pending)
     from src.research.armoury_v1 import memory as A
     memory = A.Memory(root / "memory.jsonl")
     memory.append(feedback["armoury_entry"])
-    packet = F.discrepancy(strategy, scoped, paper_body, assessment)
+    packet = F.discrepancy(strategy, scoped, paper_body, assessment, pending=pending)
     (root / "discrepancy.json").write_text(json.dumps(packet, indent=2, sort_keys=True) + "\n",
                                            encoding="utf-8")
     (root / "scout-lesson.json").write_text(
         json.dumps(F.scout_lesson(strategy, feedback), indent=2, sort_keys=True) + "\n",
         encoding="utf-8")
+    (root / "jev-record.json").write_text(
+        json.dumps(F.jev_record(strategy, feedback, assessment, pending=pending), indent=2,
+                   sort_keys=True) + "\n", encoding="utf-8")
     spec = X.build(ledger.load(), frozen["strategy_state_hash"], ledger_module=L,
                    scoreboard=scoped)
     spec, _ = X.write(spec, root / "execution-spec.json")
@@ -224,6 +255,7 @@ def demo(out):
                       "complete": paper_body["complete"]},
             "forecasts": len(L.Ledger.forecasts(ledger.load())),
             "score_groups": len(board["groups"]),
+            "pending_forecasts": pending,
             "monitoring": {"decision": assessment["decision"],
                            "crossed_at": assessment["crossed_at"]},
             "feedback": feedback["classification"],
@@ -287,7 +319,8 @@ def main(argv=None):
         if args.command == "paper":
             record = _strategy(ledger, rows, args.strategy)
             panel = C.read_panel(args.panel, args.meta)
-            result, _ = P.run(record["strategy"], panel, Path(args.out))
+            result, _ = P.run(record["strategy"], panel, Path(args.out),
+                              expected_state_hash=record["strategy_state_hash"])
             body, _ = P.write(result, Path(args.out) / "paper.json", Path(args.out) / "paper.md")
             existing = [item for item in ledger._kind(rows, "PAPER_RUN")
                         if item["result_sha256"] == body["result_sha256"]]
@@ -306,9 +339,7 @@ def main(argv=None):
             record = _strategy(ledger, rows, args.strategy)
             paper_value = _read_json(args.paper)
             paper_sha = paper_value.get("result_sha256")
-            recorded = [item for item in ledger._kind(rows, "PAPER_RUN")
-                        if item["result_sha256"] == paper_sha]
-            C.need(recorded, "PAPER_RESULT_NOT_RECORDED")
+            _paper_for(ledger, rows, record["strategy_state_hash"], paper_sha)
             assessment = M.finalise(M.assess(record["strategy"], paper_value))
             entry = ledger.record_monitoring(record["strategy_state_hash"], paper_sha, assessment)
             return _print({"status": assessment["decision"], "hash": entry["hash"],
@@ -332,13 +363,15 @@ def main(argv=None):
             paper_value = None
             if args.paper:
                 paper_value = _read_json(args.paper)
-                recorded = [item for item in ledger._kind(rows, "PAPER_RUN")
-                            if item["result_sha256"] == paper_value.get("result_sha256")]
-                C.need(recorded, "PAPER_RESULT_NOT_RECORDED")
+                _paper_for(ledger, rows, state_hash, paper_value.get("result_sha256"))
+                C.need(paper_value.get("strategy_state_hash") == state_hash,
+                       "PAPER_STRATEGY_STATE_MISMATCH")
             assessment = _latest_monitoring(ledger, rows, state_hash)
-            feedback = F.build(record["strategy"], board, paper_value, assessment)
+            pending = len(_pending(ledger, rows, state_hash))
+            feedback = F.build(record["strategy"], board, paper_value, assessment,
+                               pending=pending)
             result = {"classification": feedback["classification"],
-                      "lesson": feedback["lesson"],
+                      "lesson": feedback["lesson"], "coverage": feedback["coverage"],
                       "armoury_entry": feedback["armoury_entry"], "authorises": []}
             if args.memory:
                 from src.research.armoury_v1 import memory as A
@@ -348,11 +381,16 @@ def main(argv=None):
                 target = Path(args.out)
                 target.mkdir(parents=True, exist_ok=True)
                 (target / "discrepancy.json").write_bytes(
-                    (json.dumps(F.discrepancy(record["strategy"], board, paper_value, assessment),
+                    (json.dumps(F.discrepancy(record["strategy"], board, paper_value,
+                                              assessment, pending=pending),
                                 indent=2, sort_keys=True) + "\n").encode())
                 (target / "scout-lesson.json").write_bytes(
                     (json.dumps(F.scout_lesson(record["strategy"], feedback), indent=2,
                                 sort_keys=True) + "\n").encode())
+                (target / "jev-record.json").write_bytes(
+                    (json.dumps(F.jev_record(record["strategy"], feedback, assessment,
+                                             pending=pending),
+                                indent=2, sort_keys=True) + "\n").encode())
             return _print(result)
         if args.command == "export":
             record = _strategy(ledger, rows, args.strategy)

@@ -2,7 +2,7 @@
 
 # Documentation index
 
-296 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+297 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 41 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 42 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -58,6 +58,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Documentation](README.md) | — | One entry point for the repository's documentation set. The documents themselves are unchanged: many are hash-bound evidence records, so consolidation here means an index, a search command and a check, not moving or... |
 | [Armoury V001: append-only research memory](armoury_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; RETRIEVAL AID ONLY. |
 | [Battle execution boundary V001](battle_execution_boundary_v001.md) | 2026-12-10 | 2026-12-10. CONTRACT ONLY; NO EXECUTION, CAPITAL OR APPROVAL. |
+| [Battle and Lab integration V001: confirmed configuration to forward state](battle_lab_integration_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; SYNTHETIC AND RETROSPECTIVE FIXTURES ONLY. |
 | [Battle V002: frozen strategy state and prospective evidence](battle_v002.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO TRADING, MARKET FEED OR PROVIDER CALL. |
 | [Campaign evidence and Anvil checkpoint V001](campaign_anvil_checkpoint_v001.md) | — | This read-only integration references existing Source Retrieval attempts and existing Campaign V001 operator activities. It performs no retrieval, model call, source planning, source-request export, human approval... |
 | [Connected offline investigation rehearsal V001](campaign_connected_rehearsal_v001.md) | — | This campaign-side integration references native records. It adds no source dispatcher, scientific gate, scheduler, acquisition permission or source-discovery request schema. The existing campaign_evidence_v1 rehearse... |

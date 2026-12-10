@@ -29,23 +29,85 @@ def quantile_score(level, quantile, observed):
     return 2.0 * pinball(level, quantile, observed)
 
 
-def crps_quantiles(quantiles, observed):
-    """CRPS of the discrete distribution defined by the quantile values.
+def quantile_grid(quantiles):
+    """The probability grid a quantile forecast declares, rounded for identity.
 
-    ``CRPS = mean|x_i - y| - 1/(2k^2) * sum_ij |x_i - x_j|`` is the standard
-    sample estimator, from the integral representation
-    ``E|X - y| - 1/2 E|X - X'|``. It is exact for the equal-weighted sample the
-    quantile set defines, and it does not assume equally spaced levels. The
-    sorted-sum identity makes the pairwise term O(k).
+    The grid is part of a forecast's identity: two quantile forecasts on
+    different grids define different discrete distributions, and their CRPS
+    values are not comparable.
     """
-    values = np.asarray([float(item["value"]) for item in quantiles], dtype=float)
-    need(values.size >= 3, "QUANTILES_TOO_FEW")
-    need(np.all(np.diff(values) >= -1e-12), "QUANTILE_VALUE_ORDER")
-    count = values.size
-    positions = np.arange(count, dtype=float)
-    pairwise = 2.0 * float(np.sum((2 * positions - count + 1) * values))
-    first = float(np.mean(np.abs(values - observed)))
-    return first - pairwise / (2.0 * count * count)
+    need(isinstance(quantiles, list) and len(quantiles) >= 3, "QUANTILES_TOO_FEW")
+    return tuple(round(float(item["level"]), 12) for item in quantiles)
+
+
+def quantile_grid_sha256(quantiles):
+    """Short stable label for one probability grid."""
+    from src.research.spec import digest
+    return digest([round(value, 12) for value in quantile_grid(quantiles)])[:16]
+
+
+def _antiderivative(moment, constant, slope, positive):
+    """One branch of ``2 * integral of the pinball loss`` over an interval."""
+    t2, t3 = moment * moment, moment * moment * moment
+    if positive:
+        return 2.0 * (constant * t2 / 2.0 + slope * t3 / 3.0)
+    return 2.0 * (constant * t2 / 2.0 - constant * moment + slope * t3 / 3.0
+                  - slope * t2 / 2.0)
+
+
+def _segment(left, right, q_left, q_right, observed):
+    """``2 * integral of rho_tau(y - Q(tau)) dtau`` over one linear segment.
+
+    ``Q`` is the piecewise-linear quantile function, so the integrand is a
+    piecewise quadratic in the probability level and the integral is exact.
+    """
+    if right <= left:
+        return 0.0
+    step = (q_right - q_left) / (right - left)
+    constant = observed - q_left + step * left
+    slope = -step
+    points = [left, right]
+    if slope != 0.0:
+        crossing = -constant / slope
+        if left < crossing < right:
+            points = [left, crossing, right]
+    total = 0.0
+    for low, high in zip(points, points[1:]):
+        middle = (low + high) / 2.0
+        positive = (constant + slope * middle) >= 0.0
+        total += (_antiderivative(high, constant, slope, positive)
+                  - _antiderivative(low, constant, slope, positive))
+    return total
+
+
+def crps_quantiles(quantiles, observed):
+    """CRPS of the predictive distribution a quantile grid defines.
+
+    The exact identity is ``CRPS = 2 * integral_0^1 rho_tau(y - Q(tau)) dtau``
+    over the quantile function ``Q``. A quantile forecast supplies ``Q`` only at
+    its declared levels, so ``Q`` is taken as linear between them and flat
+    outside them. On each segment the integrand is piecewise quadratic, so the
+    integral is evaluated exactly rather than by the equal-weighted sample
+    formula ``mean|x_i - y| - sum_ij |x_i - x_j| / (2k^2)``.
+
+    That sample formula treats the quantile values as an equally weighted
+    sample of the predictive distribution. They are not one: a quantile at level
+    ``tau`` represents the probability interval around ``tau``, and an unequal
+    grid represents unequal masses. For equally spaced levels the two agree to
+    first order; on a normal grid of 199 levels the difference is about
+    1.6e-3 at the median against 5.7e-6 for this integral.
+    """
+    levels = quantile_grid(quantiles)
+    need(all(right > left for left, right in zip(levels, levels[1:])), "QUANTILE_LEVEL_ORDER")
+    values = [float(item["value"]) for item in quantiles]
+    need(all(right >= left - 1e-12 for left, right in zip(values, values[1:])),
+         "QUANTILE_VALUE_ORDER")
+    total = _segment(0.0, levels[0], values[0], values[0], observed)
+    for index in range(len(levels) - 1):
+        total += _segment(levels[index], levels[index + 1], values[index], values[index + 1],
+                          observed)
+    total += _segment(levels[-1], 1.0, values[-1], values[-1], observed)
+    return float(total)
 
 
 def crps_normal(mean, sd, observed):
@@ -199,7 +261,7 @@ def score_forecast(forecast, observation):
         result["crps"] = crps
         result["loss"] = crps
         if representation == "QUANTILES":
-            result["crps_basis"] = "QUANTILE_SAMPLE_ESTIMATOR"
+            result["crps_basis"] = "QUANTILE_GRID_INTEGRAL"
             result["quantile_levels"] = len(forecast["quantiles"])
         else:
             result["crps_basis"] = "CLOSED_FORM_NORMAL"
@@ -220,10 +282,22 @@ def _mean(values):
 
 
 def _group_key(forecast):
+    """Identity of one scorable population.
+
+    The fixture keeps synthetic and live forecasts apart. The subject and
+    horizon keep different questions apart. The representation keeps an MAE
+    away from a CRPS. The quantile grid keeps two quantile forecasts that
+    define different discrete distributions apart, because their CRPS values
+    are not comparable and must not be averaged into one number.
+    """
     horizon = forecast.get("horizon_days")
     if horizon is None:
         horizon = (np.datetime64(forecast["horizon_end"]) - np.datetime64(forecast["as_of"])).astype(int)
-    return (forecast["fixture"], forecast["subject"], int(horizon), forecast["representation"])
+    grid = None
+    if forecast.get("representation") == "QUANTILES" and forecast.get("quantiles"):
+        grid = quantile_grid_sha256(forecast["quantiles"])
+    return (forecast["fixture"], forecast["subject"], int(horizon),
+            forecast["representation"], grid)
 
 
 def scoreboard(pairs, *, fixture=None, strategy_state_hash=None):
@@ -262,14 +336,15 @@ def scoreboard(pairs, *, fixture=None, strategy_state_hash=None):
         items.append({"forecast_id": forecast["forecast_id"], "family_id": family_name,
                       "family_kind": forecast.get("family_kind"),
                       "family_size": forecast.get("family_size"),
-                      "group": _group_key(forecast), "scored": scored})
+                      "group": list(_group_key(forecast)),
+                      "representation": forecast["representation"], "scored": scored})
         if family is not None:
             family["scored"] += 1
             if scored.get("loss") is not None:
                 family["losses"].append(scored["loss"])
         groups.setdefault(_group_key(forecast), []).append(scored)
     summaries = []
-    for (fixture_name, subject, horizon, representation), rows in sorted(
+    for (fixture_name, subject, horizon, representation, grid), rows in sorted(
             groups.items(), key=lambda item: str(item[0])):
         observed = [row for row in rows if row["status"] == "OBSERVED"]
         if not observed:
@@ -282,6 +357,7 @@ def scoreboard(pairs, *, fixture=None, strategy_state_hash=None):
         summary = {
             "fixture": fixture_name, "subject": subject, "horizon_days": horizon,
             "representation": representation,
+            "quantile_grid_sha256": (grid if representation == "QUANTILES" else None),
             "n": len(observed), "bias": _mean([row.get("error") for row in observed]),
             "mae": _mean([row.get("absolute_error") for row in observed]),
             "rmse": (math.sqrt(_mean([row.get("squared_error") for row in observed]))
@@ -343,5 +419,6 @@ def scoreboard(pairs, *, fixture=None, strategy_state_hash=None):
             "note": ("Lower loss is better. CRPS, pinball and Brier are proper rules. "
                      "A missing outcome stays counted, never dropped. A family reports a "
                      "gap only when its members share one representation and one "
-                     "quantile grid."),
+                     "quantile grid. Quantile CRPS integrates the quantile function "
+                     "over the declared probability grid."),
             "authorises": []}

@@ -11,10 +11,10 @@ from __future__ import annotations
 import math
 
 import numpy as np
-from scipy.stats import norm
+from scipy.stats import chi2, norm
 
 from . import BANNER, MONITORING_SCHEMA
-from .contract import BattleError, need
+from .contract import BattleError, need, strategy_hash
 from src.research.spec import digest
 
 GRID = np.linspace(-8.0, 8.0, 2001)
@@ -95,7 +95,8 @@ def plan(strategy):
     for item, value in zip(looks, critical):
         item.update(value)
     return {"schema": MONITORING_SCHEMA + "_PLAN", "banner": BANNER,
-            "strategy_id": strategy["strategy_id"], "strategy_state_hash": None,
+            "strategy_id": strategy["strategy_id"],
+            "strategy_state_hash": strategy_hash(strategy),
             "alpha": review["alpha"], "spending": review["spending"],
             "stop_rule": review["stop_rule"], "metric": review["metric"],
             "expectation": review["expectation"], "looks": looks,
@@ -105,9 +106,47 @@ def plan(strategy):
             "authorises": []}
 
 
+def _dependence(daily):
+    """Descriptive dependence diagnostics for the declared test.
+
+    The boundary assumes independent increments and the frozen standard
+    deviation. Neither assumption is tested by the boundary itself, so the
+    realised series is summarised beside it. A high autocorrelation or a
+    realised variance far from the declared one means the nominal alpha is not
+    the error rate of this test on this series.
+    """
+    values = np.asarray(daily, dtype=float)
+    n = values.size
+    result = {"n": int(n), "lag1_autocorrelation": None, "ljung_box_p": None,
+              "ljung_box_lags": None, "ljung_box_statistic": None}
+    if n < 4:
+        return result
+    centered = values - values.mean()
+    variance = float(np.dot(centered, centered) / n)
+    if variance <= 0:
+        return result
+    result["lag1_autocorrelation"] = float(np.dot(centered[1:], centered[:-1])
+                                           / np.dot(centered, centered))
+    lags = max(1, min(5, n // 5))
+    statistic, terms = 0.0, 0.0
+    for lag in range(1, lags + 1):
+        denominator = float(np.dot(centered, centered))
+        rho = float(np.dot(centered[lag:], centered[:-lag]) / denominator)
+        terms += rho * rho / (n - lag)
+    statistic = n * (n + 2) * terms
+    result["ljung_box_lags"] = lags
+    result["ljung_box_statistic"] = float(statistic)
+    result["ljung_box_p"] = float(chi2.sf(statistic, lags))
+    return result
+
+
 def assess(strategy, paper):
     """Evaluate the declared looks once on one forward paper run."""
     need(isinstance(paper, dict) and isinstance(paper.get("daily"), list), "PAPER_RESULT")
+    state_hash = strategy_hash(strategy)
+    # A paper result must belong to this exact frozen state. Otherwise one
+    # strategy's forward path could be monitored and fed to memory as another's.
+    need(paper.get("strategy_state_hash") == state_hash, "MONITORING_STRATEGY_MISMATCH")
     review = strategy["review"]
     design = plan(strategy)
     daily = [float(row["net_return"]) for row in paper["daily"]]
@@ -133,8 +172,20 @@ def assess(strategy, paper):
     evaluated = [row for row in look_rows if row["evaluated"]]
     if evaluated and crossed is None:
         decision = "CONTINUE"
+    realised_sd = float(np.std(daily, ddof=1)) if len(daily) > 1 else None
+    dependence = _dependence(daily)
+    dependence["declared_sd_daily"] = sd
+    dependence["realised_sd_daily"] = realised_sd
+    dependence["sd_ratio"] = realised_sd / sd if realised_sd is not None else None
+    dependence["nominal_alpha_valid_only_under"] = [
+        "independent daily increments",
+        "the declared standard deviation",
+        "the declared observation count",
+    ]
     return {"schema": MONITORING_SCHEMA, "banner": BANNER,
             "strategy_id": strategy["strategy_id"],
+            "strategy_state_hash": state_hash,
+            "paper_strategy_state_hash": paper.get("strategy_state_hash"),
             "paper_result_sha256": paper.get("result_sha256"),
             "declared_alpha": review["alpha"], "declared_spending": review["spending"],
             "declared_stop_rule": review["stop_rule"], "metric": review["metric"],
@@ -143,10 +194,13 @@ def assess(strategy, paper):
             "decision": decision,
             "crossed_at": crossed["information_observations"] if crossed else None,
             "realised_mean": float(np.mean(daily)) if daily else None,
-            "realised_sd": float(np.std(daily, ddof=1)) if len(daily) > 1 else None,
+            "realised_sd": realised_sd,
+            "dependence": dependence,
             "note": ("A crossing is a pre-declared review trigger. It is not proof that the "
                      "mechanism failed, it cannot edit the strategy, and a new configuration "
-                     "must be frozen separately with a stated supersession reason."),
+                     "must be frozen separately with a stated supersession reason. The "
+                     "nominal alpha is exact only under the declared independence and "
+                     "variance; the dependence diagnostics are descriptive."),
             "authorises": []}
 
 

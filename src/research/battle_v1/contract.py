@@ -258,7 +258,10 @@ def validate_strategy(value, *, check_clock=True):
         need(confirmation is not None, "LIVE_STRATEGY_NEEDS_CONFIRMATION")
     frozen = moment(value["frozen_at_utc"], "FROZEN_AT")
     as_of = iso_date(value["as_of"], "AS_OF")
-    need(frozen.date() <= as_of, "FROZEN_AFTER_AS_OF")
+    # A live state must be frozen on its decision date. A synthetic or
+    # retrospective state is a reconstruction: it may be frozen later, and the
+    # export reports the lag, but it can never become live evidence by that lag.
+    need(frozen.date() <= as_of or value["fixture"] != "LIVE", "FROZEN_AFTER_AS_OF")
     if check_clock and value["fixture"] == "LIVE":
         now = datetime.now(timezone.utc)
         need(abs((now - frozen).total_seconds()) <= 2 * 86400, "LIVE_STRATEGY_NOT_CURRENT")
@@ -493,6 +496,22 @@ def forecast_representation(forecast):
     if forecast.get("schema") == FORECAST_SCHEMA_V2:
         return forecast["representation"]
     return "POINT"
+
+
+def forecast_family_key(forecast):
+    """The fields every member of one declared family must share.
+
+    A quantile family also shares one probability grid. A second grid inside
+    one family would make the family's CRPS values incomparable while the
+    family still reported a single best-minus-mean gap.
+    """
+    key = [forecast["fixture"], forecast["subject"], forecast["subject_kind"],
+           forecast["horizon_days"]]
+    if forecast.get("representation") == "QUANTILES" and forecast.get("quantiles"):
+        key.append([round(float(item["level"]), 12) for item in forecast["quantiles"]])
+    else:
+        key.append(None)
+    return key
 
 
 def validate_observation(record):

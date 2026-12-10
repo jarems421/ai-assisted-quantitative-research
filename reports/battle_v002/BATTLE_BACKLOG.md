@@ -71,3 +71,22 @@ These were not in the review. They are recorded because the forward layer depend
 **Establishes:** a frozen configuration can be described exactly; a forecast family is counted; an outcome is accepted once and only after its horizon; a missing outcome stays visible; scores are proper and grouped; a monitoring design is fixed before the outcome; a paper account values the frozen strategy forward without becoming a backtest; a forward failure reaches research memory; an export cannot claim approval.
 
 **Does not establish:** that any strategy works, that a forward run generalises, that a paper result is executable, or that a monitoring alert identifies a mechanism.
+
+## 7. Completion pass (2026-12-10, branch `completion/battle-integration`)
+
+The review's remaining findings are closed or counted. The record is `COMPLETION_V001.md`; the reassessment is `READINESS_V002.md`.
+
+| Item | Disposition | Where |
+|---|---|---|
+| Quantile CRPS equal weighting | **CLOSED**: exact integration of the declared grid | `forecast.crps_quantiles` |
+| Family grouping and quantile-level identity | **CLOSED**: one grid per quantile family; the grid is a score-group key | `contract.forecast_family_key`, `forecast._group_key` |
+| Paper state binding | **CLOSED**: the result binds and checks the state hash | `paper.run` |
+| Monitoring and score-board binding | **CLOSED**: plan and assessment carry the hash; a paper result and a board are checked; the export re-derives the board | `monitoring`, `export` |
+| Pending forecast export | **CLOSED**: scored, missing and pending identifiers are listed | `export.build` |
+| Cross-strategy contamination | **CLOSED** on the paper, monitor, feedback and export paths | `PAPER_RESULT_OTHER_STRATEGY`, `MONITORING_STRATEGY_MISMATCH`, `SCOREBOARD_NOT_REDERIVED` |
+| Synthetic versus prospective separation | **CLOSED**: a strategy forecast shares the state's fixture; every output names the evidential status; the freeze lag is reported | `ledger._check_family`, `export` |
+| B-24 Lab wiring | **CLOSED**: a confirmed configuration becomes a strategy state through a verified bridge; the lifecycle runs end to end on a synthetic campaign | `lab_v1/battle_bridge.py`, `lab_v1/battle_lifecycle.py` |
+
+Still open, and not closable by code alone: B-19 (licensed forward panel), B-21 (regime attribution), B-22 (effective trial count under correlation), B-23 (live Jev approval), B-25 (real confirmed campaign). B-20 stays with the separate execution system.
+
+The monitoring boundary is not corrected under dependence. It is measured: at phi 0.6 the declared 5% boundary crosses at 23.2% in simulation, and every assessment reports the realised autocorrelation, a Ljung-Box p-value and the realised-to-declared standard-deviation ratio. The alpha is never described as exact outside independent increments and the declared variance.
