@@ -656,6 +656,7 @@
     "baseline_ci": false,
     "declared_tests": [
       "BoundPaperTests.test_paper_result_binds_the_strategy_state",
+      "ContractTests.test_campaign_hold_mode_is_recorded_and_only_drift_is_valued",
       "ContractTests.test_forecast_representation_must_match_its_payload",
       "ContractTests.test_observation_before_horizon_and_future_observation_refused",
       "ContractTests.test_retrospective_state_may_be_frozen_after_as_of_but_live_may_not",

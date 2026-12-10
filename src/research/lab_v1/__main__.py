@@ -352,7 +352,8 @@ def main(argv=None):
     p = sub.add_parser("repro-record"); p.add_argument("--root", required=True); p.add_argument("--out", required=True)
     p = sub.add_parser("repro-verify"); p.add_argument("--root", required=True); p.add_argument("--record", required=True)
     p = sub.add_parser("reproduce-demo"); p.add_argument("--out", required=True)
-    p.add_argument("--experiments", type=int, default=2)
+    # The demo needs at least three experiments, so the same floor applies here.
+    p.add_argument("--experiments", type=int, default=3)
     p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("ledger"); p.add_argument("--path", required=True); p.add_argument("--campaign", required=True)
     p = sub.add_parser("memory"); p.add_argument("--root", required=True); p.add_argument("--text", default=""); p.add_argument("--tag", action="append", default=[])

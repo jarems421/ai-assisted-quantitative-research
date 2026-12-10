@@ -2,7 +2,7 @@
 
 # Documentation index
 
-297 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+298 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 42 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 43 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -84,6 +84,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Publishing and Git setup](publishing.md) | — | Current direction: governing roadmap. Public research artifacts carry contract/evidence hashes and honest gate verdicts. Original vendor bodies, source-error receipts, identity contacts and credentials remain private.... |
 | [Quarry/Jev final review and integration — 2026-10-25](quarry_jev_final_review_20261025.md) | 2026-10-25 | Offline engineering only. No provider, authenticated model-list, source, paid service, experiment, real human label, M/H decision or study activation was performed. Nothing in this review authorises one. PRs #35/#36... |
 | [The Quarry V001](quarry_v001.md) | 2026-10-25 | 2026-10-25. Offline infrastructure only. No source acquisition, research provider call, spend, campaign, Discovery append, scientific certification or activation is authorised. |
+| [Research lifecycle V001: canonical architecture and operating guide](research_lifecycle_v001.md) | 2026-12-10 | 2026-12-10. Branch development/operational-v1. Offline synthetic evidence only. |
 | [Research OS operator V001](research_operator_v001.md) | — | Workflow automation, not authority. The operator runs existing offline stages in order, records what each one did, and stops at the exact human or evidence gate. It never records a human judgment, acquires a source... |
 | [Research OS architecture and operating contracts](research_os.md) | 2026-10-24 | 2026-10-24 Jev direction: Jev Research Navigation V001 supplies three read-only tasks: Evidence Prospector over authorised supplied copies (future Quarry input), Research Memory Navigator over the Armoury/Graph, and... |
 | [Search V001: bounded campaign conductor](search_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO HYPOTHESIS GENERATION OR AUTHORITY. |

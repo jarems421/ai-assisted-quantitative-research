@@ -160,6 +160,17 @@ class ContractTests(unittest.TestCase):
         with self.assertRaisesRegex(C.BattleError, "STATE_CHANGED"):
             C.validate_strategy(tampered)
 
+    def test_campaign_hold_mode_is_recorded_and_only_drift_is_valued(self):
+        # The campaign Temper spec declares ``hold_mode``. The paper engine carries
+        # positions between rebalances, so a state that expects fixed weights is
+        # refused instead of being valued as if it drifted.
+        state = make_strategy()
+        state["portfolio"]["hold_mode"] = "DRIFT"
+        self.assertEqual(C._validate_portfolio(state["portfolio"])["hold_mode"], "DRIFT")
+        state["portfolio"]["hold_mode"] = "FIXED_WEIGHTS"
+        with self.assertRaisesRegex(Exception, "BATTLE_HOLD_MODE_DRIFT_ONLY"):
+            C._validate_portfolio(state["portfolio"])
+
     def test_strategy_refuses_weight_that_disagrees_with_its_rule(self):
         uneven = make_strategy()
         uneven["state"]["weights"] = {"E00": 0.6, "E01": 0.4}

@@ -190,8 +190,18 @@ def _validate_portfolio(value):
     portfolio = dict(value)
     if "volatility_lookback" not in portfolio:
         portfolio["volatility_lookback"] = None
-    exact(portfolio, {"side", "quantile", "gross", "weighting", "volatility_lookback",
-                      "rebalance_days"}, "PORTFOLIO")
+    # ``hold_mode`` is declared by the campaign Temper spec. The paper engine
+    # already carries positions between rebalances and measures turnover against
+    # the weights actually held, so a strategy that expects fixed weights cannot
+    # be valued honestly here. The field is recorded, and only DRIFT is accepted.
+    allowed = {"side", "quantile", "gross", "weighting", "volatility_lookback",
+               "rebalance_days"}
+    if "hold_mode" in portfolio:
+        # Declared by the campaign Temper spec. The paper engine already carries
+        # positions between rebalances, so only DRIFT can be valued honestly here.
+        need(portfolio["hold_mode"] == "DRIFT", "BATTLE_HOLD_MODE_DRIFT_ONLY")
+        allowed = allowed | {"hold_mode"}
+    exact(portfolio, allowed, "PORTFOLIO")
     need(portfolio["side"] in {"LONG_SHORT", "LONG_ONLY"}, "SIDE")
     number(portfolio["quantile"], "QUANTILE", low=0.01, high=0.5)
     number(portfolio["gross"], "GROSS", low=0.01, high=3.0)

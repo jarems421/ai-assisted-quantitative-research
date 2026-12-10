@@ -1,5 +1,18 @@
 # Repository instructions
 
+## Research lifecycle integration V001: one connected path before the Opus audit (2026-12-10)
+
+- `docs/research_lifecycle_v001.md` is the canonical architecture and operating reference; `reports/implementation_v001/INTEGRATION_ACCEPTANCE_2026-12-10.md` is the acceptance record; `reports/implementation_v001/READINESS.md` is the current assessment. Branch `development/operational-v1` (draft PR #50). Synthetic and offline evidence only.
+- Four completion branches (scientific, intelligence, evidence-operations, battle) are merged into that branch. Do not re-merge them individually; the integration commits carry the corrections. `integration/pre-opus` is the working branch that produced the merge.
+- `lab_v1` is the only conductor and the only consumer of a Scout handoff. `lab_v1/consumer.py` and `lab_v1 campaign-from-handoff` copy a validated `SCOUT_TO_LAB_HANDOFF_V001` (or a recorded session holding one) into a `LAB_CAMPAIGN_V002` manifest field for field, re-derive the handoff hash and write a source binding once. Never edit an experiment on the way through; a deferred card is recorded with its reason, not dropped.
+- The operational Scout declares `comparison_family`, because the campaign needs it. A test re-derives the Lab experiment field set from `campaign._validate`, so the two cannot drift silently. Keep that test.
+- `intelligence_v1/provider_transport.py` is the only place a model credential is read or a transport is called. It needs one authorisation record (adapter, model, role, call, token and money ceilings, retry ceiling, timeout, credential variable) plus the caller's explicit `authorised=True`. There is no fallback model or provider; the worst-case reservation is never released; the audit record holds metadata only; `record_reply`/`ReplayTransport` make a run reproducible without a second live call. No live call is authorised by this code or its tests.
+- The integrated lifecycle is demonstrated by `tests/test_research_lifecycle_v1.py`: objective, Scout with an injected fixture, handoff, consumer, a real campaign on the Lab synthetic dataset, Jev over the recorded result, memory, and a second generation whose prompt contains the first outcome while the first prompt contained none. Do not replace a real stage with a manufactured result in that test.
+- `pipeline_v1`, `loop_v1` and `search_v1` stay executable for historical reproduction. They are labelled historical and are not extended; they do not satisfy the current scientific requirements. Do not add a second conductor.
+- Review tiers now decide evidence and route: `EXPLORATORY_PANEL` runs a Lab campaign, `DOCUMENTARY` needs a named human M review, `CONFIRMATORY` needs a Level A study packet and is refused by a campaign as `HANDOFF_REVIEW_ROUTE_NOT_LAB`. That refusal is the boundary, not a gap. Never draft the packet or its human fields.
+- Battle V002 is fed by the confirmation through `lab_v1 battle-strategy|battle-strategy-verify|battle-lifecycle|battle-demo`. A Battle failure must leave the historical confirmation unchanged. Monitoring under AR(1) dependence is an alert, not a significance test.
+- After adding, renaming or editing a document run `python -m src.research.docs_index build`. After adding a test module, update `tests/offline_inventory.json` with a real review reason; the inventory must equal the test code exactly.
+
 ## Scientific completion V001: trial accounting, PBO families, inference, budget (2026-12-10)
 
 - `reports/implementation_v001/SCIENTIFIC_COMPLETION_V001.md`; code `lab_v1/accounting.py`, `lab_v1/campaign.py`, `lab_v1/driver.py`, `temper_v1/engine.py`, `whetstone_v1/engine.py`; tool `tools/campaign_diagnostics.py`. Branch `completion/scientific-optimisation`. Synthetic evidence only.

@@ -28,7 +28,11 @@ from . import LabError, need
 SCHEMA = "LAB_OPERATIONS_V001"
 LOCK_NAMES = ("dispatch.lock", "attempt.lock", "writer.lock", "journal.lock",
               "run.lock", "campaign.lock")
-KINDS = {"LAB_CAMPAIGN_SUMMARY_V002": "LAB",
+# The campaign schema was bumped by the scientific completion. Both summary
+# versions are indexed, so a V003 campaign is still re-verified by `campaign.status`
+# instead of being reported as an unknown kind.
+KINDS = {"LAB_CAMPAIGN_SUMMARY_V003": "LAB",
+         "LAB_CAMPAIGN_SUMMARY_V002": "LAB",
          "SEARCH_CAMPAIGN_SUMMARY_V001": "SEARCH",
          "RESEARCH_PIPELINE_SUMMARY_V001": "PIPELINE"}
 RUN_STATES = ("COMPLETE", "INTERRUPTED", "EMPTY", "LOCKED", "ARTIFACT_CHANGED",
