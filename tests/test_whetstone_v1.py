@@ -71,6 +71,11 @@ class WhetstoneTests(unittest.TestCase):
         R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")
         return R.run_plan(self.root / "out" / "plan.json", self.root / "out")
 
+    def run_at(self, name):
+        R.plan(self.spec_path, self.root / name, "SYNTHETIC_FIXTURE")
+        result, _ = R.run_plan(self.root / name / "plan.json", self.root / name)
+        return result
+
     def test_signal_detected_and_reproduced(self):
         result, path = self.run_it()
         self.assertEqual(result["classification"], "INCREMENTAL_SKILL_SUPPORTED")
@@ -107,6 +112,43 @@ class WhetstoneTests(unittest.TestCase):
         (self.root / "data.csv").write_bytes((self.root / "data.csv").read_bytes() + b"x")
         with self.assertRaisesRegex(C.WhetstoneError, "DATASET_CHANGED"):
             R.run_plan(self.root / "out" / "plan.json", self.root / "out")
+
+    def test_target_horizon_purge_excludes_crossing_labels(self):
+        self.spec["validation"]["target_horizon_days"] = 3
+        self.write()
+        result, _ = self.run_it()
+        first = result["analysis"]["folds"][0]
+        self.assertEqual(first["target_horizon_days"], 3)
+        self.assertEqual(first["purged_rows"], 30)
+        self.assertLess(first["train_rows"], first["train_rows_before_purge"])
+
+    def test_linear_baseline_is_declared_and_used(self):
+        self.spec["metrics"]["baseline"] = "LINEAR"
+        self.write()
+        result, _ = self.run_it()
+        self.assertEqual(result["analysis"]["metrics"]["baseline"], "LINEAR")
+        self.assertEqual(result["analysis"]["folds"][0]["baseline"], "LINEAR")
+        self.assertIsNotNone(result["analysis"]["metrics"]["skill_vs_baseline"])
+
+    def test_hac_ic_inference_is_deterministic(self):
+        self.spec["metrics"]["ic_inference"] = {"method": "HAC", "lags": 2}
+        self.write()
+        first = self.run_at("hac1")
+        second = self.run_at("hac2")
+        self.assertIsNotNone(first["analysis"]["metrics"]["ic_t_stat_hac"])
+        self.assertEqual(first["analysis"]["metrics"]["ic_t_stat_hac"],
+                         second["analysis"]["metrics"]["ic_t_stat_hac"])
+        self.assertAlmostEqual(first["analysis"]["metrics"]["ic_p_value_hac"],
+                               second["analysis"]["metrics"]["ic_p_value_hac"])
+
+    def test_block_bootstrap_ic_inference_is_deterministic(self):
+        self.spec["metrics"]["ic_inference"] = {"method": "BLOCK_BOOTSTRAP", "block_length": 5, "draws": 200}
+        self.write()
+        first = self.run_at("block1")
+        second = self.run_at("block2")
+        self.assertIsNotNone(first["analysis"]["metrics"]["ic_ci_95_block"])
+        self.assertEqual(first["analysis"]["metrics"]["ic_ci_95_block"],
+                         second["analysis"]["metrics"]["ic_ci_95_block"])
 
     def test_per_fold_parameters_are_applied_by_fold(self):
         self.spec["model"]["per_fold"] = [{"alpha": 0.1} for _ in range(4)]

@@ -29,29 +29,35 @@ def _write(path, value):
     path.write_text(json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
 
 
-def demo(out):
+def demo(out, max_stage_runs=20):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
     root.mkdir(parents=True)
-    start, days, entities = date(2021, 1, 4), 200, 40
+    start, days, entities = date(2021, 1, 4), 400, 40
     rng = random.Random(20261209)
     paths = {}
     for entity in range(entities):
         price, stored = 100.0, []
+        signals = [rng.gauss(0, 1) for _ in range(days)]
+        noise_feature = [rng.gauss(0, 1) for _ in range(days)]
+        # The handoff trades at D+1 a prediction made at D. The target at D
+        # must therefore be the return from D+1 to D+2, and that return must
+        # depend on the signal at D.
+        returns = [rng.gauss(0, 0.008)]
+        returns += [0.008 * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
         for day in range(days):
-            signal = rng.gauss(0, 1)
-            future = 0.004 * signal + rng.gauss(0, 0.01)
-            stored.append((price, signal, future))
-            price = max(price * (1 + future), 1.0)
+            target = returns[day + 1] if day + 1 < days else returns[day]
+            stored.append((price, signals[day], target, noise_feature[day]))
+            price = max(price * (1 + returns[day]), 1.0)
         paths[entity] = stored
-    rows = ["date,entity,price,signal,signal_rev,target,x1,outcome,available_at"]
+    rows = ["date,entity,price,signal,signal_rev,target,x1,noise,outcome,available_at"]
     for entity in range(entities):
         for day in range(days):
             when = (start + timedelta(days=day)).isoformat()
-            price, signal, future = paths[entity][day]
+            price, signal, future, noise = paths[entity][day]
             rows.append(f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
-                        f"{future:.10f},{signal:.10f},{future:.10f},{when}")
+                        f"{future:.10f},{signal:.10f},{noise:.10f},{future:.10f},{when}")
     raw = root / "raw.csv"
     raw.write_text("\n".join(rows) + "\n", encoding="utf-8")
     meta = {
@@ -60,7 +66,7 @@ def demo(out):
         "source": {"kind": "SYNTHETIC_FIXTURE", "name": "lab_v1 demo generator",
                    "licence": "SYNTHETIC_FIXTURE_ONLY", "received_at": "2026-12-09"},
         "columns": {"date": "date", "entity": "entity", "price": "price", "available_at": "available_at"},
-        "universe": {"description": "40 synthetic entities, 200 consecutive dates", "survivorship": "UNKNOWN"},
+        "universe": {"description": "40 synthetic entities, 400 consecutive dates", "survivorship": "UNKNOWN"},
         "known_defects": ["Synthetic random walk. No market claim."],
     }
     meta_path = root / "meta.json"
@@ -69,8 +75,8 @@ def demo(out):
     selection, selection_path = D.slice_panel(
         manifest_path, start.isoformat(), (start + timedelta(days=167)).isoformat(), root / "selection")
     confirmation, confirmation_path = D.slice_panel(
-        manifest_path, (start + timedelta(days=170)).isoformat(),
-        (start + timedelta(days=199)).isoformat(), root / "confirmation")
+        manifest_path, (start + timedelta(days=200)).isoformat(),
+        (start + timedelta(days=399)).isoformat(), root / "confirmation")
     folds = []
     for test_day, length in ((100, 10), (120, 10), (140, 10), (160, 8)):
         test_start = start + timedelta(days=test_day)
@@ -95,16 +101,24 @@ def demo(out):
                 "inference": {"covariance": "HC3", "hac_lags": None, "alpha": 0.05,
                               "correction": "NONE", "family": ["x1"]},
                 "missing": "COMPLETE_CASE", "placebo": None, "power": None, "notes": base_notes}
-    whetstone = {"schema": "WHETSTONE_EVALUATION_SPEC_V001", "evaluation_id": "WHT-LAB-001",
-                 "fixture": "SYNTHETIC", "question": "Does x1 predict the next-day target out of sample?",
-                 "dataset": placeholder,
-                 "variables": {"time": "date", "entity": "entity", "target": "target", "features": ["x1"]},
-                 "sample": {"min_train_rows": 500, "min_test_rows": 100},
-                 "validation": {"folds": folds, "embargo_days": 2},
-                 "model": {"primary": "RIDGE", "params": {"alpha": 1.0}},
-                 "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01, "minimum_skill": 0.0},
-                 "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None, "decision_time": None},
-                 "notes": base_notes}
+    def whetstone(name, primary, params, baseline):
+        return {"schema": "WHETSTONE_EVALUATION_SPEC_V001", "evaluation_id": name,
+                "fixture": "SYNTHETIC", "question": "Does x1 predict the next-day target out of sample?",
+                "dataset": placeholder,
+                "variables": {"time": "date", "entity": "entity", "target": "target", "features": ["x1"]},
+                "sample": {"min_train_rows": 500, "min_test_rows": 100},
+                "validation": {"folds": folds, "embargo_days": 2, "target_horizon_days": 1},
+                "model": {"primary": primary, "params": params},
+                "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01, "minimum_skill": 0.0,
+                            "baseline": baseline,
+                            "ic_inference": {"method": "HAC", "lags": 5}},
+                "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
+                                  "decision_time": None},
+                "notes": base_notes}
+    whetstone_a = whetstone("WHT-LAB-A", "RIDGE", {"alpha": 1.0}, "TRAIN_MEAN")
+    whetstone_bc = whetstone("WHT-LAB-BC", "OLS", {}, "LINEAR")
+    whetstone_bc["variables"]["features"] = ["noise"]
+    whetstone_bc["question"] = "Does an unrelated synthetic feature predict the next-date target?"
     def temper(name, signal, ident):
         return {"schema": "TEMPER_BACKTEST_SPEC_V001", "backtest_id": ident, "fixture": "SYNTHETIC",
                 "question": "Does the synthetic signal survive a simple cost model?",
@@ -119,7 +133,7 @@ def demo(out):
                 "notes": base_notes}
     specs = root / "specs"
     files = {
-        "crucible": crucible, "whetstone": whetstone,
+        "crucible": crucible, "whetstone_a": whetstone_a, "whetstone_bc": whetstone_bc,
         "temper_a": temper("temper", "signal", "TMP-LAB-A"),
         "temper_b": temper("temper", "signal_rev", "TMP-LAB-B"),
     }
@@ -132,16 +146,22 @@ def demo(out):
         "selection": {"policy": "ADAPTIVE_UCB1"},
         "experiments": [
             {"id": "EXP-A", "hypothesis_id": "HYP-SYNTH-A", "family": "TREND",
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone.json",
+             "review_tier": "STANDARD", "tags": ["synthetic", "trend"],
+             "tuning": {"grid": {"alpha": [0.001, 0.01, 0.1]}, "minimum_periods": 2},
+             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_a.json",
                        "temper": "specs/temper_a.json"}},
             {"id": "EXP-B", "hypothesis_id": "HYP-SYNTH-B", "family": "TREND",
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone.json",
+             "review_tier": "STANDARD", "tags": ["synthetic", "reversal"],
+             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_bc.json",
                        "temper": "specs/temper_b.json"}},
             {"id": "EXP-C", "hypothesis_id": "HYP-SYNTH-C", "family": "VALUE",
-             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone.json",
+             "review_tier": "HIGH", "tags": ["synthetic", "reversal"],
+             "specs": {"crucible": "specs/crucible.json", "whetstone": "specs/whetstone_bc.json",
                        "temper": "specs/temper_b.json"}},
         ],
-        "rules": {"max_experiments": 3, "max_stage_runs": 12,
+        "rules": {"max_experiments": 3, "max_stage_runs": max_stage_runs,
+                  "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": 0.5,
+                  "max_signal_age_days": 5,
                   "confirmation": {"enabled": True, "manifest": "confirmation/manifest.json"}},
     }
     campaign_path = root / "campaign.json"
@@ -152,7 +172,9 @@ def demo(out):
             "summary": str(root / "run" / "summary.json"),
             "experiments": [(row["id"], row["status"], row["candidate"]) for row in summary["experiments"]],
             "confirmation": (summary["confirmation"] or {}).get("status", "NOT_RUN"),
-            "configurations": summary["ledger"]["configurations"], "authorises": []}
+            "configurations": summary["ledger"]["configurations"],
+            "pbo": summary["pbo"]["screen"], "tiers": summary["review_tiers"],
+            "authorises": []}
 
 
 def doctor():
@@ -180,6 +202,7 @@ def main(argv=None):
     p = sub.add_parser("run"); p.add_argument("--manifest", required=True); p.add_argument("--out", required=True); p.add_argument("--owner", required=True); p.add_argument("--confirm", required=True)
     p = sub.add_parser("status"); p.add_argument("--out", required=True)
     p = sub.add_parser("report"); p.add_argument("--out", required=True)
+    p = sub.add_parser("index"); p.add_argument("--root", required=True)
     p = sub.add_parser("ledger"); p.add_argument("--path", required=True); p.add_argument("--campaign", required=True)
     p = sub.add_parser("memory"); p.add_argument("--root", required=True); p.add_argument("--text", default=""); p.add_argument("--tag", action="append", default=[])
     p = sub.add_parser("demo"); p.add_argument("--out", required=True)
@@ -205,6 +228,8 @@ def main(argv=None):
         if args.command == "report":
             print((Path(args.out) / "report.md").read_text(encoding="utf-8"))
             return 0
+        if args.command == "index":
+            return _print(C.index(args.root))
         if args.command == "ledger":
             return _print(L.Ledger(args.path).count(args.campaign))
         if args.command == "memory":

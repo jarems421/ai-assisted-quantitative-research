@@ -16,7 +16,7 @@ from src.research.spec import canonical
 
 from . import LEDGER_SCHEMA, LabError, need
 
-STAGES = {"CRUCIBLE", "WHETSTONE", "TEMPER", "CONFIRMATION"}
+STAGES = {"CRUCIBLE", "WHETSTONE", "WHETSTONE_TUNE", "TEMPER", "CONFIRMATION"}
 STATUSES = {"RUN", "PASS", "FAIL", "ERROR", "SKIP"}
 SUCCESS = {"SUPPORTED_ASSOCIATION", "INCREMENTAL_SKILL_SUPPORTED",
            "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
@@ -30,7 +30,7 @@ def _now():
 def _record(value):
     need(isinstance(value, dict), "TRIAL_OBJECT")
     need(set(value) == {"campaign_id", "experiment_id", "family", "stage", "configuration_id",
-                        "parameters", "status", "outcome", "result_sha256", "parent",
+                        "parameters", "status", "outcome", "trials", "result_sha256", "parent",
                         "failure_class", "selection"}, "TRIAL_FIELDS")
     need(isinstance(value["campaign_id"], str) and value["campaign_id"], "CAMPAIGN_ID")
     need(isinstance(value["experiment_id"], str) and value["experiment_id"], "EXPERIMENT_ID")
@@ -40,6 +40,7 @@ def _record(value):
     need(isinstance(value["parameters"], dict), "PARAMETERS")
     need(value["status"] in STATUSES, "STATUS")
     need(value["outcome"] in OUTCOMES, "OUTCOME")
+    need(type(value["trials"]) is int and 1 <= value["trials"] <= 100000, "TRIALS")
     need(value["result_sha256"] is None or
          (isinstance(value["result_sha256"], str) and len(value["result_sha256"]) == 64), "RESULT_HASH")
     need(value["parent"] is None or isinstance(value["parent"], str), "PARENT")
@@ -101,7 +102,9 @@ class Ledger:
             outcomes[record["outcome"]] = outcomes.get(record["outcome"], 0) + 1
             if record["failure_class"]:
                 failures[record["failure_class"]] = failures.get(record["failure_class"], 0) + 1
-        return {"campaign_id": campaign_id, "configurations": len(records), "stages": stages,
+        return {"campaign_id": campaign_id,
+                "configurations": sum(record["trials"] for record in records),
+                "records": len(records), "stages": stages,
                 "statuses": statuses, "outcomes": outcomes, "failure_classes": failures,
                 "selected": sum(1 for r in records if r["selection"]), "authorises": []}
 

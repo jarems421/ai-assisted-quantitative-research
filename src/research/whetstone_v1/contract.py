@@ -108,8 +108,13 @@ def validate_spec(spec):
     integer(s["min_train_rows"], "MIN_TRAIN_ROWS", low=10)
     integer(s["min_test_rows"], "MIN_TEST_ROWS", low=2)
 
-    val = exact(spec["validation"], {"folds", "embargo_days"}, "VALIDATION")
+    val = spec["validation"]
+    need(isinstance(val, dict), "VALIDATION: object required")
+    need({"folds", "embargo_days"} <= set(val) <= {"folds", "embargo_days", "target_horizon_days"},
+         "VALIDATION: unknown fields")
     integer(val["embargo_days"], "EMBARGO_DAYS", low=0, high=3650)
+    if "target_horizon_days" in val:
+        integer(val["target_horizon_days"], "TARGET_HORIZON_DAYS", low=0, high=3650)
     need(isinstance(val["folds"], list) and 2 <= len(val["folds"]) <= 36, "FOLDS")
     previous_start = None
     previous_end = None
@@ -169,10 +174,28 @@ def validate_spec(spec):
             child["model"] = {"primary": m["primary"], "params": params}
             validate_spec(child)
 
-    metrics = exact(spec["metrics"], {"primary", "minimum_ic", "minimum_skill"}, "METRICS")
+    metrics = spec["metrics"]
+    need(isinstance(metrics, dict), "METRICS: object required")
+    need({"primary", "minimum_ic", "minimum_skill"} <= set(metrics)
+         <= {"primary", "minimum_ic", "minimum_skill", "baseline", "ic_inference"}, "METRICS")
     need(metrics["primary"] == "RANK_IC", "PRIMARY_METRIC")
     number(metrics["minimum_ic"], "MINIMUM_IC", low=-1, high=1)
     number(metrics["minimum_skill"], "MINIMUM_SKILL", low=-1, high=1)
+    need(metrics.get("baseline", "TRAIN_MEAN") in {"TRAIN_MEAN", "LINEAR"}, "BASELINE")
+    if "ic_inference" in metrics:
+        inf = metrics["ic_inference"]
+        need(isinstance(inf, dict) and "method" in inf, "IC_INFERENCE")
+        method = inf["method"]
+        need(method in {"IID", "HAC", "BLOCK_BOOTSTRAP"}, "IC_INFERENCE")
+        if method == "IID":
+            need(set(inf) == {"method"}, "IC_INFERENCE_FIELDS")
+        elif method == "HAC":
+            need(set(inf) == {"method", "lags"}, "IC_INFERENCE_FIELDS")
+            integer(inf["lags"], "IC_HAC_LAGS", low=1, high=252)
+        else:
+            need(set(inf) == {"method", "block_length", "draws"}, "IC_INFERENCE_FIELDS")
+            integer(inf["block_length"], "IC_BLOCK_LENGTH", low=2, high=252)
+            integer(inf["draws"], "IC_DRAWS", low=100, high=20000)
 
     pit = exact(spec["point_in_time"], {"mode", "available_at", "decision_time"}, "POINT_IN_TIME")
     need(pit["mode"] in {"RETROSPECTIVE", "ENFORCED"}, "POINT_IN_TIME_MODE")

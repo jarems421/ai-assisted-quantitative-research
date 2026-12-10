@@ -1,0 +1,93 @@
+"""Turn Whetstone out-of-sample predictions into a causal Temper signal.
+
+This is the scientific handoff that Lab V001 lacked. A prediction dated D is
+used on the next available market date and is carried only within the declared
+maximum age. The signal row records the prediction's availability time, so
+Temper's enforced point-in-time check can use it.
+
+The module never fits a model, invents a signal or changes a prediction.
+"""
+from __future__ import annotations
+
+import bisect
+import csv
+import hashlib
+from datetime import date
+from pathlib import Path
+
+from src.research.artifact_v1 import write_once
+
+from . import LabError, need
+
+
+def _next_date(dates, value):
+    index = bisect.bisect_right(dates, value)
+    return dates[index] if index < len(dates) else None
+
+
+def build(whetstone_result, market_panel, temper_template, out, max_signal_age_days=5):
+    """Return a validated Temper spec, the handoff path and its rows."""
+    need(isinstance(max_signal_age_days, int) and 0 <= max_signal_age_days <= 365,
+         "HANDOFF_MAX_AGE")
+    variables = temper_template["variables"]
+    date_col, entity_col, price_col = variables["date"], variables["entity"], variables["price"]
+    prices, dates = {}, set()
+    with Path(market_panel).open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        need(reader.fieldnames and date_col in reader.fieldnames and entity_col in reader.fieldnames
+             and price_col in reader.fieldnames, "HANDOFF_MARKET_COLUMNS")
+        for row in reader:
+            when = (row.get(date_col) or "").strip()
+            entity = (row.get(entity_col) or "").strip()
+            try:
+                price = float(row.get(price_col))
+            except (TypeError, ValueError) as error:
+                raise LabError("HANDOFF_PRICE") from error
+            need(when and entity and price > 0, "HANDOFF_MARKET_ROW")
+            prices[(when, entity)] = price
+            dates.add(when)
+    dates = sorted(dates)
+    need(len(dates) >= 2, "HANDOFF_MARKET_DATES")
+    predictions = whetstone_result.get("analysis", {}).get("predictions")
+    need(isinstance(predictions, list) and predictions, "HANDOFF_NO_PREDICTIONS")
+    applied = {}
+    for item in predictions:
+        when, entity = item.get("date"), item.get("entity")
+        target_date = _next_date(dates, when)
+        if target_date is None or (target_date, entity) not in prices:
+            continue
+        applied[(target_date, entity)] = (float(item["prediction"]), when)
+    need(applied, "HANDOFF_NO_USABLE_PREDICTIONS")
+    first = min(key[0] for key in applied)
+    active, rows = {}, []
+    for when in dates:
+        if when < first:
+            continue
+        for (target_date, entity), (signal, origin) in applied.items():
+            if target_date == when:
+                active[entity] = (signal, origin)
+        for entity in sorted(active):
+            signal, origin = active[entity]
+            if (when, entity) not in prices:
+                continue
+            age = (date.fromisoformat(when) - date.fromisoformat(origin)).days
+            if age > max_signal_age_days:
+                continue
+            rows.append([when, entity, f"{prices[(when, entity)]:.12f}", f"{signal:.12f}",
+                         f"{origin}T23:59:00+00:00"])
+    need(len(rows) >= 4, "HANDOFF_TOO_FEW_ROWS")
+    raw = ("date,entity,price,signal,available_at\n"
+           + "\n".join(",".join(row) for row in rows) + "\n").encode()
+    out = Path(out)
+    path = out / "handoff.csv"
+    write_once(path, raw)
+    spec = dict(temper_template)
+    spec["dataset"] = {"path": str(path), "format": "CSV",
+                       "sha256": hashlib.sha256(raw).hexdigest()}
+    spec["variables"] = {**variables, "date": "date", "entity": "entity", "price": "price",
+                         "signal": "signal"}
+    spec["point_in_time"] = {"mode": "ENFORCED", "available_at": "available_at"}
+    spec["sample"] = {**spec["sample"], "start": min(row[0] for row in rows),
+                      "end": max(row[0] for row in rows)}
+    spec["question"] = temper_template["question"]
+    return spec, path, rows

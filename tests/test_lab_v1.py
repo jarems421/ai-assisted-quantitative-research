@@ -110,7 +110,7 @@ class LedgerTests(unittest.TestCase):
     def _record(self, **over):
         base = {"campaign_id": "C1", "experiment_id": "E1", "family": "F1", "stage": "CRUCIBLE",
                 "configuration_id": "E1/crucible", "parameters": {"a": 1}, "status": "PASS",
-                "outcome": "PASS", "result_sha256": "a" * 64, "parent": None,
+                "outcome": "PASS", "trials": 1, "result_sha256": "a" * 64, "parent": None,
                 "failure_class": None, "selection": False}
         base.update(over)
         return base
@@ -277,11 +277,45 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 2)
             self.assertTrue((out / "run" / "report.md").is_file())
             self.assertEqual(C.status(out / "run")["status"], "VERIFIED")
+            spec_path = out / "run" / "work" / "EXP-A" / "crucible" / "spec.json"
+            tampered = json.loads(spec_path.read_text(encoding="utf-8"))
+            tampered["dataset"]["path"] = "tampered.csv"
+            spec_path.write_text(json.dumps(tampered), encoding="utf-8")
+            self.assertEqual(C.status(out / "run")["status"], "ARTIFACT_CHANGED")
             self.assertTrue((out / "run" / "trials.jsonl").is_file())
-            temper = json.loads((out / "run" / "work" / "EXP-A" / "temper" / "spec.json").read_text(encoding="utf-8"))
-            self.assertEqual(temper["evaluation"]["trials"], 3)
+            temper = json.loads((out / "run" / "work" / "EXP-A" / "temper" / "cost-0" / "spec.json").read_text(encoding="utf-8"))
+            self.assertEqual(temper["evaluation"]["trials"], 6)
             second = demo(Path(tmp) / "demo2")
             self.assertEqual(second["plan"], result["plan"])
+
+    def test_stage_budget_stops_the_chain(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            result = demo(out, max_stage_runs=2)
+            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(result["confirmation"], "NOT_RUN")
+            self.assertLessEqual(sum(summary["ledger"]["stages"].values()), 2)
+
+    def test_grouped_pbo_computes_for_comparable_variants(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            days = 60
+            start = date(2021, 1, 1)
+            variants = {
+                "portfolio": {"side": "LONG_SHORT"},
+                "costs": {"commission_bps": 0.5, "slippage_bps": 0.5},
+            }
+            rows = [
+                {"id": "A", **variants, "daily_returns": [
+                    {"date": (start + timedelta(days=i)).isoformat(),
+                     "return": 0.001 * math.sin(i)} for i in range(days)]},
+                {"id": "B", **variants, "daily_returns": [
+                    {"date": (start + timedelta(days=i)).isoformat(),
+                     "return": 0.001 * math.cos(i)} for i in range(days)]},
+            ]
+            result = C._build_pbo(rows, Path(tmp), 0.5, [{"id": "A"}])
+            self.assertEqual(result["status"], "COMPUTED")
+            self.assertEqual(result["groups"][0]["status"], "COMPUTED")
+            self.assertEqual(len(result["groups"][0]["matrix_sha256"]), 64)
 
     def test_trial_dispersion_is_accepted_by_the_temper_contract(self):
         from src.research.temper_v1 import contract as TC

@@ -1,25 +1,37 @@
-"""One bounded campaign: dataset, declared stages, ledger, policy, confirmation.
+"""One bounded campaign: verified dataset, scientific handoff, ledger, policy.
 
-The campaign never generates a hypothesis, acquires data or calls a model. It
-runs exact stage specs against one verified dataset, records every inspected
-configuration, may reorder declared experiments with a declared policy, and
-confirms a candidate once on a disjoint dataset.
+The campaign is the single conductor. It runs declared Crucible, Whetstone and
+Temper specs, turns Whetstone out-of-sample predictions into the Temper signal,
+tunes only on each outer training window, counts every inspected configuration,
+computes grouped PBO over comparable return series, writes Armoury memory, and
+confirms a candidate by retraining its selected model on a disjoint later panel.
+
+It never generates a hypothesis, acquires data, calls a model or places an order.
 """
 from __future__ import annotations
 
+import csv
 import hashlib
 import json
-import os
-from datetime import datetime, timezone
+import math
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from src.research.armoury_v1 import memory as A
 from src.research.artifact_v1 import read_json, write_once
 from src.research.spec import canonical, digest
+from src.research.temper_v1 import pbo as P
+from src.research.whetstone_v1 import contract as WHC
 
 from . import BANNER, LabError, SCHEMA, need
 from . import dataset as D
 from . import ledger as L
-from . import policy as P
+from . import policy as POL
+
+STAGE_SUCCESS = {"crucible": "SUPPORTED_ASSOCIATION",
+                 "whetstone": "INCREMENTAL_SKILL_SUPPORTED",
+                 "temper": "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
+TIERS = {"STANDARD", "HIGH"}
 
 
 def _now():
@@ -56,23 +68,53 @@ def _validate(manifest, base):
     seen = set()
     for index, experiment in enumerate(experiments):
         need(isinstance(experiment, dict), f"EXPERIMENT_{index}_OBJECT")
+        allowed = {"id", "hypothesis_id", "family", "specs", "review_tier", "tags", "tuning",
+                   "hypothesis"}
+        need(set(experiment) <= allowed, f"EXPERIMENT_{index}_FIELDS:{sorted(set(experiment) - allowed)}")
         for key in ("id", "hypothesis_id", "family", "specs"):
             need(experiment.get(key), f"EXPERIMENT_{index}_{key.upper()}")
         need(experiment["id"] not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
         seen.add(experiment["id"])
+        need(experiment.get("review_tier", "STANDARD") in TIERS, f"EXPERIMENT_{index}_REVIEW_TIER")
+        tags = experiment.get("tags", [])
+        need(isinstance(tags, list) and len(tags) <= 20
+             and all(isinstance(tag, str) and 1 <= len(tag) <= 60 for tag in tags),
+             f"EXPERIMENT_{index}_TAGS")
+        if experiment.get("hypothesis") is not None:
+            h = experiment["hypothesis"]
+            need(isinstance(h, dict) and set(h) == {"mechanism", "predictor", "outcome"},
+                 f"EXPERIMENT_{index}_HYPOTHESIS")
+            for value in h.values():
+                _text(value, f"EXPERIMENT_{index}_HYPOTHESIS", 500)
+        if experiment.get("tuning") is not None:
+            tune = experiment["tuning"]
+            need(isinstance(tune, dict) and set(tune) <= {"grid", "minimum_periods"}, "TUNING")
+            need(isinstance(tune.get("grid"), dict) and tune["grid"], "TUNING_GRID")
+            need(type(tune.get("minimum_periods", 2)) is int and 2 <= tune["minimum_periods"] <= 100,
+                 "TUNING_PERIODS")
         specs = experiment["specs"]
         need(isinstance(specs, dict) and set(specs) == {"crucible", "whetstone", "temper"},
              f"EXPERIMENT_{index}_SPECS")
         for stage, value in specs.items():
             _spec_path(base, value, f"EXPERIMENT_{index}_{stage.upper()}")
     selection = manifest.get("selection", {"policy": "FIXED"})
-    need(selection.get("policy") in P.POLICIES, "SELECTION_POLICY")
+    need(selection.get("policy") in POL.POLICIES, "SELECTION_POLICY")
     rules = manifest.get("rules")
     need(isinstance(rules, dict), "RULES")
     need(isinstance(rules.get("max_experiments"), int) and 1 <= rules["max_experiments"] <= 100,
          "MAX_EXPERIMENTS")
     need(isinstance(rules.get("max_stage_runs"), int) and 1 <= rules["max_stage_runs"] <= 300,
          "MAX_STAGE_RUNS")
+    multipliers = rules.get("cost_multipliers", [1.0])
+    need(isinstance(multipliers, list) and 1 <= len(multipliers) <= 6,
+         "COST_MULTIPLIERS")
+    need(all(type(x) in (int, float) and math.isfinite(float(x)) and 1.0 <= x <= 10.0
+             for x in multipliers), "COST_MULTIPLIER_VALUE")
+    need(multipliers[0] == 1.0, "COST_BASE_MUST_BE_FIRST")
+    maximum_pbo = rules.get("maximum_pbo", 0.5)
+    need(type(maximum_pbo) in (int, float) and 0.0 <= maximum_pbo <= 1.0, "MAXIMUM_PBO")
+    need(type(rules.get("max_signal_age_days", 5)) is int and 0 <= rules["max_signal_age_days"] <= 365,
+         "MAX_SIGNAL_AGE")
     confirmation = rules.get("confirmation")
     if confirmation is not None:
         need(isinstance(confirmation, dict) and confirmation.get("enabled") is True, "CONFIRMATION")
@@ -85,6 +127,22 @@ def _validate(manifest, base):
         confirmation["_path"] = str(path)
         confirmation["_sha256"] = verified_confirmation["sha256"]
         confirmation["_range"] = verified_confirmation["range"]
+    battle = rules.get("battle")
+    if battle is not None:
+        need(isinstance(battle, dict), "BATTLE")
+        need(set(battle) <= {"ledger", "subject", "as_of", "horizon_end", "forecast", "notes"},
+             "BATTLE_FIELDS")
+        for key in ("ledger", "subject", "as_of", "horizon_end"):
+            _text(battle.get(key), f"BATTLE_{key.upper()}", 500)
+        need(type(battle.get("forecast")) in (int, float) and math.isfinite(float(battle["forecast"])),
+             "BATTLE_FORECAST")
+        try:
+            as_of = date.fromisoformat(battle["as_of"])
+            horizon = date.fromisoformat(battle["horizon_end"])
+        except ValueError as error:
+            raise LabError("BATTLE_DATE") from error
+        need(as_of <= horizon, "BATTLE_HORIZON")
+        need(battle.get("notes") is None or isinstance(battle["notes"], str), "BATTLE_NOTES")
     manifest["_dataset_path"] = str(dataset_path)
     return manifest
 
@@ -96,16 +154,27 @@ def _plan_value(manifest):
         for stage, value in experiment["specs"].items():
             path = (Path(manifest["_base"]) / value).resolve()
             specs[stage] = {"sha256": digest(read_json(path)), "path": value}
-        experiments.append({"id": experiment["id"], "hypothesis_id": experiment["hypothesis_id"],
-                            "family": experiment["family"], "specs": specs})
+        experiments.append({
+            "id": experiment["id"], "hypothesis_id": experiment["hypothesis_id"],
+            "family": experiment["family"], "review_tier": experiment.get("review_tier", "STANDARD"),
+            "tags": experiment.get("tags", []), "hypothesis": experiment.get("hypothesis"),
+            "tuning": experiment.get("tuning"), "specs": specs,
+        })
     rules = {"max_experiments": manifest["rules"]["max_experiments"],
-             "max_stage_runs": manifest["rules"]["max_stage_runs"]}
+             "max_stage_runs": manifest["rules"]["max_stage_runs"],
+             "cost_multipliers": manifest["rules"].get("cost_multipliers", [1.0]),
+             "maximum_pbo": manifest["rules"].get("maximum_pbo", 0.5),
+             "max_signal_age_days": manifest["rules"].get("max_signal_age_days", 5)}
     confirmation = manifest["rules"].get("confirmation")
     if confirmation and confirmation.get("enabled"):
         rules["confirmation"] = {"enabled": True, "manifest": confirmation["manifest"],
                                  "sha256": confirmation["_sha256"],
                                  "range": confirmation["_range"]}
-    return {"schema": "LAB_CAMPAIGN_PLAN_V001", "campaign_id": manifest["campaign_id"],
+    if manifest["rules"].get("battle") is not None:
+        battle = manifest["rules"]["battle"]
+        rules["battle"] = {key: battle.get(key) for key in
+                           ("ledger", "subject", "as_of", "horizon_end", "forecast", "notes")}
+    return {"schema": "LAB_CAMPAIGN_PLAN_V002", "campaign_id": manifest["campaign_id"],
             "question": manifest["question"], "fixture": manifest["fixture"],
             "dataset": {"manifest": manifest["dataset"]["manifest"],
                         "sha256": manifest["dataset"]["sha256"]},
@@ -128,19 +197,16 @@ def _run_stage(stage, spec_path, work, owner):
     from src.research.crucible_v1 import runner as CR
     from src.research.temper_v1 import runner as TR
     from src.research.whetstone_v1 import runner as WR
-    modules = {"crucible": CR, "whetstone": WR, "temper": TR}
-    module = modules[stage]
+    module = {"crucible": CR, "whetstone": WR, "temper": TR}[stage]
     frozen, _ = module.plan(spec_path, work, owner)
     result, _ = module.run_plan(work / "plan.json", work)
     return frozen, result
 
 
-def _resolved_spec(source, panel, out, trials=None):
+def _resolved_spec(source, panel, out):
     spec = read_json(source)
-    spec["dataset"] = {"path": os.path.relpath(panel, out), "format": "CSV",
+    spec["dataset"] = {"path": str(Path(panel).resolve()), "format": "CSV",
                        "sha256": hashlib.sha256(Path(panel).read_bytes()).hexdigest()}
-    if trials is not None:
-        spec["evaluation"]["trials"] = max(int(spec["evaluation"]["trials"]), int(trials))
     return spec
 
 
@@ -149,200 +215,303 @@ def _write_spec(path, spec):
     write_once(path, raw)
 
 
-def _classify(stage, result):
-    return result.get("classification", "UNKNOWN")
-
-
-STAGE_SUCCESS = {"crucible": "SUPPORTED_ASSOCIATION", "whetstone": "INCREMENTAL_SKILL_SUPPORTED",
-                 "temper": "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
-
-
 def _outcome(stage, classification):
     return "PASS" if classification == STAGE_SUCCESS[stage] else "FAIL"
 
 
-def run(manifest_path, out, owner, confirm):
-    manifest_path, out = Path(manifest_path), Path(out)
-    manifest = _validate(read_json(manifest_path), manifest_path.parent)
-    manifest["_base"] = str(manifest_path.parent)
-    owner = _text(owner, "OWNER", 200)
-    value = _plan_value(manifest)
-    plan_sha = digest(value)
-    need(confirm == plan_sha, "APPROVAL_REQUIRED: pass the exact plan hash from check")
-    out.mkdir(parents=True, exist_ok=True)
-    write_once(out / "plan.json", (json.dumps({**value, "plan_sha256": plan_sha, "owner": owner,
-                                               "created_at_utc": _now()}, indent=2, sort_keys=True) + "\n").encode())
-    ledger = L.Ledger(out / "trials.jsonl")
-    dataset_manifest = read_json(manifest["_dataset_path"])
-    panel = Path(manifest["_dataset_path"]).parent / dataset_manifest["panel"]
-    policy = manifest.get("selection", {"policy": "FIXED"}).get("policy", "FIXED")
-    remaining = list(manifest["experiments"])
-    records, runs, candidates = [], 0, []
-    while remaining and len(records) < manifest["rules"]["max_experiments"]:
-        history = [row["record"] for row in ledger.load()
-                   if row["record"]["campaign_id"] == manifest["campaign_id"]]
-        experiment = P.order(remaining, policy, history=history)[0]
-        remaining = [item for item in remaining if item["id"] != experiment["id"]]
-        record = {"id": experiment["id"], "family": experiment["family"], "stages": {},
-                  "status": "RUNNING", "candidate": False}
-        stop = None
-        for stage in ("crucible", "whetstone", "temper"):
-            if runs >= manifest["rules"]["max_stage_runs"]:
-                stop = "STAGE_BUDGET"
-                break
-            work = out / "work" / experiment["id"] / stage
-            work.mkdir(parents=True, exist_ok=True)
-            spec = _resolved_spec((manifest_path.parent / experiment["specs"][stage]).resolve(), panel, work,
-                                  trials=len(manifest["experiments"]) if stage == "temper" else None)
-            _write_spec(work / "spec.json", spec)
-            try:
-                frozen, result = _run_stage(stage, work / "spec.json", work, owner)
-            except Exception as error:  # stage refusal is a scientific record, not a crash
-                record["stages"][stage] = {"status": "ERROR", "reason": str(error)[:500]}
-                ledger.append({"campaign_id": manifest["campaign_id"], "experiment_id": experiment["id"],
-                               "family": experiment["family"], "stage": stage.upper(),
-                               "configuration_id": f"{experiment['id']}/{stage}",
-                               "parameters": {}, "status": "ERROR", "outcome": "ERROR",
-                               "result_sha256": None, "parent": None,
-                               "failure_class": type(error).__name__, "selection": False})
-                runs += 1
-                stop = "STAGE_ERROR"
-                break
-            classification = _classify(stage, result)
-            record["stages"][stage] = {"status": "COMPLETE", "classification": classification,
-                                       "result_sha256": result.get("result_sha256"),
-                                       "spec_sha256": frozen.get("spec_sha256")}
-            candidate = stage == "temper" and classification == STAGE_SUCCESS["temper"]
-            ledger.append({"campaign_id": manifest["campaign_id"], "experiment_id": experiment["id"],
-                           "family": experiment["family"], "stage": stage.upper(),
-                           "configuration_id": f"{experiment['id']}/{stage}",
-                           "parameters": {"classification": classification}, "status": "PASS",
-                           "outcome": _outcome(stage, classification),
-                           "result_sha256": result.get("result_sha256"), "parent": None,
-                           "failure_class": None, "selection": candidate})
-            runs += 1
-            if stage == "crucible" and classification != "SUPPORTED_ASSOCIATION":
-                stop = "ASSOCIATION_NOT_SUPPORTED"
-                break
-            if stage == "whetstone" and classification != "INCREMENTAL_SKILL_SUPPORTED":
-                stop = "NO_INCREMENTAL_SKILL"
-                break
-            if stage == "temper":
-                if candidate:
-                    record["candidate"] = True
-                    candidates.append({"experiment_id": experiment["id"],
-                                       "configuration_id": f"{experiment['id']}/temper",
-                                       "classification": classification,
-                                       "result_sha256": result.get("result_sha256")})
-                else:
-                    stop = "NO_POSITIVE_NET_PERFORMANCE"
-        record["status"] = "COMPLETE" if record["stages"] else "STOPPED"
-        if stop:
-            record["stop_reason"] = stop
-        records.append(record)
+def _append(ledger, campaign_id, experiment, stage, configuration_id, parameters, status, outcome,
+            result_sha256=None, trials=1, parent=None, failure_class=None, selection=False):
+    return ledger.append({
+        "campaign_id": campaign_id, "experiment_id": experiment["id"],
+        "family": experiment["family"], "stage": stage, "configuration_id": configuration_id,
+        "parameters": parameters, "status": status, "outcome": outcome, "trials": trials,
+        "result_sha256": result_sha256, "parent": parent, "failure_class": failure_class,
+        "selection": selection,
+    })
 
-    confirmation = None
-    rule = manifest["rules"].get("confirmation")
-    if candidates and rule and rule.get("enabled"):
-        candidate = candidates[0]
-        experiment = next(item for item in manifest["experiments"] if item["id"] == candidate["experiment_id"])
-        work = out / "confirmation" / experiment["id"]
-        work.mkdir(parents=True, exist_ok=True)
-        conf_manifest = read_json(rule["_path"])
-        conf_panel = Path(rule["_path"]).parent / conf_manifest["panel"]
-        spec = _resolved_spec((manifest_path.parent / experiment["specs"]["temper"]).resolve(), conf_panel, work,
-                              trials=len(manifest["experiments"]))
-        _write_spec(work / "spec.json", spec)
+
+def _armoury(memory, experiment, stage, result):
+    if stage == "WHETSTONE_TUNE":
+        return "SKIPPED"
+    for entry in memory.load():
+        value = entry["entry"]
+        if (value.get("result_sha256") == result.get("result_sha256")
+                and value.get("hypothesis_id") == experiment["hypothesis_id"]):
+            return "ALREADY_RECORDED"
+    value = A.from_result(result, lesson=f"{stage} {result['classification']}.",
+                          tags=[experiment["family"], *experiment.get("tags", [])][:20])
+    value["hypothesis_id"] = experiment["hypothesis_id"]
+    memory.append(value)
+    return "RECORDED"
+
+
+def _prior(memory, experiment):
+    if not memory.path.exists():
+        return {"count": 0, "prior_outcomes": [], "note": "No prior memory."}
+    return memory.brief(experiment["hypothesis_id"], tags=[experiment["family"]], limit=5)
+
+
+def _model_from(record, tuning):
+    model = record["model"]
+    params = dict(model.get("params", {}))
+    if tuning is not None:
+        params = dict(tuning["chosen"])
+    return {"primary": model["name"], "params": params}
+
+
+def _confirmation_folds(spec, panel):
+    with Path(panel).open("r", encoding="utf-8-sig", newline="") as handle:
+        reader = csv.DictReader(handle)
+        column = spec["variables"]["time"]
+        need(reader.fieldnames and column in reader.fieldnames, "CONFIRMATION_DATE_COLUMN")
+        counts = {}
+        for row in reader:
+            value = (row.get(column) or "").strip()
+            if value:
+                counts[value] = counts.get(value, 0) + 1
+    dates = sorted(counts)
+    need(len(dates) >= 6, "CONFIRMATION_TOO_FEW_DATES")
+    embargo = spec["validation"]["embargo_days"]
+    horizon = spec["validation"].get("target_horizon_days", 0)
+    minimum_train = spec["sample"]["min_train_rows"]
+    minimum_test = spec["sample"]["min_test_rows"]
+    folds = []
+    for fraction in (0.35, 0.45, 0.55, 0.65, 0.75, 0.85):
+        start = int(len(dates) * fraction)
+        if start >= len(dates) - 1:
+            continue
+        test_start = date.fromisoformat(dates[start])
+        train_end = (test_start - timedelta(days=embargo + horizon + 1)).isoformat()
+        if train_end < dates[0]:
+            continue
+        test_end = dates[min(start + 3, len(dates) - 1)]
+        if test_start.isoformat() >= test_end:
+            continue
+        if folds and test_start.isoformat() <= folds[-1]["test_end"]:
+            continue
+        train_rows = sum(counts[value] for value in dates if value <= train_end)
+        test_rows = sum(counts[value] for value in dates[start:start + 4])
+        if train_rows < minimum_train or test_rows < minimum_test:
+            continue
+        folds.append({"train_start": dates[0], "train_end": train_end,
+                      "test_start": test_start.isoformat(), "test_end": test_end})
+    need(len(folds) >= 2, "CONFIRMATION_TOO_FEW_FOLDS")
+    return folds
+
+
+def _confirmation_spec(source, panel, record, tuning):
+    spec = read_json(source)
+    spec["validation"] = {**spec["validation"], "folds": _confirmation_folds(spec, panel)}
+    spec["model"] = _model_from(record, tuning)
+    spec["dataset"] = {"path": str(Path(panel).resolve()), "format": "CSV",
+                       "sha256": hashlib.sha256(Path(panel).read_bytes()).hexdigest()}
+    WHC.validate_spec(spec)
+    return spec
+
+
+def _build_pbo(base_variants, out, maximum, candidates):
+    groups = {}
+    for item in base_variants:
+        key = digest({"portfolio": item["portfolio"], "costs": item["costs"]})
+        groups.setdefault(key, []).append(item)
+    computed, results = [], []
+    for key, items in sorted(groups.items()):
+        if len(items) < 2:
+            results.append({"group": key, "status": "NOT_COMPUTED", "reason": "NEEDS_TWO_STRATEGIES",
+                            "experiments": [item["id"] for item in items]})
+            continue
+        series = {item["id"]: {row["date"]: row["return"] for row in item["daily_returns"]}
+                  for item in items}
+        names = [name for name in series if series[name]]
+        if len(names) < 2:
+            results.append({"group": key, "status": "NOT_COMPUTED", "reason": "EMPTY_SERIES",
+                            "experiments": names})
+            continue
+        dates = sorted(set.intersection(*(set(series[name]) for name in names)))
+        if len(dates) < 24:
+            results.append({"group": key, "status": "NOT_COMPUTED", "reason": "TOO_FEW_COMMON_DATES",
+                            "experiments": names})
+            continue
+        keep = len(dates) - (len(dates) % 6)
+        dates = dates[-keep:]
+        raw = ("date," + ",".join(names) + "\n"
+               + "\n".join(",".join([when, *[f"{series[name][when]:.12f}" for name in names]])
+                           for when in dates) + "\n").encode()
+        directory = out / "pbo"
+        directory.mkdir(parents=True, exist_ok=True)
+        matrix_path = directory / f"returns-{key[:16]}.csv"
+        write_once(matrix_path, raw)
         try:
-            _, result = _run_stage("temper", work / "spec.json", work, owner)
-            passed = result.get("classification") == STAGE_SUCCESS["temper"]
-            status = "CONFIRMED" if passed else "REJECTED"
-            confirmation = {"schema": "LAB_CONFIRMATION_V001", "campaign_id": manifest["campaign_id"],
-                            "candidate_configuration_id": candidate["configuration_id"], "status": status,
-                            "selection_range": dataset_manifest["range"],
-                            "confirmation_range": conf_manifest["range"],
-                            "result_sha256": result.get("result_sha256"), "recorded_at_utc": _now(),
-                            "authorises": []}
-            L.write_confirmation(out / "confirmation.json", confirmation)
-            ledger.append({"campaign_id": manifest["campaign_id"], "experiment_id": experiment["id"],
-                           "family": experiment["family"], "stage": "CONFIRMATION",
-                           "configuration_id": candidate["configuration_id"] + "/confirmation",
-                           "parameters": {"classification": result.get("classification")},
-                           "status": "PASS", "outcome": "PASS" if passed else "FAIL",
-                           "result_sha256": result.get("result_sha256"),
-                           "parent": candidate["configuration_id"], "failure_class": None,
-                           "selection": False})
-            runs += 1
-        except Exception as error:
-            confirmation = {"status": "ERROR", "error_class": type(error).__name__,
-                            "reason": str(error)[:500], "authorises": []}
-            ledger.append({"campaign_id": manifest["campaign_id"], "experiment_id": experiment["id"],
-                           "family": experiment["family"], "stage": "CONFIRMATION",
-                           "configuration_id": candidate["configuration_id"] + "/confirmation",
-                           "parameters": {}, "status": "ERROR", "outcome": "ERROR",
-                           "result_sha256": None, "parent": candidate["configuration_id"],
-                           "failure_class": type(error).__name__, "selection": False})
-            runs += 1
-        candidate["confirmation"] = confirmation["status"]
+            matrix_names, matrix = P.read_matrix(matrix_path)
+            result = P.compute(matrix, 6)
+            result["matrix_sha256"] = hashlib.sha256(raw).hexdigest()
+            result["strategy_names"] = matrix_names
+            result["group"] = key
+            result["experiments"] = names
+            results.append(result)
+            computed.append(result)
+            write_once(directory / f"result-{key[:16]}.json",
+                       (json.dumps(result, indent=2, sort_keys=True) + "\n").encode())
+        except (ValueError, KeyError, TypeError) as error:
+            results.append({"group": key, "status": "NOT_COMPUTED", "reason": str(error)[:300],
+                            "experiments": names})
+    if candidates and computed:
+        screen = "PASS" if any(item["pbo"] <= maximum for item in computed) else "FAIL"
+    elif not candidates:
+        screen = "NOT_APPLICABLE"
+    else:
+        screen = "NOT_COMPUTED"
+    return {"schema": "LAB_PBO_V002", "status": "COMPUTED" if computed else "NOT_COMPUTED",
+            "screen": screen, "maximum": maximum, "groups": results, "authorises": []}
 
-    summary = {"schema": "LAB_CAMPAIGN_SUMMARY_V001", "campaign_id": manifest["campaign_id"],
-               "plan_sha256": plan_sha, "status": "COMPLETE", "policy": manifest.get("selection", {"policy": "FIXED"})["policy"],
-               "dataset": {"sha256": dataset_manifest["sha256"], "range": dataset_manifest["range"],
-                           "fixture": dataset_manifest["fixture"]},
-               "experiments": records, "candidates": candidates, "confirmation": confirmation,
-               "ledger": ledger.count(manifest["campaign_id"]), "created_at_utc": _now(),
-               "banner": BANNER, "authorises": []}
-    write_once(out / "summary.json", (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode())
-    write_once(out / "report.md", _report(summary).encode("utf-8"))
-    return summary
+
+def _battle(rule, out, confirmation):
+    from src.research.battle_v1 import ledger as B
+    need(confirmation["status"] == "CONFIRMED", "BATTLE_NEEDS_CONFIRMED_CANDIDATE")
+    ledger_path = Path(rule["ledger"])
+    if not ledger_path.is_absolute():
+        ledger_path = out / ledger_path
+    value = {
+        "schema": "BATTLE_FORECAST_V001",
+        "forecast_id": "BTL-" + confirmation["campaign_id"],
+        "fixture": confirmation["fixture"],
+        "subject": rule["subject"],
+        "frozen_at_utc": _now(),
+        "as_of": rule["as_of"],
+        "horizon_end": rule["horizon_end"],
+        "forecast": float(rule["forecast"]),
+        "source_sha256": confirmation["temper_result_sha256"],
+        "notes": rule.get("notes") or "Declared scalar forecast; not an edge or an order.",
+        "authorises": [],
+    }
+    write_once(out / "battle" / "forecast.json",
+               (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
+    entry = B.Ledger(ledger_path).freeze(value)
+    return {"status": "FROZEN", "forecast_id": value["forecast_id"], "hash": entry["hash"],
+            "authorises": []}
 
 
 def _report(summary):
-    lines = [f"# Campaign {summary['campaign_id']}", "",
-             f"**{summary['banner']}**", "",
+    lines = [f"# Campaign {summary['campaign_id']}", "", f"**{summary['banner']}**", "",
              f"- Policy: {summary['policy']}",
              f"- Dataset: `{summary['dataset']['sha256']}` ({summary['dataset']['fixture']}, "
              f"{summary['dataset']['range']['start']} to {summary['dataset']['range']['end']})",
              f"- Plan: `{summary['plan_sha256']}`",
-             f"- Configurations inspected: {summary['ledger']['configurations']}", "",
+             f"- Configurations inspected: {summary['ledger']['configurations']}",
+             f"- PBO screen: {summary['pbo']['screen']}", "",
              "## Experiments", ""]
     for record in summary["experiments"]:
-        lines.append(f"### {record['id']} ({record['family']})")
+        lines.append(f"### {record['id']} ({record['family']}, {record['review_tier']})")
         lines.append("")
         lines.append(f"Status: {record['status']}; candidate: {record['candidate']}"
                      + (f"; stop: {record['stop_reason']}" if record.get("stop_reason") else ""))
         for stage, result in record["stages"].items():
             lines.append(f"- {stage}: {result.get('status')} {result.get('classification', '')}".rstrip())
+        for variant in record.get("temper_variants", []):
+            lines.append(f"- temper x{variant['multiplier']}: {variant['classification']}")
         lines.append("")
-    if summary["candidates"]:
-        lines += ["## Candidate confirmation", ""]
-        for candidate in summary["candidates"]:
-            lines.append(f"- {candidate['experiment_id']}: {candidate.get('confirmation', 'NOT_RUN')}")
-        lines.append("")
-    lines += ["## Limitations", "",
-              "- This is a historical association and simulation, not a forecast or an edge.",
-              "- The trial ledger counts every configuration this campaign ran; it does not count undeclared work.",
-              "- A confirmation run is one pre-declared test. It is not a guarantee of future performance.",
+    lines += ["## PBO", "",
+              f"Status: {summary['pbo']['status']}; screen: {summary['pbo']['screen']}.", ""]
+    for group in summary["pbo"]["groups"]:
+        lines.append(f"- `{group['group'][:12]}`: {group['status']} "
+                     f"{group.get('pbo', '')}".rstrip())
+    lines += ["", "## Limits", "",
+              "- Historical association and simulation, not a forecast or an edge.",
+              "- The ledger counts stage runs, tuning candidates and cost variants.",
+              "- Confirmation retrains the selected model and repeats the handoff on later data.",
               "- No order, capital allocation or downstream authority follows.", ""]
     return "\n".join(lines)
 
 
+def _verify_result(path, expected):
+    path = Path(path)
+    need(path.is_file(), "STAGE_RESULT_MISSING")
+    value = read_json(path)
+    need(value.get("result_sha256") == expected, "STAGE_RESULT_CHANGED")
+    body = {key: item for key, item in value.items() if key not in {"result_sha256", "derived_at_utc"}}
+    need(digest(body) == expected, "STAGE_RESULT_CHANGED")
+    need(value.get("authorises") == [], "STAGE_RESULT_AUTHORISES")
+    plan_path = path.parent / "plan.json"
+    need(plan_path.is_file(), "STAGE_PLAN_MISSING")
+    plan = read_json(plan_path)
+    need(digest(plan) == value.get("plan_sha256"), "STAGE_PLAN_CHANGED")
+    need(plan.get("spec_sha256") == value.get("spec_sha256"), "STAGE_SPEC_CHANGED")
+    need(digest(plan.get("spec")) == plan.get("spec_sha256"), "STAGE_SPEC_CHANGED")
+    spec_path = path.parent / "spec.json"
+    need(spec_path.is_file(), "STAGE_SPEC_MISSING")
+    need(digest(read_json(spec_path)) == plan["spec_sha256"], "STAGE_SPEC_CHANGED")
+    dataset = Path(plan["dataset"]["path"])
+    need(dataset.is_file(), "STAGE_DATASET_MISSING")
+    need(hashlib.sha256(dataset.read_bytes()).hexdigest() == plan["dataset"]["sha256"],
+         "STAGE_DATASET_CHANGED")
+    return value
+
+
 def status(out):
     out = Path(out)
-    summary = read_json(out / "summary.json")
-    need(summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V001", "SUMMARY_SCHEMA")
-    ledger = L.Ledger(out / "trials.jsonl")
-    rows = ledger.load()
-    counted = ledger.count(summary["campaign_id"])
-    need(counted["configurations"] == summary["ledger"]["configurations"], "LEDGER_COUNT_MISMATCH")
-    plan = read_json(out / "plan.json")
-    base = {key: value for key, value in plan.items()
-            if key not in {"plan_sha256", "owner", "created_at_utc"}}
-    need(digest(base) == summary["plan_sha256"], "PLAN_HASH_MISMATCH")
-    confirmation = None
-    if (out / "confirmation.json").exists():
-        confirmation = read_json(out / "confirmation.json")
-    return {"status": "VERIFIED", "campaign_id": summary["campaign_id"],
-            "plan_sha256": summary["plan_sha256"], "configurations": counted["configurations"],
-            "confirmation": confirmation["status"] if confirmation else "NOT_RUN",
-            "authorises": []}
+    try:
+        summary = read_json(out / "summary.json")
+        need(summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V002", "SUMMARY_SCHEMA")
+        ledger = L.Ledger(out / "trials.jsonl")
+        counted = ledger.count(summary["campaign_id"])
+        need(counted["configurations"] == summary["ledger"]["configurations"],
+             "LEDGER_COUNT_MISMATCH")
+        plan = read_json(out / "plan.json")
+        base = {key: value for key, value in plan.items()
+                if key not in {"plan_sha256", "owner", "created_at_utc"}}
+        need(digest(base) == summary["plan_sha256"], "PLAN_HASH_MISMATCH")
+        for record in summary["experiments"]:
+            for stage, result in record["stages"].items():
+                if stage == "tuning" or result.get("status") == "ERROR":
+                    continue
+                _verify_result(out / result["result_path"], result["result_sha256"])
+            if record.get("tuning"):
+                path = out / "work" / record["id"] / "whetstone" / "tuning.json"
+                need(path.is_file(), "TUNING_MISSING")
+                need(hashlib.sha256(path.read_bytes()).hexdigest() == record["tuning"]["sha256"],
+                     "TUNING_CHANGED")
+            for variant in record.get("temper_variants", []):
+                _verify_result(out / variant["result_path"], variant["result_sha256"])
+        pbo = summary.get("pbo") or {}
+        for group in pbo.get("groups", []):
+            if group.get("matrix_sha256"):
+                path = out / "pbo" / f"returns-{group['group'][:16]}.csv"
+                need(hashlib.sha256(path.read_bytes()).hexdigest() == group["matrix_sha256"],
+                     "PBO_MATRIX_CHANGED")
+        confirmation = None
+        if (out / "confirmation.json").exists():
+            confirmation = read_json(out / "confirmation.json")
+            if confirmation.get("status") in {"CONFIRMED", "REJECTED"}:
+                _verify_result(out / "confirmation" / confirmation["experiment_id"] / "whetstone"
+                               / "result.json", confirmation["whetstone_result_sha256"])
+                _verify_result(out / "confirmation" / confirmation["experiment_id"] / "temper"
+                               / "result.json", confirmation["temper_result_sha256"])
+                path = out / "confirmation" / confirmation["experiment_id"] / "temper" / "handoff.csv"
+                need(hashlib.sha256(path.read_bytes()).hexdigest() == confirmation["handoff_sha256"],
+                     "CONFIRMATION_HANDOFF_CHANGED")
+        return {"status": "VERIFIED", "campaign_id": summary["campaign_id"],
+                "plan_sha256": summary["plan_sha256"],
+                "configurations": counted["configurations"],
+                "records": counted["records"],
+                "pbo": summary["pbo"]["screen"],
+                "confirmation": confirmation["status"] if confirmation else "NOT_RUN",
+                "authorises": []}
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        return {"status": "ARTIFACT_CHANGED", "reason": str(error)[:500], "authorises": []}
+
+
+def index(root):
+    root = Path(root)
+    need(root.is_dir(), "INDEX_ROOT")
+    rows = []
+    for child in sorted(root.iterdir()):
+        if child.is_dir() and (child / "summary.json").exists():
+            value = status(child)
+            rows.append({"run": child.name, **value})
+    return {"status": "INDEXED", "runs": len(rows), "rows": rows, "authorises": []}
+
+
+def run(manifest_path, out, owner, confirm):
+    """Run through the execution driver. The campaign remains the only contract owner."""
+    from .driver import run as _run
+    return _run(manifest_path, out, owner, confirm)

@@ -1,0 +1,364 @@
+"""Campaign execution: the causal chain, tuning, cost stress, PBO and confirmation.
+
+This module is called by campaign.run. It is not a second conductor; campaign.py
+owns validation, the plan hash, the ledger and status. The split keeps the long
+execution path readable without duplicating the campaign contract.
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import os
+from pathlib import Path
+
+from src.research.armoury_v1 import memory as A
+from src.research.artifact_v1 import read_json, write_once
+from src.research.spec import digest
+from src.research.whetstone_v1 import contract as WHC
+from src.research.whetstone_v1 import tuning as TUNE
+
+from . import LabError, need
+from . import campaign as C
+from . import handoff as H
+from . import ledger as L
+from . import policy as POL
+
+
+def _temper_block(manifest, ledger, memory, experiment, record, panel, whetstone_result,
+                  manifest_path, out, owner, runs, max_runs):
+    work = out / "work" / experiment["id"] / "temper"
+    work.mkdir(parents=True, exist_ok=True)
+    template = C._resolved_spec((manifest_path.parent / experiment["specs"]["temper"]).resolve(),
+                                panel, work)
+    handoff_spec, handoff_path, handoff_rows = H.build(
+        whetstone_result, panel, template, work,
+        manifest["rules"].get("max_signal_age_days", 5))
+    record["temper_variants"] = []
+    record["handoff_rows"] = len(handoff_rows)
+    record["handoff_sha256"] = hashlib.sha256(handoff_path.read_bytes()).hexdigest()
+    record["handoff_path"] = os.path.relpath(handoff_path, out)
+    base_pass = False
+    for index, multiplier in enumerate(manifest["rules"].get("cost_multipliers", [1.0])):
+        if runs >= max_runs:
+            return base_pass, runs, "STAGE_BUDGET"
+        variant_work = work / f"cost-{index}"
+        variant_work.mkdir(parents=True, exist_ok=True)
+        variant = copy.deepcopy(handoff_spec)
+        for key in ("commission_bps", "slippage_bps", "short_borrow_bps_per_year"):
+            variant["costs"][key] = float(variant["costs"][key]) * float(multiplier)
+        variant["backtest_id"] = (
+            handoff_spec["backtest_id"] + ("" if index == 0 else f"-C{index}"))[:80]
+        total = ledger.count(manifest["campaign_id"])["configurations"]
+        variant["evaluation"] = {**variant["evaluation"],
+                                 "trials": max(int(variant["evaluation"]["trials"]), total + 1)}
+        variant["dataset"] = {"path": str(handoff_path.resolve()), "format": "CSV",
+                              "sha256": hashlib.sha256(handoff_path.read_bytes()).hexdigest()}
+        C._write_spec(variant_work / "spec.json", variant)
+        try:
+            frozen_v, result_v = C._run_stage("temper", variant_work / "spec.json",
+                                              variant_work, owner)
+        except Exception as error:
+            C._append(ledger, manifest["campaign_id"], experiment, "TEMPER",
+                      f"{experiment['id']}/temper@{multiplier}",
+                      {"multiplier": multiplier}, "ERROR", "ERROR",
+                      failure_class=type(error).__name__)
+            runs += 1
+            record["temper_variants"].append({"multiplier": multiplier, "status": "ERROR",
+                                              "reason": str(error)[:500]})
+            return False, runs, "TEMPER_ERROR"
+        classification = result_v.get("classification", "UNKNOWN")
+        variant_record = {
+            "multiplier": multiplier, "classification": classification,
+            "result_sha256": result_v.get("result_sha256"),
+            "spec_sha256": frozen_v.get("spec_sha256"),
+            "spec_path": os.path.relpath(variant_work / "spec.json", out),
+            "result_path": os.path.relpath(variant_work / "result.json", out),
+            "costs": variant["costs"],
+        }
+        record["temper_variants"].append(variant_record)
+        C._append(ledger, manifest["campaign_id"], experiment, "TEMPER",
+                  f"{experiment['id']}/temper@{multiplier}",
+                  {"multiplier": multiplier, "classification": classification},
+                  "PASS", C._outcome("temper", classification), result_v.get("result_sha256"))
+        runs += 1
+        C._armoury(memory, experiment, "TEMPER", result_v)
+        if index == 0:
+            record["temper"] = variant_record
+            record["_base_temper"] = {"id": experiment["id"], "portfolio": variant["portfolio"],
+                                      "costs": variant["costs"],
+                                      "daily_returns": result_v["analysis"]["daily_returns"]}
+            base_pass = classification == C.STAGE_SUCCESS["temper"]
+    return base_pass, runs, None
+
+
+def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest_path,
+                  dataset_manifest, owner):
+    rule = manifest["rules"]["confirmation"]
+    work = out / "confirmation" / experiment["id"]
+    work.mkdir(parents=True, exist_ok=True)
+    conf_manifest = read_json(rule["_path"])
+    conf_panel = Path(rule["_path"]).parent / conf_manifest["panel"]
+    spec = C._confirmation_spec(
+        (manifest_path.parent / experiment["specs"]["whetstone"]).resolve(),
+        conf_panel, record.get("whetstone", {}), record.get("tuning"))
+    whetstone_work = work / "whetstone"
+    whetstone_work.mkdir(parents=True, exist_ok=True)
+    C._write_spec(whetstone_work / "spec.json", spec)
+    _, whetstone_result = C._run_stage("whetstone", whetstone_work / "spec.json",
+                                       whetstone_work, owner)
+    whetstone_ok = whetstone_result.get("classification") == C.STAGE_SUCCESS["whetstone"]
+    temper_work = work / "temper"
+    temper_work.mkdir(parents=True, exist_ok=True)
+    template = C._resolved_spec((manifest_path.parent / experiment["specs"]["temper"]).resolve(),
+                                conf_panel, temper_work)
+    handoff_spec, handoff_path, handoff_rows = H.build(
+        whetstone_result, conf_panel, template, temper_work,
+        manifest["rules"].get("max_signal_age_days", 5))
+    temper_spec = copy.deepcopy(handoff_spec)
+    temper_spec["dataset"] = {"path": str(handoff_path.resolve()), "format": "CSV",
+                               "sha256": hashlib.sha256(handoff_path.read_bytes()).hexdigest()}
+    total = ledger.count(manifest["campaign_id"])["configurations"]
+    temper_spec["evaluation"] = {**temper_spec["evaluation"],
+                                  "trials": max(int(temper_spec["evaluation"]["trials"]), total + 1)}
+    C._write_spec(temper_work / "spec.json", temper_spec)
+    _, temper_result = C._run_stage("temper", temper_work / "spec.json", temper_work, owner)
+    temper_ok = temper_result.get("classification") == C.STAGE_SUCCESS["temper"]
+    status = "CONFIRMED" if whetstone_ok and temper_ok else "REJECTED"
+    confirmation = {
+        "schema": "LAB_CONFIRMATION_V001", "campaign_id": manifest["campaign_id"],
+        "experiment_id": experiment["id"],
+        "candidate_configuration_id": candidate["configuration_id"], "status": status,
+        "fixture": manifest["fixture"],
+        "selection_range": dataset_manifest["range"],
+        "confirmation_range": conf_manifest["range"],
+        "model": whetstone_result.get("analysis", {}).get("model"),
+        "whetstone_classification": whetstone_result.get("classification"),
+        "temper_classification": temper_result.get("classification"),
+        "whetstone_result_sha256": whetstone_result.get("result_sha256"),
+        "temper_result_sha256": temper_result.get("result_sha256"),
+        "handoff_sha256": hashlib.sha256(handoff_path.read_bytes()).hexdigest(),
+        "handoff_rows": len(handoff_rows),
+        "result_sha256": temper_result.get("result_sha256"),
+        "recorded_at_utc": C._now(), "authorises": [],
+    }
+    L.write_confirmation(out / "confirmation.json", confirmation)
+    C._append(ledger, manifest["campaign_id"], experiment, "CONFIRMATION",
+              candidate["configuration_id"] + "/confirmation", {"status": status},
+              "PASS", "PASS" if status == "CONFIRMED" else "FAIL",
+              temper_result.get("result_sha256"), parent=candidate["configuration_id"])
+    return confirmation, whetstone_result, temper_result
+
+
+def run(manifest_path, out, owner, confirm):
+    manifest_path, out = Path(manifest_path), Path(out)
+    manifest = C._validate(read_json(manifest_path), manifest_path.parent)
+    manifest["_base"] = str(manifest_path.parent)
+    owner = C._text(owner, "OWNER", 200)
+    value = C._plan_value(manifest)
+    plan_sha = digest(value)
+    need(confirm == plan_sha, "APPROVAL_REQUIRED: pass the exact plan hash from check")
+    out.mkdir(parents=True, exist_ok=True)
+    write_once(out / "plan.json", (json.dumps({**value, "plan_sha256": plan_sha, "owner": owner,
+                                               "created_at_utc": C._now()}, indent=2,
+                                              sort_keys=True) + "\n").encode())
+    ledger = L.Ledger(out / "trials.jsonl")
+    memory = A.Memory(out / "armoury.jsonl")
+    dataset_manifest = read_json(manifest["_dataset_path"])
+    panel = Path(manifest["_dataset_path"]).parent / dataset_manifest["panel"]
+    policy = manifest.get("selection", {"policy": "FIXED"}).get("policy", "FIXED")
+    remaining = list(manifest["experiments"])
+    records, runs, candidates, base_variants = [], 0, [], []
+    while remaining and len(records) < manifest["rules"]["max_experiments"]:
+        history = [row["record"] for row in ledger.load()
+                   if row["record"]["campaign_id"] == manifest["campaign_id"]]
+        experiment = POL.order(remaining, policy, history=history)[0]
+        remaining = [item for item in remaining if item["id"] != experiment["id"]]
+        record = {"id": experiment["id"], "family": experiment["family"],
+                  "review_tier": experiment.get("review_tier", "STANDARD"),
+                  "tags": experiment.get("tags", []), "stages": {}, "status": "RUNNING",
+                  "candidate": False, "prior_failures": C._prior(memory, experiment)["count"],
+                  "authorises": []}
+        stop = None
+        whetstone_result = None
+
+        if runs >= manifest["rules"]["max_stage_runs"]:
+            stop = "STAGE_BUDGET"
+        if stop is None:
+            work = out / "work" / experiment["id"] / "crucible"
+            work.mkdir(parents=True, exist_ok=True)
+            spec = C._resolved_spec((manifest_path.parent / experiment["specs"]["crucible"]).resolve(),
+                                    panel, work)
+            C._write_spec(work / "spec.json", spec)
+            try:
+                frozen, result = C._run_stage("crucible", work / "spec.json", work, owner)
+            except Exception as error:
+                stop = "STAGE_ERROR"
+                C._append(ledger, manifest["campaign_id"], experiment, "CRUCIBLE",
+                          f"{experiment['id']}/crucible", {}, "ERROR", "ERROR",
+                          failure_class=type(error).__name__)
+                record["stages"]["crucible"] = {"status": "ERROR", "reason": str(error)[:500]}
+                runs += 1
+                result = None
+            if result is not None:
+                classification = result.get("classification", "UNKNOWN")
+                record["stages"]["crucible"] = {
+                    "status": "COMPLETE", "classification": classification,
+                    "result_sha256": result.get("result_sha256"),
+                    "spec_sha256": frozen.get("spec_sha256"),
+                    "spec_path": os.path.relpath(work / "spec.json", out),
+                    "result_path": os.path.relpath(work / "result.json", out)}
+                C._append(ledger, manifest["campaign_id"], experiment, "CRUCIBLE",
+                          f"{experiment['id']}/crucible", {"classification": classification},
+                          "PASS", C._outcome("crucible", classification), result.get("result_sha256"))
+                runs += 1
+                C._armoury(memory, experiment, "CRUCIBLE", result)
+                if classification != C.STAGE_SUCCESS["crucible"]:
+                    stop = "ASSOCIATION_NOT_SUPPORTED"
+
+        if stop is None:
+            work = out / "work" / experiment["id"] / "whetstone"
+            work.mkdir(parents=True, exist_ok=True)
+            spec = C._resolved_spec((manifest_path.parent / experiment["specs"]["whetstone"]).resolve(),
+                                    panel, work)
+            if runs >= manifest["rules"]["max_stage_runs"]:
+                stop = "STAGE_BUDGET"
+            if stop is None and experiment.get("tuning") is not None:
+                try:
+                    tuning = TUNE.tune(spec, panel, experiment["tuning"]["grid"],
+                                       minimum_periods=experiment["tuning"].get("minimum_periods", 2))
+                except Exception as error:
+                    stop = "TUNING_ERROR"
+                    C._append(ledger, manifest["campaign_id"], experiment, "WHETSTONE_TUNE",
+                              f"{experiment['id']}/tuning", {}, "ERROR", "ERROR",
+                              failure_class=type(error).__name__)
+                    record["stages"]["tuning"] = {"status": "ERROR", "reason": str(error)[:500]}
+                    runs += 1
+                    tuning = None
+                if tuning is not None:
+                    tuning_raw = (json.dumps(tuning, indent=2, sort_keys=True) + "\n").encode()
+                    write_once(work / "tuning.json", tuning_raw)
+                    spec["model"] = {"primary": spec["model"]["primary"],
+                                     "params": dict(tuning["chosen"]),
+                                     "per_fold": [dict(x) for x in tuning["chosen_by_fold"]]}
+                    WHC.validate_spec(spec)
+                    C._append(ledger, manifest["campaign_id"], experiment, "WHETSTONE_TUNE",
+                              f"{experiment['id']}/tuning",
+                              {"candidates": len(tuning["candidates"])}, "PASS", "PASS",
+                              trials=len(tuning["candidates"]))
+                    record["tuning"] = {"chosen": tuning["chosen"],
+                                        "chosen_by_fold": tuning["chosen_by_fold"],
+                                        "candidates": len(tuning["candidates"]),
+                                        "sha256": hashlib.sha256(tuning_raw).hexdigest()}
+                    runs += 1
+            if stop is None and runs >= manifest["rules"]["max_stage_runs"]:
+                stop = "STAGE_BUDGET"
+            if stop is None:
+                C._write_spec(work / "spec.json", spec)
+                try:
+                    frozen, result = C._run_stage("whetstone", work / "spec.json", work, owner)
+                except Exception as error:
+                    stop = "STAGE_ERROR"
+                    C._append(ledger, manifest["campaign_id"], experiment, "WHETSTONE",
+                              f"{experiment['id']}/whetstone", {}, "ERROR", "ERROR",
+                              failure_class=type(error).__name__)
+                    record["stages"]["whetstone"] = {"status": "ERROR", "reason": str(error)[:500]}
+                    runs += 1
+                    result = None
+                if result is not None:
+                    classification = result.get("classification", "UNKNOWN")
+                    record["stages"]["whetstone"] = {
+                        "status": "COMPLETE", "classification": classification,
+                        "result_sha256": result.get("result_sha256"),
+                        "spec_sha256": frozen.get("spec_sha256"),
+                        "spec_path": os.path.relpath(work / "spec.json", out),
+                        "result_path": os.path.relpath(work / "result.json", out)}
+                    C._append(ledger, manifest["campaign_id"], experiment, "WHETSTONE",
+                              f"{experiment['id']}/whetstone", {"classification": classification},
+                              "PASS", C._outcome("whetstone", classification),
+                              result.get("result_sha256"))
+                    runs += 1
+                    C._armoury(memory, experiment, "WHETSTONE", result)
+                    record["whetstone"] = {
+                        "classification": classification,
+                        "result_sha256": result.get("result_sha256"),
+                        "model": result.get("analysis", {}).get("model"),
+                        "metrics": result.get("analysis", {}).get("metrics"),
+                        "folds": result.get("analysis", {}).get("folds", [])}
+                    whetstone_result = result
+                    if classification != C.STAGE_SUCCESS["whetstone"]:
+                        stop = "NO_INCREMENTAL_SKILL"
+
+        if stop is None:
+            base_pass, runs, temper_stop = _temper_block(
+                manifest, ledger, memory, experiment, record, panel, whetstone_result,
+                manifest_path, out, owner, runs, manifest["rules"]["max_stage_runs"])
+            if base_pass:
+                record["candidate"] = True
+                candidates.append({
+                    "experiment_id": experiment["id"],
+                    "configuration_id": f"{experiment['id']}/temper@1.0",
+                    "classification": C.STAGE_SUCCESS["temper"],
+                    "result_sha256": record["temper"].get("result_sha256"),
+                    "model": record.get("whetstone", {}).get("model"),
+                    "tuning": record.get("tuning"),
+                    "temper_spec": record["temper"].get("spec_path"),
+                    "whetstone_result": record.get("whetstone", {}).get("result_sha256"),
+                    "whetstone_spec": record["stages"]["whetstone"].get("spec_path")})
+                base_variants.append(record["_base_temper"])
+            if temper_stop:
+                stop = temper_stop
+            elif not base_pass:
+                stop = "NO_POSITIVE_NET_PERFORMANCE"
+        record.pop("_base_temper", None)
+        record["status"] = "COMPLETE" if record["stages"] else "STOPPED"
+        if stop:
+            record["stop_reason"] = stop
+        records.append(record)
+
+    pbo = C._build_pbo(base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates)
+    confirmation = None
+    battle = None
+    rule = manifest["rules"].get("confirmation")
+    if candidates and rule and rule.get("enabled"):
+        if runs >= manifest["rules"]["max_stage_runs"]:
+            confirmation = {"status": "NOT_RUN", "reason": "STAGE_BUDGET", "authorises": []}
+            candidates[0]["confirmation"] = "NOT_RUN"
+        else:
+            candidate = candidates[0]
+            experiment = next(item for item in manifest["experiments"]
+                              if item["id"] == candidate["experiment_id"])
+            record = next(item for item in records if item["id"] == candidate["experiment_id"])
+            try:
+                confirmation, _, _ = _confirmation(manifest, candidate, experiment, record, ledger,
+                                                    out, manifest_path, dataset_manifest, owner)
+                runs += 1
+                if confirmation["status"] == "CONFIRMED" and manifest["rules"].get("battle") is not None:
+                    battle = C._battle(manifest["rules"]["battle"], out, confirmation)
+            except Exception as error:
+                confirmation = {"status": "ERROR", "error_class": type(error).__name__,
+                                "reason": str(error)[:500], "authorises": []}
+                C._append(ledger, manifest["campaign_id"], experiment, "CONFIRMATION",
+                          candidate["configuration_id"] + "/confirmation", {}, "ERROR", "ERROR",
+                          failure_class=type(error).__name__, parent=candidate["configuration_id"])
+                runs += 1
+            candidate["confirmation"] = confirmation["status"]
+
+    summary = {
+        "schema": "LAB_CAMPAIGN_SUMMARY_V002", "campaign_id": manifest["campaign_id"],
+        "plan_sha256": plan_sha, "status": "COMPLETE",
+        "policy": manifest.get("selection", {"policy": "FIXED"})["policy"],
+        "dataset": {"sha256": dataset_manifest["sha256"], "range": dataset_manifest["range"],
+                    "fixture": dataset_manifest["fixture"]},
+        "experiments": records, "candidates": candidates, "confirmation": confirmation,
+        "battle": battle, "pbo": pbo,
+        "review_tiers": {tier: sum(1 for row in records if row["review_tier"] == tier)
+                         for tier in sorted(C.TIERS)},
+        "handoff_assumption": "WHETSTONE_TARGET_IS_NEXT_PERIOD_FORWARD_RETURN",
+        "ledger": ledger.count(manifest["campaign_id"]), "created_at_utc": C._now(),
+        "banner": C.BANNER, "authorises": [],
+    }
+    write_once(out / "summary.json",
+               (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode())
+    write_once(out / "report.md", C._report(summary).encode("utf-8"))
+    return summary
