@@ -10,7 +10,7 @@ Last updated: 2026-12-11.
 | --- | --- |
 | Baseline audit package | `0e404f4`, preserved unchanged |
 | Integration branch | `development/v1-implementation`, from the audit baseline |
-| Tested source | `ed2bc24` (second wave) |
+| Tested source | `d6704f1` (second wave, after audit corrections) |
 | Gate G0 (contracts) | Passed for the schemas in `contracts_v003.py`, including the anchor records |
 | Gate G1 | Partial: integrity, providers, inference, Whetstone and Temper changes exist, but several are not wired into the conductor |
 | Current wave | Wave 1 core delivered; security, PIT and selection open |

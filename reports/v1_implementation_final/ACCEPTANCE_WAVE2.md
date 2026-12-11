@@ -179,10 +179,10 @@ that a method works on markets. Every output keeps `authorises: []`.
 
 ## Source commit
 
-The tested production and test source is commit `ed2bc24`
-(`ed2bc249f24638bc5fd49da2457d7c27d577a9c7`). This line was added in the follow-up
-commit, which changes only this file and `PROGRAMME_STATE.md`; the production source is
-unchanged. Verify with:
+The tested production and test source is commit `d6704f1`
+(`d6704f1809fa91079a1634ea30affd6066baf886`), which includes the independent audit
+corrections. This line was added in the follow-up commit, which changes only this file
+and `PROGRAMME_STATE.md`; the production source is unchanged. Verify with:
 
 ```bash
 git log --oneline 0e404f4..development/v1-implementation
