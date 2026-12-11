@@ -1025,6 +1025,11 @@ def _rederive_variant(out, identifier, index, variant, family, ledger, claimed):
     return value
 
 
+def _summary_tiers(summary):
+    """The review-tier vocabulary of one summary schema."""
+    return TIERS_V3 if summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V003" else TIERS
+
+
 def _rederive_status(out, summary, plan, counted):
     """Recompute the summary's scientific content from the recorded artifacts.
 
@@ -1105,7 +1110,7 @@ def _rederive_status(out, summary, plan, counted):
     claimed = set()
     # A V003 plan may declare the review tiers from the handoff; a V002 plan
     # keeps the historical HIGH/STANDARD vocabulary.
-    tier_names = TIERS_V3 if summary.get("schema") == SCHEMA_V3 else TIERS
+    tier_names = _summary_tiers(summary)
     tiers = {tier: 0 for tier in tier_names}
     for record in records:
         identifier = record["id"]
@@ -1255,10 +1260,11 @@ def status(out):
                                         "LAB_CAMPAIGN_SUMMARY_V003"}, "SUMMARY_SCHEMA")
         legacy = summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V002"
         need(summary.get("status") == "COMPLETE", "SUMMARY_STATUS_CHANGED")
-        need(summary.get("confirmation_procedure") == CONFIRMATION_PROCEDURE,
-             "CONFIRMATION_PROCEDURE_CHANGED")
-        need(summary.get("confirmation_selection") == CONFIRMATION_SELECTION,
-             "CONFIRMATION_SELECTION_CHANGED")
+        if not legacy:
+            need(summary.get("confirmation_procedure") == CONFIRMATION_PROCEDURE,
+                 "CONFIRMATION_PROCEDURE_CHANGED")
+            need(summary.get("confirmation_selection") == CONFIRMATION_SELECTION,
+                 "CONFIRMATION_SELECTION_CHANGED")
         ledger = L.Ledger(out / "trials.jsonl")
         counted = ledger.count(summary["campaign_id"])
         need(counted["configurations"] == summary["ledger"]["configurations"],

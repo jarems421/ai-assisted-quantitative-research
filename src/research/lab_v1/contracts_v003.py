@@ -161,8 +161,10 @@ _register(Schema(
     optional={"fixture": STR, "programme_id": ANY, "procedure": STR, "model": ANY,
               "tuning": ANY, "whetstone_classification": STR, "temper_classification": STR,
               "whetstone_result_sha256": STR, "temper_result_sha256": STR,
-              "handoff_sha256": STR, "handoff_rows": INT},
-    enums={"status": {"CONFIRMED", "REJECTED", "NOT_RUN"},
+              "handoff_sha256": STR, "handoff_rows": INT, "error_control": DICT,
+              "power": ANY, "ic_periods": INT, "observed_effect": ANY},
+    enums={"status": {"CONFIRMED", "REJECTED", "NOT_RUN", "EXPLORATORY_CONFIRMED",
+                      "UNDERPOWERED"},
            "claim_grade": {"EXPLORATORY", "CONFIRMATORY"}},
     purpose="One one-use confirmation whose basis is the selection record (WP-17)."))
 
@@ -446,36 +448,39 @@ def atomic_write_once(path, raw):
 
 _register(Schema(
     "SCOUT_OBJECTIVE_V001", version=1,
-    required={"schema": STR},
-    optional={"objective_id": STR, "question": STR, "lane": STR, "constraints": DICT,
-              "authorises": LIST},
+    required={"schema": STR, "question": STR, "campaign": DICT, "catalogue": LIST,
+              "feasibility": LIST, "tags": LIST, "knowledge_cutoff": STR,
+              "measurement_context": DICT, "objective_sha256": STR, "authorises": LIST},
     purpose="One Scout objective. It grants no authority (WP-05)."))
 
 _register(Schema(
     "SCOUT_TO_LAB_HANDOFF_V001", version=1,
-    required={"schema": STR},
-    optional={"batch_id": STR, "cards": LIST, "provider": DICT, "entered": INT,
+    required={"schema": STR, "status": STR, "lane": STR, "objective_sha256": STR,
+              "campaign": DICT, "experiments": LIST, "declarations": LIST,
+              "measurement_plans": LIST, "accepted": LIST, "deferred": LIST,
+              "dropped": LIST, "counts": DICT, "handoff_sha256": STR,
               "authorises": LIST},
     purpose="One historical Scout-to-Lab handoff (WP-05)."))
 
 _register(Schema(
     "JEV_RESEARCH_DIAGNOSIS_V002", version=1,
-    required={"schema": STR},
-    optional={"diagnosis_sha256": STR, "evidence": LIST, "classification": STR,
-              "authorises": LIST},
+    required={"schema": STR, "status": STR, "hypothesis_id": STR, "stage": STR,
+              "classification": STR, "failure": DICT, "primary_failure_class": STR,
+              "mechanism_status": STR, "alternative_explanations": LIST,
+              "design_weaknesses": LIST, "refinements": LIST, "authorises": LIST},
     purpose="One deterministic Jev diagnosis. It is not a conclusion (WP-11)."))
 
 _register(Schema(
     "JEV_ADVISORY_RESPONSE_V001", version=1,
-    required={"schema": STR},
-    optional={"claims": LIST, "advisory_only": BOOL, "payload_sha256": STR,
-              "authorises": LIST},
+    required={"schema": STR, "status": STR, "claims": LIST,
+              "scientific_conclusion_changed": BOOL, "authorises": LIST, "note": STR},
     purpose="One legacy claim-shaped advisory reply. Never a record (WP-11)."))
 
 _register(Schema(
     "JEV_ADVISORY_RUN_V001", version=1,
-    required={"schema": STR},
-    optional={"status": STR, "request_sha256": STR, "response_sha256": STR,
+    required={"schema": STR, "status": STR, "request_sha256": STR,
+              "response_sha256": STR, "response": DICT, "provider_records": LIST,
+              "advisory_only": BOOL, "scientific_conclusion_changed": BOOL,
               "authorises": LIST},
     purpose="One legacy advisory run record (WP-11)."))
 

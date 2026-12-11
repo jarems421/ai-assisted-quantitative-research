@@ -22,7 +22,7 @@ Last updated: 2026-12-11.
 | Completed Phase Zero items | 4.1 (MODEL only), 4.2, 4.3, 4.4, 4.5, 4.6 (offline), 4.7 (binding only) |
 | Active subagents | None |
 | Failed tests | None in the recorded acceptance runs |
-| Independent audit | First and second waves audited; the final review reproduced eight defects, all fixed with regression tests (see `WP24_ACCEPTANCE.md` section 4) |
+| Independent audit | First and second waves audited; the final review reproduced ten defects, all fixed with regression tests where reachable (see `WP24_ACCEPTANCE.md` section 4) |
 | External blockers | Provider credentials, licensed data, human rating, signed Level A packet, real experiments |
 
 ## What exists

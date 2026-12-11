@@ -186,6 +186,8 @@ class CampaignReproductionTests(unittest.TestCase):
             "ledger": {"configurations": 2}, "confirmation": {"status": "NOT_RUN"}})
         result = C.status(folder)
         self.assertNotIn("SUMMARY_SCHEMA", result.get("reason", ""))
+        self.assertNotIn("CONFIRMATION_PROCEDURE_CHANGED", result.get("reason", ""))
+        self.assertNotIn("CONFIRMATION_SELECTION_CHANGED", result.get("reason", ""))
 
     def test_acceptance_mode_refuses_a_dataset_with_no_campaign(self):
         F.build_panel(self.root / "dataset")

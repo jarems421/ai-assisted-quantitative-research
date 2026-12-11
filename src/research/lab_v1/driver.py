@@ -291,8 +291,10 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
             from . import programme as PR
             try:
                 state = PR.load(programme_root)
-            except Exception:
-                state = {"runs": {}}
+            except Exception as error:
+                # A corrupt programme must refuse the confirmation. Falling
+                # back to an empty state would restore m=1 and hide the defect.
+                raise LabError("PROGRAMME_STATE_UNREADABLE") from error
             prior = []
             for run in (state.get("runs") or {}).values():
                 root = run.get("output_root")
@@ -303,7 +305,7 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
                     continue
                 try:
                     previous = read_json(path)
-                except (OSError, ValueError):
+                except OSError:
                     continue
                 value = (previous.get("error_control") or {}).get("raw_p")
                 if type(value) in (int, float) and 0.0 <= float(value) <= 1.0:
@@ -697,7 +699,7 @@ def run(manifest_path, out, owner, confirm):
         "trial_accounting": accounting,
         "selection_accounting": selection,
         "review_tiers": {tier: sum(1 for row in records if row["review_tier"] == tier)
-                         for tier in sorted(C.TIERS)},
+                         for tier in sorted(C.TIERS_V3)},
         "handoff_assumption": "WHETSTONE_TARGET_IS_NEXT_PERIOD_FORWARD_RETURN",
         "target_semantics": {
             "target": "PERIOD_FORWARD_TOTAL_RETURN_OF_THE_NEXT_PERIOD",

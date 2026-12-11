@@ -113,10 +113,12 @@ claim grade `EXPLORATORY` and keeps V001 confirmations readable without a grade.
   accepts either label with a matching claim grade and keeps V001 confirmations
   readable.
 - Final independent audit: run once at the end of the programme. It reproduced
-  eight defects: V002 baseline refusal, V002 status refusal, V003 tier
-  mismatch, dropped Jev reply fields, `m=1` error control, unregistered
-  schemas, a refused V001 build that left its manifest, and a stale test count.
-  All eight are fixed and recorded in `WP24_ACCEPTANCE.md` section 4.
+  ten defects: V002 baseline refusal, V002 status refusal, V003 tier mismatch,
+  dropped Jev reply fields, `m=1` error control, unregistered schemas, a refused
+  V001 build that left its manifest, a stale test count, a confirmation schema
+  that refused its own written status, and a programme-load fallback that
+  restored `m=1`. All ten are fixed and recorded in `WP24_ACCEPTANCE.md`
+  section 4.
 
 ## What is still not done
 

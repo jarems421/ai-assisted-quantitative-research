@@ -12,7 +12,7 @@ dataset, human rating, order, capital or market claim.
 | Check | Command | Result |
 | --- | --- | --- |
 | Integrated chain | `python -s -m unittest tests.test_integration_acceptance_v1 -v` | 1 test, OK, 3.2 s |
-| Acceptance suite | `python -s -m unittest tests.test_lab_v1 tests.test_selection_v3 tests.test_memory_record_v2 tests.test_jev_live_v1 tests.test_claim_grade_v1 tests.test_battle_integrity_v3 tests.test_scout_handoff_v2 tests.test_owner_journey_v1 tests.test_whetstone_v2 tests.test_rating_cli_v1 tests.test_integration_acceptance_v1` | 146 tests, OK, 189.0 s |
+| Acceptance suite | `python -s -m unittest tests.test_lab_v1 tests.test_selection_v3 tests.test_memory_record_v2 tests.test_jev_live_v1 tests.test_claim_grade_v1 tests.test_battle_integrity_v3 tests.test_scout_handoff_v2 tests.test_owner_journey_v1 tests.test_whetstone_v2 tests.test_rating_cli_v1 tests.test_integration_acceptance_v1` | 146 tests, OK |
 | 10-experiment rehearsal | `python -s tools/acceptance_rehearsal.py --experiments 10 --json` | PASS: 10 planned, 10 ran, 0 missing, 4 recorded scientific stops, 55 ledger rows, 19.19 s |
 | 50/100 rehearsal | `python -s tools/acceptance_rehearsal.py --experiments 50,100 --json` | PASS: 50 planned/50 ran, 25 recorded stops, 0 missing, 106.09 s; 100 planned/100 ran, 46 recorded stops, 0 missing, 215.63 s |
 | Inventory equality | AST scan of every `tests/test_*.py` against `tests/offline_inventory.json` | 164 modules, 164 entries, every declared method matches |
@@ -83,12 +83,14 @@ A final independent review then reproduced eight defects. All eight are fixed:
 1. A V002 Whetstone spec was refused by `campaign._policy` because it declares a
    baseline suite, not one `baseline` string. The policy now records
    `TRAIN_MEAN` when the suite declares it.
-2. `campaign.status` refused a V002 summary at the schema gate. It now accepts
-   V002 and V003, keeps the V002 checks, and skips only the V003 selection and
-   split-SE checks.
+2. `campaign.status` refused a V002 summary at the schema gate and then at the
+   V003 confirmation-procedure fields. It now accepts V002 and V003, keeps the
+   V002 checks, and skips only the V003 procedure, selection and split-SE
+   checks.
 3. `campaign.status` counted review tiers from the V002 vocabulary, so a V003
    `EXPLORATORY_PANEL` record failed its own status. The tier set now follows
-   the summary schema.
+   the summary schema, the driver counts all V003 tiers, and the consumer keeps
+   the handoff tier instead of mapping it to `STANDARD`.
 4. `jev.import_advisory_v2` dropped unknown reply fields. It now refuses them,
    so a weakened `confirmation_required` or a false `headline` cannot enter the
    record without a trace.
@@ -100,10 +102,16 @@ A final independent review then reproduced eight defects. All eight are fixed:
 7. A refused V001 consumer build left `campaign.json`. The refused manifest is
    now removed; the binding stays as the visible refusal.
 8. One acceptance paragraph still said 125 tests. It now matches the table.
+9. `LAB_CONFIRMATION_V003` refused the status and `error_control` field that
+   the driver writes. The schema now accepts `EXPLORATORY_CONFIRMED`,
+   `UNDERPOWERED`, `error_control`, `power`, `ic_periods` and
+   `observed_effect`.
+10. A programme load failure fell back to an empty state and `m=1`. It now
+    refuses the confirmation, and a corrupt prior confirmation is not skipped.
 
-The V002 status path is accepted at the schema gate and keeps its historical
-checks, but no full V002 campaign fixture exercises it end to end. That is a
-residual limitation, not a claim that V002 replay is verified.
+The V002 status path is accepted at the schema gate and passes the V003-only
+procedure fields, but no full V002 campaign fixture exercises it end to end.
+That is a residual limitation, not a claim that V002 replay is verified.
 
 ## 5. Readiness reassessment
 

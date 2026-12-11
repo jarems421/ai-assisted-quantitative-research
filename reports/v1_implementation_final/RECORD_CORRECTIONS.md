@@ -25,13 +25,15 @@ Each fix has a regression test where the defect is reachable.
 | # | Defect | Fix | Test |
 | --- | --- | --- | --- |
 | 1 | `campaign._policy` refused a V002 baseline suite | Accepts `metrics.baselines` with `TRAIN_MEAN` and records it | `test_whetstone_v2.CampaignPolicyTests` |
-| 2 | `campaign.status` refused a V002 summary | Accepts V002 and V003; V002 keeps its historical checks | Schema-gate test only; no full V002 fixture |
-| 3 | V003 `status` rejected `EXPLORATORY_PANEL` | Tier set follows the summary schema | No dedicated fixture; the V003 status path passes |
+| 2 | `campaign.status` refused a V002 summary | Accepts V002 and V003; V002 keeps its historical checks | Schema-gate and procedure-field test; no full V002 fixture |
+| 3 | V003 `status` rejected `EXPLORATORY_PANEL` | Tier set follows the summary schema; driver and consumer keep the tier | `test_contracts_v003`; integrated V003 campaign |
 | 4 | Jev V002 dropped unknown reply fields | Unknown fields are refused | `test_jev_live_v1.JevLiveTests.test_an_unknown_reply_field_is_refused` |
 | 5 | Programme error control always used `m=1` | Reads prior programme confirmations and records the scope | Function test only; the driver path has no two-confirmation fixture |
 | 6 | Four new schemas were unregistered | Registered; the scan covers the new modules | `test_contracts_v003.SchemaTests.test_new_modules_register_every_schema` |
 | 7 | A refused V001 build left `campaign.json` | The refused manifest is removed; the binding stays | V002 build test covers the cleanup; V001 path has no dedicated fixture |
 | 8 | One acceptance paragraph said 125 tests | Corrected to the suite count | `WP24_ACCEPTANCE.md` |
+| 9 | `LAB_CONFIRMATION_V003` refused its own written status and `error_control` | Schema accepts the written enum and fields | `test_contracts_v003` |
+| 10 | A programme load failure restored `m=1` | Refuses the confirmation; a corrupt prior record is not skipped | Code path; no corrupt-programme fixture |
 
 ## What is not corrected
 

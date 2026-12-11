@@ -46,6 +46,22 @@ class SchemaTests(unittest.TestCase):
         with self.assertRaisesRegex(K.ContractError, "SCHEMA_NOT_CANONICAL"):
             K.content_sha256({"a": float("nan")})
 
+    def test_a_v003_summary_uses_the_v003_tiers(self):
+        from src.research.lab_v1 import campaign as C
+        self.assertIn("EXPLORATORY_PANEL",
+                      C._summary_tiers({"schema": "LAB_CAMPAIGN_SUMMARY_V003"}))
+        self.assertNotIn("EXPLORATORY_PANEL",
+                         C._summary_tiers({"schema": "LAB_CAMPAIGN_SUMMARY_V002"}))
+
+    def test_a_confirmation_accepts_its_written_status_and_error_control(self):
+        schema = K.SCHEMAS["LAB_CONFIRMATION_V003"]
+        body = {key: {"str": "x", "int": 1, "bool": True, "dict": {},
+                      "list": [], "any": None}[kind]
+                for key, kind in schema.required.items()}
+        body.update({"schema": "LAB_CONFIRMATION_V003", "status": "EXPLORATORY_CONFIRMED",
+                     "claim_grade": "EXPLORATORY", "error_control": {"m": 2}})
+        K.validate("LAB_CONFIRMATION_V003", body)
+
     def test_new_modules_register_every_schema(self):
         root = Path(__file__).resolve().parents[1] / "src" / "research" / "lab_v1"
         intelligence = root.parent / "intelligence_v1"

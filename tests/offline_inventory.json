@@ -869,6 +869,8 @@
       "PathTests.test_absolute_and_drive_paths_are_refused",
       "PathTests.test_parent_traversal_is_refused",
       "PathTests.test_relative_path_resolves_inside",
+      "SchemaTests.test_a_confirmation_accepts_its_written_status_and_error_control",
+      "SchemaTests.test_a_v003_summary_uses_the_v003_tiers",
       "SchemaTests.test_canonical_hash_ignores_insertion_order",
       "SchemaTests.test_enum_is_refused",
       "SchemaTests.test_missing_field_is_refused",

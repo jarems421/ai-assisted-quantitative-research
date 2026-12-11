@@ -297,8 +297,7 @@ def _build_v2(value, checked, out, *, handoff_path, campaign_id, question, datas
             "family": card.get("family") or "SCOUT",
             "comparison_family": card["comparison_family"],
             "specs": mapping[card["id"]],
-            "review_tier": ("HIGH" if card["review_tier"] == "CONFIRMATORY"
-                            else "STANDARD" if card["review_tier"] in {"STANDARD", "HIGH"}
+            "review_tier": (card["review_tier"] if card["review_tier"] in C.TIERS_V3
                             else "STANDARD"),
             "tags": ([f"tier:{card['review_tier']}"] + list(tags or []))[:20],
             "hypothesis": {"mechanism": card["mechanism"]["actor"] + " / "
@@ -345,7 +344,7 @@ def _build_v2(value, checked, out, *, handoff_path, campaign_id, question, datas
                (json.dumps(binding, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"))
     try:
         checked_campaign = C.check(out / "campaign.json")
-    except LabError:
+    except (LabError, ValueError):
         # A refused build must leave no campaign manifest. The binding is kept
         # so the refusal is visible; the manifest is not.
         (out / "campaign.json").unlink(missing_ok=True)
