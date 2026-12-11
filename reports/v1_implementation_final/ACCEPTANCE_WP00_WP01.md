@@ -130,12 +130,12 @@ that a research method works on markets. Every output keeps `authorises: []`.
 
 ## Source commit
 
-The tested production and test source is commit `64bbbc7`
-(`64bbbc7a8b53ea167910f39ced1703e4b258a440`), the first commit on
-`development/v1-implementation` after `0e404f4`. This record was added in the follow-up
-commit, which contains no production change. Verify with:
+The tested production and test source is commit `ab61f82`
+(`ab61f82d77d15cf630417260c8be053878363ee8`), which includes the independent auditor's
+corrections. This line was added in the follow-up commit, which changes only this file
+and `PROGRAMME_STATE.md`; the production source is unchanged. Verify with:
 
 ```bash
 git log --oneline 0e404f4..development/v1-implementation
-git diff 0e404f4 64bbbc7 --stat
+git diff 0e404f4 ab61f82 --stat
 ```
