@@ -20,10 +20,10 @@ licensed dataset, human rating, real signature, order, capital or market claim.
 | Interrupted recovery, 100 | `python -s tools/interrupted_recovery.py --experiments 100 --hard --json` | PASS; child process exits abruptly; 9 completed, 91 remaining, 91 ran, 0 repeated, 0 missing, anchor UNANCHORED |
 | Clean-checkout copy, 10 | `python -s tools/clean_checkout_acceptance.py --mode copy --experiments 10` | MATCH; plan, dataset, summary and stage results; replay REPRODUCED |
 | Clean-checkout git, 10 | `python -s tools/clean_checkout_acceptance.py --mode git --experiments 10` | MATCH on source commit `9c23556`; plan, dataset, summary and stage results all MATCH; replay REPRODUCED; 34 identical, 173 bindings-only, 60 runtime-metadata, 0 differs; `clean_checkout_final.json` |
-| Guarded reviewed suite | `python -s tools/guarded_shards.py --jobs 8` | PASS; 9 shards, 93 modules, 1286 tests, 0 failures, 0 errors, 0 skips, 0 forbidden operations, 502 s |
-| Public synthetic suite | `python -s -m src.research.public_checks` | 545 tests, OK (2 skips: local symlink privilege), 594.3 s; `public_checks.log`; Windows CI repeats it on the pushed commit |
-| Inventory equality | `python -s -m src.research.offline_checks --inventory` | 165 reviewed modules; 1321 declared methods; guarded plan 93 modules, 1286 tests, 11 excluded |
-| CI | GitHub actions `offline-verification` and `public-synthetic` | Pushed commit; Ubuntu and Windows jobs must both pass |
+| Guarded reviewed suite | `python -s tools/guarded_shards.py --jobs 8` | PASS on source commit `9a0ff47`; 9 shards, 93 modules, 1287 tests, 0 failures, 0 errors, 0 skips, 0 forbidden operations, 478 s |
+| Public synthetic suite | `python -s -m src.research.public_checks` | 545 tests, OK (2 skips: local symlink privilege), 530.1 s on source commit `9a0ff47`; `public_checks.log`; Windows CI repeats it on the pushed commit |
+| Inventory equality | `python -s -m src.research.offline_checks --inventory` | 165 reviewed modules; 1322 declared methods; guarded plan 93 modules, 1287 tests, 11 excluded |
+| CI | GitHub actions `offline-verification` and `public-synthetic` | PASS on source commit `9a0ff47`; offline run `48832776841` (Ubuntu and Windows), public run `48832777009` (Windows) |
 
 ## 2. What the V002 chain exercises
 
@@ -80,6 +80,10 @@ inspector:
 3. It evaluates the declared construction from the packet measurements, writes
    a `LEVEL_A_EXECUTION_RESULT_V001` outside the packet and returns
    `authorises: []`.
+
+The owner-facing `lab_v1 run` command now refuses a manifest without a verified
+`programme` block. `C.run` remains the library entry point for synthetic and
+legacy fixtures that have no programme.
 
 The fixture uses a disposable OpenSSH key, as the existing signature test does.
 It is not human approval and not a real owner signature.

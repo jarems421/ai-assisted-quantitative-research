@@ -10,12 +10,12 @@ Last updated: 2026-12-11.
 | --- | --- |
 | Audit baseline | `0e404f4` / `a9422d0`, preserved unchanged |
 | Branch | `development/v1-implementation` (not merged into `main`) |
-| Tested source | the final commit that contains this file; `WP24_ACCEPTANCE.md` names the checks |
+| Tested source | `9c23556` (source), with report-only commits after it; `WP24_ACCEPTANCE.md` names the checks |
 | Gate G0 contracts | Passed |
 | Gate G1 integrity and engines | Passed on synthetic evidence |
 | Gate G2 connection | Passed on synthetic evidence |
 | Gate G3 surface and acceptance | Passed on synthetic evidence |
-| Gate G4 CI | Pending the final push; branch triggers are enabled in both workflows |
+| Gate G4 CI | Passed on source commit `9a0ff47`: GitHub runs `48832776841` (offline, Ubuntu and Windows) and `48832777009` (public, Windows) |
 | Gate G5 readiness | 17 PASS / 1 EXTERNALLY BLOCKED expected on synthetic evidence; R-03 remains external |
 | Work packages | WP-00 to WP-24 implemented and tested |
 | Phase Zero | PZ-01 to PZ-07 implemented and exercised |

@@ -519,7 +519,7 @@ test_boundary_resolves_links_before_allowing_a_write (test_research_operator_v1_
 test_link_added_after_a_run_blocks_continue_and_writes_nothing_through_it (test_research_operator_v1_links.LinkTests.test_link_added_after_a_run_blocks_continue_and_writes_nothing_through_it) ... ok
 test_preexisting_link_in_a_run_directory_stops_before_custody (test_research_operator_v1_links.LinkTests.test_preexisting_link_in_a_run_directory_stops_before_custody) ... ok
 test_a_stale_partial_is_refused (test_paths_v2.AtomicWriteTests.test_a_stale_partial_is_refused) ... ok
-test_a_symlink_target_is_refused (test_paths_v2.AtomicWriteTests.test_a_symlink_target_is_refused) ... skipped "symlink is not available: [WinError 1314] A required privilege is not held by the client: 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmp1bdub_et\\\\target.json' -> 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmp1bdub_et\\\\link.json'"
+test_a_symlink_target_is_refused (test_paths_v2.AtomicWriteTests.test_a_symlink_target_is_refused) ... skipped "symlink is not available: [WinError 1314] A required privilege is not held by the client: 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmpabpj04fz\\\\target.json' -> 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmpabpj04fz\\\\link.json'"
 test_create_once_keeps_the_first_bytes (test_paths_v2.AtomicWriteTests.test_create_once_keeps_the_first_bytes) ... ok
 test_fsync_failure_leaves_no_file (test_paths_v2.AtomicWriteTests.test_fsync_failure_leaves_no_file) ... ok
 test_short_write_leaves_no_file (test_paths_v2.AtomicWriteTests.test_short_write_leaves_no_file) ... ok
@@ -541,7 +541,7 @@ test_nested_casefold_collision_is_refused (test_paths_v2.SafeRelativeTests.test_
 test_nested_parent_traversal_is_refused (test_paths_v2.SafeRelativeTests.test_nested_parent_traversal_is_refused) ... ok
 test_parent_traversal_is_refused (test_paths_v2.SafeRelativeTests.test_parent_traversal_is_refused) ... ok
 test_relative_path_inside_resolves (test_paths_v2.SafeRelativeTests.test_relative_path_inside_resolves) ... ok
-test_symlink_is_refused (test_paths_v2.SafeRelativeTests.test_symlink_is_refused) ... skipped "symlink is not available: [WinError 1314] A required privilege is not held by the client: 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmp9vjyu1de\\\\real.json' -> 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmp9vjyu1de\\\\alias.json'"
+test_symlink_is_refused (test_paths_v2.SafeRelativeTests.test_symlink_is_refused) ... skipped "symlink is not available: [WinError 1314] A required privilege is not held by the client: 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmp2hhx04f9\\\\real.json' -> 'C:\\\\Users\\\\runni\\\\AppData\\\\Local\\\\Temp\\\\tmp2hhx04f9\\\\alias.json'"
 test_unc_paths_are_refused (test_paths_v2.SafeRelativeTests.test_unc_paths_are_refused) ... ok
 test_catalogue_extracts_title_date_summary_and_version (test_docs_index.DocsIndexTests.test_catalogue_extracts_title_date_summary_and_version) ... ok
 test_check_accepts_a_current_index_and_rejects_staleness (test_docs_index.DocsIndexTests.test_check_accepts_a_current_index_and_rejects_staleness) ... ok
@@ -551,7 +551,7 @@ test_repository_index_is_current_and_complete (test_docs_index.DocsIndexTests.te
 test_search_ranks_title_matches_and_finds_body_text (test_docs_index.DocsIndexTests.test_search_ranks_title_matches_and_finds_body_text) ... ok
 
 ----------------------------------------------------------------------
-Ran 545 tests in 594.323s
+Ran 545 tests in 530.122s
 
 OK (skipped=2)
 EXIT:0
