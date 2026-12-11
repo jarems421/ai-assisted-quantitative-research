@@ -10,6 +10,7 @@ Last updated: 2026-12-11.
 | --- | --- |
 | Baseline audit package | `0e404f4`, preserved unchanged |
 | Integration branch | `development/v1-implementation`, from the audit baseline |
+| Tested source | `64bbbc7` (WP-00, WP-01, Phase Zero 4.1–4.3) |
 | Gate G0 (contracts) | Passed for the schemas in `contracts_v003.py` |
 | Gate G1 | Not attempted; only WP-01 of Wave 1 is present |
 | Current wave | Wave 0 complete; Wave 1 partial |

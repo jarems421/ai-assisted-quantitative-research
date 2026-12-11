@@ -117,11 +117,12 @@ that a research method works on markets. Every output keeps `authorises: []`.
 
 ## Source commit
 
-The tested production and test source is commit `H1`, the first commit on
-`development/v1-implementation` after `0e404f4`. This record is added in `H2`, which
-contains no production change. Verify with:
+The tested production and test source is commit `64bbbc7`
+(`64bbbc7a8b53ea167910f39ced1703e4b258a440`), the first commit on
+`development/v1-implementation` after `0e404f4`. This record was added in the follow-up
+commit, which contains no production change. Verify with:
 
 ```bash
 git log --oneline 0e404f4..development/v1-implementation
-git diff 0e404f4 H1 --stat
+git diff 0e404f4 64bbbc7 --stat
 ```
