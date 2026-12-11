@@ -305,13 +305,27 @@ class SpendLedger:
             already = [row for row in rows if row["kind"] == "SETTLEMENT"
                        and row["call_id"] == call_id and row["attempt"] == attempt]
             need(not already, "SPEND_SETTLEMENT_REPEATED")
+            reservation = [row for row in rows if row["kind"] == "RESERVATION"
+                           and row["call_id"] == call_id]
+            need(len(reservation) == 1, "SPEND_RESERVATION_MISSING")
+            actual = usd(actual_usd, name="SPEND_ACTUAL")
+            settled = sum((Decimal(row["actual_usd"]) for row in rows
+                           if row["kind"] == "SETTLEMENT" and row["call_id"] == call_id),
+                          Decimal("0"))
+            reserved_total = Decimal(reservation[0]["reserved_usd"])
+            need(settled + actual <= reserved_total,
+                 f"SPEND_SETTLE_EXCEEDS_RESERVATION:"
+                 f"{settled + actual}>{reserved_total}")
+            need(output_tokens <= int(reservation[0]["max_output_tokens"]),
+                 f"SPEND_SETTLE_OUTPUT_EXCEEDS:"
+                 f"{output_tokens}>{reservation[0]['max_output_tokens']}")
             return self._append({
                 "programme_id": self.programme_id, "kind": "SETTLEMENT",
                 "call_id": call_id, "attempt": attempt, "status": status,
                 "code": code, "usage_state": usage_state,
                 "input_tokens": input_tokens, "output_tokens": output_tokens,
                 "reasoning_tokens": reasoning_tokens,
-                "actual_usd": f"{usd(actual_usd, name='SPEND_ACTUAL')}", "authorises": []})
+                "actual_usd": f"{actual}", "authorises": []})
 
     # -- reporting -------------------------------------------------------
     def totals(self):

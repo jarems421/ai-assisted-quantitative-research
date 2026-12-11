@@ -615,8 +615,13 @@ def backtest(spec, dataset):
         gross_series.append(gross_return)
         cost_series.append(cost)
         financing_series.append(financing)
-        exposure.append({"gross": gross_exposure, "net": sum(held.values()),
-                         "short": short})
+        # A terminal exit between rebalances leaves proceeds as cash earning
+        # nothing until the next rebalance. Report that cash, so the drop in
+        # gross exposure is visible instead of implicit.
+        held_value = sum(held.values())
+        cash = max(0.0, 1.0 - held_value) if short == 0 else None
+        exposure.append({"gross": gross_exposure, "net": held_value,
+                         "cash": cash, "short": short})
         if mode == "DRIFT" and held:
             growth = 1.0 + gross_return
             drifted = ({name: weight * (1.0 + realised[name]) / growth

@@ -458,7 +458,8 @@ def _content_state(run_root, manifest):
 
 def verify_anchor(manifest_path, anchor_path, *, run_root=None, key_path=None,
                   trust_path=None, checkout_root=None, expected_plan_sha256=None,
-                  expected_run_id=None, expected_programme_id=None):
+                  expected_run_id=None, expected_programme_id=None,
+                  expected_trust_sha256=None, expected_owner=None):
     """Recompute the root and check the MAC. Returns a verdict, never a claim."""
     anchor = _validate_anchor(_read_json(anchor_path, "anchor"))
     manifest = _validate_manifest(_read_json(manifest_path, "manifest"))
@@ -501,6 +502,17 @@ def verify_anchor(manifest_path, anchor_path, *, run_root=None, key_path=None,
         return _verdict(UNANCHORED, content_matches=True, chain_consistent=True,
                         authentic=False, reason="ANCHOR_TRUST_MISSING",
                         manifest=manifest, anchor=anchor)
+    if expected_trust_sha256 is not None:
+        try:
+            trust_sha = _sha256_file(trust_path)
+        except OSError:
+            return _verdict(UNANCHORED, content_matches=True, chain_consistent=True,
+                            authentic=False, reason="ANCHOR_TRUST_MISSING",
+                            manifest=manifest, anchor=anchor)
+        if trust_sha != expected_trust_sha256:
+            return _verdict(SIGNATURE_INVALID, content_matches=True, chain_consistent=True,
+                            authentic=False, reason="trust file changed",
+                            manifest=manifest, anchor=anchor)
     try:
         trust = _load_trust(trust_path, root, checkout_root)
     except AnchorError as error:
@@ -523,6 +535,11 @@ def verify_anchor(manifest_path, anchor_path, *, run_root=None, key_path=None,
                         manifest=manifest, anchor=anchor)
 
     fingerprint = _fingerprint(key)
+    if expected_owner is not None and fingerprint in trust \
+            and trust[fingerprint]["owner"] != expected_owner:
+        return _verdict(SIGNATURE_INVALID, content_matches=True, chain_consistent=True,
+                        authentic=False, reason="owner mismatch", manifest=manifest,
+                        anchor=anchor)
     if fingerprint != anchor["key_fingerprint"] or fingerprint not in trust:
         return _verdict(SIGNATURE_INVALID, content_matches=True, chain_consistent=True,
                         authentic=False, reason="key not trusted", manifest=manifest,

@@ -2387,14 +2387,17 @@
     "baseline_ci": false,
     "declared_tests": [
       "BudgetTests.test_a_changed_ledger_row_is_refused",
+      "BudgetTests.test_a_declared_ledger_path_cannot_be_swapped",
       "BudgetTests.test_a_retry_that_exceeds_the_call_ceiling_is_refused",
       "BudgetTests.test_a_role_ceiling_is_tighter_than_the_global_one",
+      "BudgetTests.test_a_settlement_cannot_exceed_the_reservation",
       "BudgetTests.test_audit_holds_metadata_only",
       "BudgetTests.test_failed_attempt_is_recorded_and_never_released",
       "BudgetTests.test_non_finite_and_negative_money_are_refused",
       "BudgetTests.test_retry_reserves_the_whole_worst_case",
       "BudgetTests.test_second_ledger_object_sees_the_first_reservation",
       "BudgetTests.test_settlement_is_written_once",
+      "BudgetTests.test_settlement_output_above_the_ceiling_is_refused",
       "BudgetTests.test_twenty_threads_stay_within_the_call_ceiling",
       "BudgetTests.test_unreported_usage_charges_the_reservation"
     ],
@@ -2666,6 +2669,8 @@
   "tests/test_run_anchor_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "AnchorTests.test_a_substituted_trust_file_is_refused_when_pinned",
+      "AnchorTests.test_an_owner_pin_is_enforced",
       "AnchorTests.test_anchor_inside_the_run_root_is_refused",
       "AnchorTests.test_anchored_run_verifies",
       "AnchorTests.test_changed_anchor_root_is_detected",
@@ -3004,9 +3009,13 @@
       "StatusRederivationTests.test_changed_candidate_flag_is_refused",
       "StatusRederivationTests.test_changed_classification_is_refused",
       "StatusRederivationTests.test_changed_confirmation_basis_is_refused",
+      "StatusRederivationTests.test_changed_cost_stress_count_is_refused",
+      "StatusRederivationTests.test_changed_final_evaluation_count_is_refused",
       "StatusRederivationTests.test_changed_ledger_record_is_refused",
+      "StatusRederivationTests.test_changed_model_fit_count_is_refused",
       "StatusRederivationTests.test_changed_pbo_membership_is_refused",
       "StatusRederivationTests.test_changed_result_body_is_refused",
+      "StatusRederivationTests.test_changed_stage_run_count_is_refused",
       "StatusRederivationTests.test_clean_status_is_verified"
     ],
     "reason": "WP-03 status re-derivation: a real synthetic demo campaign is clean, then a mutated classification, candidate flag, result body, ledger row, confirmation binding and PBO membership are each refused by re-deriving the summary from its artifacts. Synthetic fixtures and temporary directories only.",

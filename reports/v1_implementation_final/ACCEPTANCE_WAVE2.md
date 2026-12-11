@@ -14,17 +14,18 @@ dataset, human record or capital was touched.
 
 | Check | Command | Result |
 | --- | --- | --- |
-| New and changed modules | `python -s -m unittest tests.test_contracts_v003 tests.test_programme_v1 tests.test_adaptive_v1 tests.test_run_anchor_v1 tests.test_status_rederivation_v1 tests.test_provider_registry_v2 tests.test_provider_budget_v2 tests.test_inference_v2 tests.test_whetstone_v2 tests.test_temper_v2` | 110 tests, OK, 32.8 s |
+| New and changed modules | `python -s -m unittest tests.test_contracts_v003 tests.test_programme_v1 tests.test_adaptive_v1 tests.test_run_anchor_v1 tests.test_status_rederivation_v1 tests.test_provider_registry_v2 tests.test_provider_budget_v2 tests.test_inference_v2 tests.test_whetstone_v1 tests.test_whetstone_v2 tests.test_temper_v1 tests.test_temper_v2` | 146 tests, OK, 72.9 s |
 | Lab and operational | `python -s -m unittest tests.test_lab_v1 tests.test_operational_integration_v1` | 51 tests, OK, 152.0 s |
 | Conductor and Battle regression | `python -s -m unittest tests.test_lab_v1 tests.test_operational_integration_v1 tests.test_campaign_continuity_v1 tests.test_research_lifecycle_v1 tests.test_battle_lab_bridge tests.test_adaptive_v1` | 87 tests, OK, 434.4 s |
 | Inventory | `src.research.offline_checks.inventory()` | 146 reviewed entries; the seven new modules match their declared tests |
 
-The fast set ran before the anchor schemas were registered. The contracts module was run
-again after registration: 12 tests, OK. No other test module changed.
+The fast set is the final run after the independent audit corrections below. The earlier
+wave-2 run was 110 tests; the corrections added nine tests and refreshed three inventory
+entries.
 
 ## What each work package demonstrates
 
-### WP-02 run anchor — `tests/test_run_anchor_v1.py`, 18 tests
+### WP-02 run anchor — `tests/test_run_anchor_v1.py`, 20 tests
 
 - A sorted manifest covers every file under the run root, in both directions.
 - A changed result, an extra file, a casefold collision and a changed anchor root are
@@ -32,15 +33,20 @@ again after registration: 12 tests, OK. No other test module changed.
 - A self-consistent hash chain without a key is `UNANCHORED`, never `VERIFIED`.
 - A wrong key, a missing trust file, a key or anchor inside the run root, and a replay
   against another plan or run are refused.
+- A trust file changed under the same key is refused when the caller pins its hash, and
+  an owner pin is enforced.
 - HMAC-SHA256 with an owner key and trust file outside the tree. It proves key possession,
   not human identity.
 
-### WP-03 status re-derivation — `tests/test_status_rederivation_v1.py`, 7 tests
+### WP-03 status re-derivation — `tests/test_status_rederivation_v1.py`, 11 tests
 
 - A real synthetic demo campaign is clean.
 - A mutated classification, candidate flag, result body, ledger row (with a recomputed
   valid chain), confirmation handoff binding and PBO membership are each refused with a
   specific code.
+- Each of the four operational budget counters (`stage_runs`, `final_evaluations`,
+  `cost_stress_runs`, `model_fits`) is checked against the ledger, the candidate artifact
+  or the reservation. Setting any one to zero is refused.
 - `status` recomputes the summary from the artifacts; it does not compare counts only.
 
 ### WP-09 provider registry V002 — 12 tests
@@ -52,13 +58,15 @@ again after registration: 12 tests, OK. No other test module changed.
   Carbon price is `UNVERIFIED_CONFLICT`, and a production route for it is refused.
 - Fixture and replay transports only.
 
-### WP-10 provider budget and concurrency — 11 tests
+### WP-10 provider budget and concurrency — 14 tests
 
 - A cross-process hash-chained ledger with an OS file lock.
 - A second ledger object cannot reset spend; a retry needs its own reservation; the
   worst-case reservation is never released.
 - A request with a model, role or destination other than the authorised one is refused.
 - Token and reasoning-token accounting; replay identity is strict.
+- A settlement above the reservation, or an output above the reserved maximum, is
+  refused. A declared ledger path cannot be swapped for a second file.
 
 ### WP-13 inference V002 — 9 tests
 
@@ -90,13 +98,30 @@ again after registration: 12 tests, OK. No other test module changed.
 - Returns and costs match an independent dollar-accounting reference; the drawdown starts
   from 1.0.
 
+## Independent audit corrections
+
+A separate auditor reviewed this wave after its first commit and reproduced three
+failures. All three are corrected, with tests:
+
+| Failure | Correction | Test |
+| --- | --- | --- |
+| `status` trusted four of the six budget counters; setting them to zero still returned `VERIFIED` | `stage_runs`, `final_evaluations` and `cost_stress_runs` are re-derived from the ledger and artifacts; `model_fits` must equal the reservation and carry the `RESERVED_UPPER_BOUND` label | four `BUDGET_ACCOUNTING_CHANGED` tests |
+| A second spend ledger at a new path authorised a second call against a ceiling of one | A routing may declare one `ledger_path`; `ProviderSet` refuses any other file | `test_a_declared_ledger_path_cannot_be_swapped` |
+| A settlement could exceed its reservation and the programme ceiling | `settle` refuses actual spend above the batch reservation and output above the reserved maximum | `test_a_settlement_cannot_exceed_the_reservation`, `test_settlement_output_above_the_ceiling_is_refused` |
+
+Two further corrections: `verify_anchor` accepts a trust-file hash pin and an owner pin;
+Temper reports cash held after a terminal exit instead of only lowering gross exposure.
+
 ## Limitations of this wave
 
 1. The run anchor is not sealed by the conductor, and `status` does not report its verdict.
    The module is a library until that integration lands.
-2. Provider V002 is not the path Scout or Jev uses. `LiveTransport` is unexercised.
+2. Provider V002 is not the path Scout or Jev uses. `LiveTransport` is unexercised. The
+   ledger path is optional in a fixture routing; WP-12 must make it mandatory for a
+   production activation.
 3. Inference V002, Whetstone V002 and Temper V002 are not campaign defaults. WP-17 must
-   consume them.
+   consume them. Whetstone V002 still classifies with the V001 HAC/block p-values; the EWC
+   test is not wired into it.
 4. The campaign still builds V001 Whetstone specs and Temper V001 defaults. A campaign
    that uses a V002 Whetstone spec or the new Temper fields is not yet exercised
    end-to-end.

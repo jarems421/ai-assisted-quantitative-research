@@ -115,5 +115,26 @@ class StatusRederivationTests(unittest.TestCase):
         self._refused(out, "PBO_MEMBERSHIP_CHANGED")
 
 
+    def _budget_mutation(self, name, field, value):
+        out = self._copy(name)
+        path = out / "summary.json"
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        summary["budget"]["used"][field] = value
+        self._rewrite(path, summary)
+        self._refused(out, "BUDGET_ACCOUNTING_CHANGED")
+
+    def test_changed_stage_run_count_is_refused(self):
+        self._budget_mutation("budget-stage", "stage_runs", 0)
+
+    def test_changed_final_evaluation_count_is_refused(self):
+        self._budget_mutation("budget-final", "final_evaluations", 0)
+
+    def test_changed_cost_stress_count_is_refused(self):
+        self._budget_mutation("budget-stress", "cost_stress_runs", 0)
+
+    def test_changed_model_fit_count_is_refused(self):
+        self._budget_mutation("budget-fits", "model_fits", 0)
+
+
 if __name__ == "__main__":
     unittest.main()

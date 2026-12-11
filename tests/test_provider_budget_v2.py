@@ -17,9 +17,10 @@ PROMPT = "Return one short JSON object with an answer field."
 
 
 def routing(*, fixture=True, max_calls=4, max_retries=1, max_usd="1.00",
-            max_tokens=100_000):
+            max_tokens=100_000, ledger_path=None):
     return P.routing({
         "schema": P.ROUTING_SCHEMA, "owner": "test-owner", "programme_id": "PRG-TEST",
+        "ledger_path": (str(Path(ledger_path).resolve()) if ledger_path else None),
         "fixture": fixture,
         "routes": {"GENERATION": {
             "adapter": "TEST_FIXTURE" if fixture else "ANTHROPIC_MESSAGES",
@@ -228,6 +229,45 @@ class BudgetTests(unittest.TestCase):
         self.assertNotIn("secret", text)
         self.assertIn("request_sha256", text)
         self.assertIn("credential_source", text)
+
+
+    def test_a_settlement_cannot_exceed_the_reservation(self):
+        store = ledger(self.home)
+        store.reserve_batch(role="GENERATION", adapter="TEST_FIXTURE", model_id=MODEL,
+                            request_sha256="e" * 64, call_id="call-one",
+                            reserved_usd="0.020000", attempts_authorised=1,
+                            input_tokens_estimate=10, max_output_tokens=1000,
+                            ceiling={"max_calls": 10, "max_tokens": 1_000_000,
+                                     "max_usd": "1.00"})
+        store.attempt(call_id="call-one", attempt=1)
+        with self.assertRaisesRegex(IntelligenceError,
+                                    "SPEND_SETTLE_EXCEEDS_RESERVATION"):
+            store.settle(call_id="call-one", attempt=1, status="OK", code=None,
+                         usage_state="REPORTED", input_tokens=5, output_tokens=5,
+                         reasoning_tokens=None, actual_usd="1.000000")
+
+    def test_settlement_output_above_the_ceiling_is_refused(self):
+        store = ledger(self.home)
+        store.reserve_batch(role="GENERATION", adapter="TEST_FIXTURE", model_id=MODEL,
+                            request_sha256="f" * 64, call_id="call-one",
+                            reserved_usd="0.020000", attempts_authorised=1,
+                            input_tokens_estimate=10, max_output_tokens=1000,
+                            ceiling={"max_calls": 10, "max_tokens": 1_000_000,
+                                     "max_usd": "1.00"})
+        store.attempt(call_id="call-one", attempt=1)
+        with self.assertRaisesRegex(IntelligenceError, "SPEND_SETTLE_OUTPUT_EXCEEDS"):
+            store.settle(call_id="call-one", attempt=1, status="OK", code=None,
+                         usage_state="REPORTED", input_tokens=5, output_tokens=1001,
+                         reasoning_tokens=None, actual_usd="0.000120")
+
+    def test_a_declared_ledger_path_cannot_be_swapped(self):
+        store = ledger(self.home)
+        value = routing(ledger_path=store.path)
+        reply = [{"model_id": MODEL, "json": {"answer": "ok"}}]
+        P.ProviderSet(value, transport=P.FixtureTransport(reply), ledger=store)
+        other = SpendLedger(self.home / "other.jsonl", programme_id="PRG-TEST")
+        with self.assertRaisesRegex(IntelligenceError, "PROVIDER_LEDGER_PATH_MISMATCH"):
+            P.ProviderSet(value, transport=P.FixtureTransport(reply), ledger=other)
 
 
 if __name__ == "__main__":

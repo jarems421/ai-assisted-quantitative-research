@@ -225,11 +225,20 @@ def _validate_schema_definition(schema, name="PROVIDER_SCHEMA"):
 def _validate_routing(body):
     need(isinstance(body, dict), "PROVIDER_ROUTING")
     allowed = {"schema", "owner", "programme_id", "fixture", "routes", "ceilings",
-               "credential_envs", "role_ceilings", "provider_ceilings", "note"}
+               "credential_envs", "role_ceilings", "provider_ceilings", "ledger_path",
+               "note"}
     need(set(body) <= allowed, "PROVIDER_ROUTING_FIELDS")
     need(body.get("schema") == ROUTING_SCHEMA, "PROVIDER_ROUTING_SCHEMA")
     _text(body.get("owner"), "PROVIDER_ROUTING_OWNER")
     _text(body.get("programme_id"), "PROVIDER_ROUTING_PROGRAMME")
+    # The ledger path is optional in a fixture routing and required for a
+    # production activation. When it is declared, ProviderSet may use only
+    # that file; a fresh object at another path cannot reset the ceiling.
+    ledger_path = body.get("ledger_path")
+    if ledger_path is not None:
+        _text(ledger_path, "PROVIDER_LEDGER_PATH")
+        need(Path(ledger_path).is_absolute(), "PROVIDER_LEDGER_PATH_ABSOLUTE")
+        need(not Path(ledger_path).is_symlink(), "PROVIDER_LEDGER_PATH_LINK")
     need(isinstance(body.get("fixture"), bool), "PROVIDER_ROUTING_FIXTURE")
     routes = body.get("routes")
     need(isinstance(routes, dict) and routes, "PROVIDER_ROUTING_ROUTES")
@@ -301,7 +310,9 @@ def _validate_routing(body):
         provider_ceilings[adapter] = _partial_ceiling(
             value, f"PROVIDER_CEILING:{adapter}")
     return {"schema": ROUTING_SCHEMA, "owner": body["owner"].strip(),
-            "programme_id": body["programme_id"].strip(), "fixture": fixture,
+            "programme_id": body["programme_id"].strip(),
+            "ledger_path": (str(Path(ledger_path).resolve())
+                            if ledger_path is not None else None), "fixture": fixture,
             "routes": normal_routes,
             "ceilings": {"max_calls": ceilings["max_calls"],
                          "max_tokens": ceilings["max_tokens"],
@@ -755,6 +766,12 @@ class ProviderSet:
         need(isinstance(ledger, SpendLedger), "PROVIDER_LEDGER")
         need(ledger.programme_id == self.routing["programme_id"],
              "PROVIDER_PROGRAMME_MISMATCH")
+        # The routing names the one ledger that may be used. A fresh object at
+        # another path cannot start a second, empty spend ceiling.
+        if self.routing.get("ledger_path") is not None:
+            need(Path(ledger.path).resolve()
+                 == Path(self.routing["ledger_path"]).resolve(),
+                 "PROVIDER_LEDGER_PATH_MISMATCH")
         kind = getattr(transport, "kind", None)
         if self.routing["fixture"]:
             need(kind == "TEST_FIXTURE", "PROVIDER_FIXTURE_REQUIRED")

@@ -163,9 +163,10 @@ Later work packages import these; they do not re-implement them.
    cases are not run.
 3. The programme block and the anchor are not mandatory, and the conductor does not seal
    an anchor. WP-20 and the WP-02 integration item own that.
-4. Provider V002 is not the path Scout or Jev uses. No live call was made.
+4. Provider V002 is not the path Scout or Jev uses. No live call was made. The ledger path
+   is optional in a fixture routing; WP-12 must require it for production.
 5. Inference V002, Whetstone V002 and Temper V002 are not yet the campaign defaults.
-   WP-17 must require them.
+   WP-17 must require them. Whetstone V002 still classifies with the V001 HAC test.
 6. The evaluation, error-control, discovery and Level A designs are specified only.
 7. The second wave has not been independently audited. The broader WP-24 challenge
    programme has not run.

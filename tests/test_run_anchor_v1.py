@@ -5,6 +5,7 @@ No key, credential, provider or real artifact is touched.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -221,6 +222,25 @@ class AnchorTests(unittest.TestCase):
         verdict = A.verify_anchor(self.anchors / A.MANIFEST_FILE,
                                   self.anchors / A.ANCHOR_FILE)
         self.assertEqual(verdict["status"], A.CONTENT_CHANGED)
+
+
+    def test_a_substituted_trust_file_is_refused_when_pinned(self):
+        self.seal()
+        trust_sha = hashlib.sha256(self.trust.read_bytes()).hexdigest()
+        attacker_trust = self.keys / "attacker-trust.json"
+        attacker_trust.write_text(json.dumps({
+            "schema": A.TRUST_SCHEMA,
+            "keys": {A.fingerprint(self.key.read_bytes()): {"owner": "Mallory"}},
+        }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        verdict = self.verify(trust=attacker_trust, expected_trust_sha256=trust_sha)
+        self.assertEqual(verdict["status"], A.SIGNATURE_INVALID)
+        self.assertIn("trust file changed", verdict["reason"])
+
+    def test_an_owner_pin_is_enforced(self):
+        self.seal()
+        verdict = self.verify(expected_owner="Other")
+        self.assertEqual(verdict["status"], A.SIGNATURE_INVALID)
+        self.assertIn("owner mismatch", verdict["reason"])
 
 
 if __name__ == "__main__":

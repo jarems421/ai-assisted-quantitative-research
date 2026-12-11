@@ -878,6 +878,29 @@ def _rederive_status(out, summary, plan, counted):
         and row["record"]["configuration_id"].endswith("/tuning"))
     need(summary["budget"]["used"].get("tuning_configurations") == tuning_configurations,
          "BUDGET_ACCOUNTING_CHANGED")
+    # Four more counters were previously trusted. Re-derive each from a source
+    # the summary cannot edit: the ledger, the candidate artifact or the plan
+    # reservation. A coordinated edit of the whole budget block is still
+    # possible in principle; the counter-by-counter checks make an isolated
+    # edit detectable, which is the C3-F01 failure mode.
+    used = summary["budget"]["used"]
+    final_evaluations = 0
+    for candidate in summary.get("candidates") or []:
+        final = candidate.get("final_evaluation") or {}
+        if final.get("status") == "COMPLETE" and final.get("result_path"):
+            final_evaluations += 1
+    need(used.get("final_evaluations") == final_evaluations,
+         "BUDGET_ACCOUNTING_CHANGED")
+    stress = sum(max(0, len(record.get("temper_variants") or []) - 1)
+                 for record in records)
+    need(used.get("cost_stress_runs") == stress, "BUDGET_ACCOUNTING_CHANGED")
+    campaign_rows = sum(1 for row in ledger_rows
+                        if row["record"]["campaign_id"] == summary["campaign_id"])
+    need(used.get("stage_runs") == campaign_rows + final_evaluations,
+         "BUDGET_ACCOUNTING_CHANGED")
+    need(used.get("model_fits") == summary["budget"]["reserved"].get("model_fits")
+         and used.get("model_fits_basis") == "RESERVED_UPPER_BOUND",
+         "BUDGET_ACCOUNTING_CHANGED")
 
     claimed = set()
     tiers = {tier: 0 for tier in TIERS}

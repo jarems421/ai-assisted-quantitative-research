@@ -26,15 +26,15 @@ capital or market claim.
 | PZ-01 | 1 | Adaptive child compiles and executes (Phase Zero 4.1) | New requirement | `IMPLEMENTED_TESTED` (MODEL only) | `tests/test_adaptive_v1.py`, 4 tests |
 | PZ-02 | 1 | Confirmation consumption by content (Phase Zero 4.2) | New requirement | `IMPLEMENTED_TESTED` | `test_confirmation_copy_is_the_same_panel`, `test_consumption_survives_a_rejection` |
 | PZ-03 | 1 | Verified resume of an interrupted run (Phase Zero 4.3) | S12-F10 | `IMPLEMENTED_TESTED` (3 experiments) | `test_verified_resume_does_not_repeat_completed_work`; 10/100 scale not run |
-| WP-02 | 1 | Run anchor | S13-F01, C3-F01 | `IMPLEMENTED_TESTED` | `tests/test_run_anchor_v1.py`, 18 tests; HMAC, not Ed25519; not sealed by the conductor yet |
-| WP-03 | 1 | Status re-derivation | C3-F01, S12-F05/F08 | `IMPLEMENTED_TESTED` | `tests/test_status_rederivation_v1.py`, 7 tests; summary, result, ledger, confirmation and PBO mutations refused |
+| WP-02 | 1 | Run anchor | S13-F01, C3-F01 | `IMPLEMENTED_TESTED` | `tests/test_run_anchor_v1.py`, 20 tests; HMAC, not Ed25519; trust and owner pins; not sealed by the conductor yet |
+| WP-03 | 1 | Status re-derivation | C3-F01, S12-F05/F08 | `IMPLEMENTED_TESTED` | `tests/test_status_rederivation_v1.py`, 11 tests; summary, result, ledger, confirmation, PBO and all four budget-counter mutations refused |
 | WP-04 | 3 | Claim grade and programme error control | S09-F10, C2 | `SPECIFIED` | Phase Zero 4.5 |
 | WP-05 | 2 | Scout handoff V002 | S01A-F01/F09, S04-F01/F04, S12-F01/F02/F07 | `NOT_STARTED` | Contract in the audit specification |
 | WP-06 | 2 | Measurement plan V002 and probe | S01A-F03/F05, S03-F01, S04-F07/F08 | `NOT_STARTED` | Depends on Phase Zero 4.6 for discovery |
 | WP-07 | 2 | Critic, refinement, diversity, evaluation | S01A-F04/F07/F10/F11/F12, S01B-F01–F09 | `SPECIFIED` | Phase Zero 4.4 |
 | WP-08 | 2 | Memory record V002 | S11-F01/F02/F05/F08, S12-F03 | `NOT_STARTED` | Contract in the audit specification |
 | WP-09 | 1 | Provider registry V002 and transports | S02-F01–F04/F09/F10/F14, S13-F04 | `IMPLEMENTED_TESTED` | `tests/test_provider_registry_v2.py`, 12 tests; fixture and replay only; Gemini Carbon price `UNVERIFIED_CONFLICT` |
-| WP-10 | 1 | Provider budget, concurrency, audit | S02-F05–F08/F15, S13-F03 | `IMPLEMENTED_TESTED` | `tests/test_provider_budget_v2.py`, 11 tests; no live call |
+| WP-10 | 1 | Provider budget, concurrency, audit | S02-F05–F08/F15, S13-F03 | `IMPLEMENTED_TESTED` | `tests/test_provider_budget_v2.py`, 14 tests; settlement capped by the reservation; ledger path binding; no live call |
 | WP-11 | 2c | Jev live path | S02-F12, S11-F03/F04 | `NOT_STARTED` | Depends on WP-08 and WP-09 |
 | WP-12 | 3 | Provider activation and smoke | S02-F11/F13 | `EXTERNALLY_BLOCKED` | Owner credentials and spend; the registry and budget are ready to smoke |
 | WP-13 | 1 | Inference V002 | S06-F01–F10 | `IMPLEMENTED_TESTED` (standalone) | `tests/test_inference_v2.py`, 9 tests; EWC, floor, gate, MDE; wiring belongs to WP-17 |
@@ -98,8 +98,22 @@ break historical campaigns that must stay reproducible.
 | Status | `campaign.status` re-derives the summary from the artifacts | It does not yet consume the anchor |
 | Providers | Registry V002, `ProviderSet`, budget ledger, fixture/replay transports | The V001 provider path, Scout and Jev are not migrated; `LiveTransport` is unexercised |
 | Inference | `lab_v1/inference_v2.py` with calibration | Whetstone and selection still use the old estimator |
-| Whetstone | V002 engine, spec, baselines, purge | The conductor builds V001 specs; V002 stays opt-in |
+| Whetstone | V002 engine, spec, baselines, purge | The conductor builds V001 specs; V002 stays opt-in and still classifies with the V001 HAC/block p-values |
 | Temper | V002 optional fields, terminal returns, total return, stress | The conductor uses V001 defaults; WP-17 must require the new fields |
+
+## Independent audit of the second wave
+
+A separate auditor reproduced three failures. All three are corrected, with tests:
+
+| Failure | Correction | Test |
+| --- | --- | --- |
+| `status` trusted four of the six budget counters | `stage_runs`, `final_evaluations` and `cost_stress_runs` are re-derived from the ledger and artifacts; `model_fits` must equal the reservation and carry `RESERVED_UPPER_BOUND` | four `BUDGET_ACCOUNTING_CHANGED` cases |
+| A second spend ledger at a new path authorised a second call | A routing may declare one `ledger_path`; `ProviderSet` refuses any other file | `test_a_declared_ledger_path_cannot_be_swapped` |
+| A settlement could exceed its reservation | `settle` refuses actual spend above the batch reservation and output above the reserved maximum | two settlement tests |
+
+Two further corrections: trust-hash and owner pins in `verify_anchor`, and a reported cash
+leg in Temper after a terminal exit. The ledger path remains optional in a fixture
+routing; WP-12 must require it for a production activation.
 
 ## New requirements
 
