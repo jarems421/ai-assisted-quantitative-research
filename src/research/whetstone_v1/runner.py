@@ -9,7 +9,7 @@ from pathlib import Path
 
 from src.research.artifact_v1.runtime import platform_label
 from src.research.spec import canonical, digest
-from . import BANNER, PLAN_SCHEMA, RESULT_SCHEMA
+from . import BANNER, PLAN_SCHEMA, RESULT_SCHEMA, SPEC_SCHEMA_V002
 from . import contract as C
 from . import engine as E
 
@@ -74,6 +74,14 @@ def _write_text_once(path, value):
     return path
 
 
+def _evaluate(spec, dataset):
+    """A V002 spec opts into the row-clock engine; V001 stays byte-compatible."""
+    if spec.get("schema") == SPEC_SCHEMA_V002:
+        from . import engine_v2
+        return engine_v2.evaluate(spec, dataset)
+    return E.evaluate(spec, dataset)
+
+
 def plan(spec_path, out, owner):
     spec_path, out = Path(spec_path), _out(out)
     spec = read_json(spec_path)
@@ -119,7 +127,11 @@ def _limitations(spec, analysis):
         out.append("The dataset is synthetic; no real-world predictive claim follows.")
     if spec["fixture"] == "RETROSPECTIVE":
         out.append("The dataset is retrospective; historical availability and selection are not certified.")
-    if analysis["metrics"]["ic_periods"] < analysis["metrics"].get("ic_periods_minimum", 24):
+    minimum = analysis["metrics"].get("ic_periods_minimum")
+    if spec.get("schema") == SPEC_SCHEMA_V002:
+        if minimum and analysis["metrics"]["ic_periods"] < minimum:
+            out.append(f"Fewer than {minimum} test periods; the rank-IC inference is unresolved.")
+    elif analysis["metrics"]["ic_periods"] < 24:
         out.append("Fewer than ten test periods; the rank-IC inference is unstable.")
     if spec["model"]["primary"] in {"RANDOM_FOREST", "GRADIENT_BOOSTING"}:
         out.append("Tree importance is not a causal attribution and can be unstable across folds.")
@@ -139,7 +151,7 @@ def run_plan(plan_path, out=None):
     raw = dataset.read_bytes()
     import hashlib
     C.need(hashlib.sha256(raw).hexdigest() == frozen["dataset"]["sha256"], "DATASET_CHANGED_SINCE_PLAN")
-    analysis = E.evaluate(spec, dataset)
+    analysis = _evaluate(spec, dataset)
     body = {
         "schema": RESULT_SCHEMA, "banner": BANNER, "evaluation_id": spec["evaluation_id"],
         "fixture": spec["fixture"], "question": spec["question"], "plan_sha256": digest(frozen),
@@ -160,7 +172,7 @@ def run_plan(plan_path, out=None):
 
 def _execute_for_verify(frozen, dataset):
     spec = frozen["spec"]
-    analysis = E.evaluate(spec, dataset)
+    analysis = _evaluate(spec, dataset)
     body = {
         "schema": RESULT_SCHEMA, "banner": BANNER, "evaluation_id": spec["evaluation_id"],
         "fixture": spec["fixture"], "question": spec["question"], "plan_sha256": digest(frozen),

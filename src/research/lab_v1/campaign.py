@@ -780,6 +780,247 @@ def _accounting_from_run(out, summary, plan):
     return ACC.selection_family(base, len(plan["experiments"]))
 
 
+def _match_ledger(ledger, key, stage, family, classification):
+    """One recorded stage result has one ledger row with the derived outcome."""
+    row = ledger.get(key)
+    need(row is not None, "LEDGER_CONTENT_CHANGED")
+    need(row.get("family") == family, "LEDGER_CONTENT_CHANGED")
+    need(row.get("status") == "PASS", "LEDGER_CONTENT_CHANGED")
+    need(row.get("outcome") == _outcome(stage, classification), "LEDGER_CONTENT_CHANGED")
+
+
+def _rederive_stage(out, identifier, stage, entry, family, ledger, claimed):
+    """Re-read one recorded stage result and match the summary's claim."""
+    need(entry.get("status") == "COMPLETE", "SUMMARY_OUTCOME_CHANGED")
+    expected_path = f"work/{identifier}/{stage}/result.json"
+    need(Path(entry.get("result_path", "")).as_posix() == expected_path,
+         "SUMMARY_OUTCOME_CHANGED")
+    value = _verify_result(out / entry["result_path"], entry["result_sha256"])
+    need(value.get("classification") == entry.get("classification"),
+         "SUMMARY_OUTCOME_CHANGED")
+    need(value.get("spec_sha256") == entry.get("spec_sha256"),
+         "SUMMARY_OUTCOME_CHANGED")
+    key = (identifier, stage.upper(), entry["result_sha256"])
+    _match_ledger(ledger, key, stage, family, value.get("classification"))
+    claimed.add(key)
+    return value
+
+
+def _rederive_variant(out, identifier, index, variant, family, ledger, claimed):
+    """Re-read one recorded cost-stress result and match its ledger row."""
+    expected_path = f"work/{identifier}/temper/cost-{index}/result.json"
+    need(Path(variant.get("result_path", "")).as_posix() == expected_path,
+         "SUMMARY_OUTCOME_CHANGED")
+    value = _verify_result(out / variant["result_path"], variant["result_sha256"])
+    need(value.get("classification") == variant.get("classification"),
+         "SUMMARY_OUTCOME_CHANGED")
+    need(value.get("spec_sha256") == variant.get("spec_sha256"),
+         "SUMMARY_OUTCOME_CHANGED")
+    analysis = value.get("analysis") or {}
+    if analysis.get("costs") is not None:
+        need(variant.get("costs") == analysis.get("costs"), "SUMMARY_OUTCOME_CHANGED")
+    key = (identifier, "TEMPER", variant["result_sha256"])
+    _match_ledger(ledger, key, "temper", family, value.get("classification"))
+    claimed.add(key)
+    return value
+
+
+def _rederive_status(out, summary, plan, counted):
+    """Recompute the summary's scientific content from the recorded artifacts.
+
+    C3-F01: a summary is a derived record. A status check that compares only
+    counts accepts an edited classification, candidate flag or PBO membership.
+    Every value below is re-derived from a hashed result, the plan, the ledger
+    or the confirmation record. The summary is never edited.
+    """
+    need(summary.get("dataset", {}).get("sha256") == plan["dataset"]["sha256"],
+         "SUMMARY_DATASET_CHANGED")
+    need(summary["dataset"].get("fixture") == plan["fixture"], "SUMMARY_DATASET_CHANGED")
+    need(summary.get("policy") == plan.get("selection", {"policy": "FIXED"})["policy"],
+         "SUMMARY_POLICY_CHANGED")
+    range_start = summary["dataset"].get("range", {}).get("start")
+    range_end = summary["dataset"].get("range", {}).get("end")
+    need(isinstance(range_start, str) and isinstance(range_end, str)
+         and range_start <= range_end, "SUMMARY_DATASET_CHANGED")
+    need(summary.get("ledger", {}).get("records") == counted["records"],
+         "LEDGER_CONTENT_CHANGED")
+    need(summary["ledger"].get("stages") == counted["stages"], "LEDGER_CONTENT_CHANGED")
+
+    declared = {item["id"]: item for item in plan["experiments"]}
+    records = summary.get("experiments")
+    need(isinstance(records, list), "SUMMARY_EXPERIMENT_SET_CHANGED")
+    identifiers = [record.get("id") for record in records]
+    need(len(identifiers) == len(set(identifiers)), "SUMMARY_EXPERIMENT_SET_CHANGED")
+    need(set(identifiers) <= set(declared), "SUMMARY_EXPERIMENT_SET_CHANGED")
+    need(len(records) <= plan["rules"]["max_experiments"], "SUMMARY_EXPERIMENT_SET_CHANGED")
+
+    ledger_rows = L.Ledger(out / "trials.jsonl").load()
+    ledger = {(row["record"]["experiment_id"], row["record"]["stage"],
+               row["record"]["result_sha256"]): row["record"]
+              for row in ledger_rows
+              if row["record"]["campaign_id"] == summary["campaign_id"]
+              and row["record"]["stage"] != "CONFIRMATION"
+              and "/confirmation-" not in row["record"]["configuration_id"]
+              and row["record"]["result_sha256"]}
+    for row in ledger_rows:
+        record = row["record"]
+        if record["campaign_id"] != summary["campaign_id"]:
+            continue
+        if record["stage"] == "WHETSTONE_TUNE":
+            need(record["status"] == "PASS" and record["outcome"] == "PASS",
+                 "LEDGER_CONTENT_CHANGED")
+        if record["status"] == "ERROR":
+            need(record["experiment_id"] in declared, "LEDGER_CONTENT_CHANGED")
+    tuning_configurations = sum(
+        row["record"]["trials"] for row in ledger_rows
+        if row["record"]["campaign_id"] == summary["campaign_id"]
+        and row["record"]["stage"] == "WHETSTONE_TUNE"
+        and row["record"]["configuration_id"].endswith("/tuning"))
+    need(summary["budget"]["used"].get("tuning_configurations") == tuning_configurations,
+         "BUDGET_ACCOUNTING_CHANGED")
+
+    claimed = set()
+    tiers = {tier: 0 for tier in TIERS}
+    for record in records:
+        identifier = record["id"]
+        experiment = declared[identifier]
+        need(record.get("family") == experiment["family"], "SUMMARY_EXPERIMENT_SET_CHANGED")
+        need(record.get("review_tier") in tiers, "SUMMARY_EXPERIMENT_SET_CHANGED")
+        tiers[record["review_tier"]] += 1
+        stages = record.get("stages") or {}
+        need(record.get("status") == ("COMPLETE" if stages else "STOPPED"),
+             "SUMMARY_OUTCOME_CHANGED")
+        base = record.get("temper") or {}
+        need(record.get("candidate") is (base.get("classification")
+                                         == STAGE_SUCCESS["temper"]),
+             "SUMMARY_OUTCOME_CHANGED")
+        stop = record.get("stop_reason")
+
+        crucible = None
+        if "crucible" in stages:
+            entry = stages["crucible"]
+            if entry.get("status") == "ERROR":
+                need(stop == "STAGE_ERROR", "SUMMARY_OUTCOME_CHANGED")
+            else:
+                crucible = _rederive_stage(out, identifier, "crucible", entry,
+                                           record["family"], ledger, claimed)
+                if crucible.get("classification") != STAGE_SUCCESS["crucible"]:
+                    need(stop == "ASSOCIATION_NOT_SUPPORTED", "SUMMARY_OUTCOME_CHANGED")
+        if "whetstone" in stages:
+            need(crucible is not None
+                 and crucible.get("classification") == STAGE_SUCCESS["crucible"],
+                 "SUMMARY_OUTCOME_CHANGED")
+            entry = stages["whetstone"]
+            if entry.get("status") == "ERROR":
+                need(stop == "STAGE_ERROR", "SUMMARY_OUTCOME_CHANGED")
+            else:
+                whetstone = _rederive_stage(out, identifier, "whetstone", entry,
+                                            record["family"], ledger, claimed)
+                need(record.get("whetstone", {}).get("result_sha256")
+                     == entry["result_sha256"], "SUMMARY_OUTCOME_CHANGED")
+                need(record["whetstone"].get("classification")
+                     == whetstone.get("classification"), "SUMMARY_OUTCOME_CHANGED")
+                need(record["whetstone"].get("model")
+                     == (whetstone.get("analysis") or {}).get("model"),
+                     "SUMMARY_OUTCOME_CHANGED")
+                need(record["whetstone"].get("metrics")
+                     == (whetstone.get("analysis") or {}).get("metrics"),
+                     "SUMMARY_OUTCOME_CHANGED")
+                need(record["whetstone"].get("folds")
+                     == (whetstone.get("analysis") or {}).get("folds", []),
+                     "SUMMARY_OUTCOME_CHANGED")
+                if whetstone.get("classification") != STAGE_SUCCESS["whetstone"]:
+                    need(stop == "NO_INCREMENTAL_SKILL", "SUMMARY_OUTCOME_CHANGED")
+        if "tuning" in stages:
+            need(stages["tuning"].get("status") == "ERROR", "SUMMARY_OUTCOME_CHANGED")
+            need(stop == "TUNING_ERROR", "SUMMARY_OUTCOME_CHANGED")
+        if record.get("tuning"):
+            path = out / "work" / identifier / "whetstone" / "tuning.json"
+            need(path.is_file(), "TUNING_MISSING")
+            need(hashlib.sha256(path.read_bytes()).hexdigest() == record["tuning"].get("sha256"),
+                 "TUNING_CHANGED")
+            tuning = read_json(path)
+            need(record["tuning"].get("candidates") == len(tuning.get("candidates", [])),
+                 "TUNING_CHANGED")
+            need(record["tuning"].get("chosen") == tuning.get("chosen"), "TUNING_CHANGED")
+
+        variants = record.get("temper_variants") or []
+        need(isinstance(variants, list), "SUMMARY_OUTCOME_CHANGED")
+        for index, variant in enumerate(variants):
+            _rederive_variant(out, identifier, index, variant, record["family"], ledger,
+                              claimed)
+        if variants:
+            need(base == variants[0], "SUMMARY_OUTCOME_CHANGED")
+            classification = variants[0].get("classification")
+            if classification == STAGE_SUCCESS["temper"]:
+                need(not stop, "SUMMARY_OUTCOME_CHANGED")
+            else:
+                need(stop == classification, "SUMMARY_OUTCOME_CHANGED")
+        elif "whetstone" in stages and stages["whetstone"].get("status") != "ERROR" \
+                and record.get("whetstone", {}).get("classification") == STAGE_SUCCESS["whetstone"]:
+            need(stop in {"STAGE_BUDGET", "STAGE_ERROR"}, "SUMMARY_OUTCOME_CHANGED")
+        if record.get("handoff_path"):
+            path = out / record["handoff_path"]
+            need(path.is_file(), "HANDOFF_MISSING")
+            need(hashlib.sha256(path.read_bytes()).hexdigest() == record.get("handoff_sha256"),
+                 "HANDOFF_CHANGED")
+            need(len(path.read_text(encoding="utf-8").splitlines()) - 1
+                 == record.get("handoff_rows"), "HANDOFF_CHANGED")
+
+    need(set(ledger) <= claimed, "LEDGER_CONTENT_CHANGED")
+    need(summary.get("review_tiers") == tiers, "SUMMARY_REVIEW_TIERS_CHANGED")
+
+    # The candidate set is derived, not declared: one base Temper success is one
+    # candidate, and the candidate fields must name that exact configuration.
+    expected = [record for record in records
+                if (record.get("temper") or {}).get("classification")
+                == STAGE_SUCCESS["temper"]]
+    candidates = summary.get("candidates")
+    need(isinstance(candidates, list), "CANDIDATE_SET_CHANGED")
+    need([candidate.get("experiment_id") for candidate in candidates]
+         == [record["id"] for record in expected], "CANDIDATE_SET_CHANGED")
+    families = {item["id"]: item.get("comparison_family") for item in plan["experiments"]}
+    for candidate in candidates:
+        record = next(item for item in records
+                      if item["id"] == candidate["experiment_id"])
+        variant = record["temper"]
+        need(candidate.get("family") == record.get("family"), "CANDIDATE_SET_CHANGED")
+        need(candidate.get("comparison_family") == families[record["id"]],
+             "CANDIDATE_SET_CHANGED")
+        need(candidate.get("configuration_id") == f"{record['id']}/temper@1.0",
+             "CANDIDATE_SET_CHANGED")
+        need(candidate.get("result_sha256") == variant.get("result_sha256"),
+             "CANDIDATE_SET_CHANGED")
+        need(candidate.get("temper_spec") == variant.get("spec_path"),
+             "CANDIDATE_SET_CHANGED")
+        whetstone = record.get("whetstone") or {}
+        need(candidate.get("whetstone_result") == whetstone.get("result_sha256"),
+             "CANDIDATE_SET_CHANGED")
+        need(candidate.get("tuning") == record.get("tuning"), "CANDIDATE_SET_CHANGED")
+
+    # PBO membership is derived from the same declared family and policy the
+    # matrix builder used. A hand-edited group cannot add or remove a strategy.
+    expected_groups = {}
+    for record in records:
+        variant = record.get("temper")
+        if not variant:
+            continue
+        value = read_json(out / variant["result_path"])
+        analysis = value.get("analysis") or {}
+        key = _pbo_key({"comparison_family": families[record["id"]],
+                        "portfolio": analysis.get("portfolio"),
+                        "costs": analysis.get("costs")})
+        expected_groups.setdefault(key, []).append(record["id"])
+    groups = {group.get("group"): group for group in summary["pbo"].get("groups", [])}
+    need(set(groups) == set(expected_groups), "PBO_MEMBERSHIP_CHANGED")
+    for key, names in expected_groups.items():
+        group = groups[key]
+        if group.get("status") == "COMPUTED" or group.get("reason") == "NEEDS_TWO_STRATEGIES":
+            need(group.get("experiments") == names, "PBO_MEMBERSHIP_CHANGED")
+        else:
+            need(set(group.get("experiments", [])) <= set(names), "PBO_MEMBERSHIP_CHANGED")
+
+
 def status(out):
     out = Path(out)
     try:
@@ -811,18 +1052,7 @@ def status(out):
              "TRIAL_ACCOUNTING_CHANGED")
         need(summary.get("selection_family_trials") == accounting["trials"],
              "TRIAL_ACCOUNTING_CHANGED")
-        for record in summary["experiments"]:
-            for stage, result in record["stages"].items():
-                if stage == "tuning" or result.get("status") == "ERROR":
-                    continue
-                _verify_result(out / result["result_path"], result["result_sha256"])
-            if record.get("tuning"):
-                path = out / "work" / record["id"] / "whetstone" / "tuning.json"
-                need(path.is_file(), "TUNING_MISSING")
-                need(hashlib.sha256(path.read_bytes()).hexdigest() == record["tuning"]["sha256"],
-                     "TUNING_CHANGED")
-            for variant in record.get("temper_variants", []):
-                _verify_result(out / variant["result_path"], variant["result_sha256"])
+        _rederive_status(out, summary, plan, counted)
         pbo = summary.get("pbo") or {}
         need(pbo.get("maximum") == plan["rules"].get("maximum_pbo"), "PBO_MAXIMUM_CHANGED")
         candidates = summary.get("candidates", [])
@@ -937,12 +1167,49 @@ def status(out):
                  "CONFIRMATION_CLASSIFICATION_CHANGED")
             need(temper.get("classification") == confirmation.get("temper_classification"),
                  "CONFIRMATION_CLASSIFICATION_CHANGED")
+            need(confirmation.get("campaign_id") == summary["campaign_id"],
+                 "CONFIRMATION_BASIS_CHANGED")
+            need(confirmation.get("result_sha256") == temper.get("result_sha256"),
+                 "CONFIRMATION_BASIS_CHANGED")
+            need(confirmation.get("model") == (whetstone.get("analysis") or {}).get("model"),
+                 "CONFIRMATION_BASIS_CHANGED")
+            need(confirmation.get("candidate_configuration_id")
+                 == f"{confirmation.get('experiment_id')}/temper@1.0",
+                 "CONFIRMATION_BASIS_CHANGED")
             expected = "CONFIRMED" if (whetstone.get("classification") == STAGE_SUCCESS["whetstone"]
                                        and temper.get("classification") == STAGE_SUCCESS["temper"]) else "REJECTED"
             need(confirmation.get("status") == expected, "CONFIRMATION_STATUS_CHANGED")
             path = out / "confirmation" / confirmation["experiment_id"] / "temper" / "handoff.csv"
             need(hashlib.sha256(path.read_bytes()).hexdigest() == confirmation["handoff_sha256"],
                  "CONFIRMATION_HANDOFF_CHANGED")
+            need(len(path.read_text(encoding="utf-8").splitlines()) - 1
+                 == confirmation.get("handoff_rows"), "CONFIRMATION_BASIS_CHANGED")
+            need((summary.get("confirmation") or {}).get("status") == confirmation["status"],
+                 "CONFIRMATION_BASIS_CHANGED")
+            rows = L.Ledger(out / "trials.jsonl").load()
+            row = next((item["record"] for item in rows
+                        if item["record"]["campaign_id"] == summary["campaign_id"]
+                        and item["record"]["stage"] == "CONFIRMATION"), None)
+            need(row is not None, "LEDGER_CONTENT_CHANGED")
+            need(row.get("status") == "PASS", "LEDGER_CONTENT_CHANGED")
+            need(row.get("outcome") == ("PASS" if confirmation["status"] == "CONFIRMED"
+                                        else "FAIL"), "LEDGER_CONTENT_CHANGED")
+            need(row.get("result_sha256") == temper.get("result_sha256"),
+                 "LEDGER_CONTENT_CHANGED")
+            for stage, expected_hash, classification in (
+                    ("WHETSTONE", confirmation["whetstone_result_sha256"],
+                     whetstone.get("classification")),
+                    ("TEMPER", confirmation["temper_result_sha256"],
+                     temper.get("classification"))):
+                key = f"{confirmation['experiment_id']}/confirmation-{stage.lower()}"
+                confirm_row = next((item["record"] for item in rows
+                                    if item["record"]["campaign_id"] == summary["campaign_id"]
+                                    and item["record"]["configuration_id"] == key), None)
+                need(confirm_row is not None, "LEDGER_CONTENT_CHANGED")
+                need(confirm_row.get("result_sha256") == expected_hash,
+                     "LEDGER_CONTENT_CHANGED")
+                need(confirm_row.get("outcome") == _outcome(stage.lower(), classification),
+                     "LEDGER_CONTENT_CHANGED")
         return {"status": "VERIFIED", "campaign_id": summary["campaign_id"],
                 "plan_sha256": summary["plan_sha256"],
                 "configurations": counted["configurations"],

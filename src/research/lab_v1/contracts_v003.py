@@ -111,6 +111,30 @@ _register(Schema(
     purpose="One evidence-linked adaptive child, before it is compiled or run."))
 
 
+_register(Schema(
+    "RUN_ROOT_MANIFEST_V001", version=1,
+    required={"schema": STR, "run_id": STR, "plan_sha256": STR, "artifacts": LIST,
+              "authorises": LIST, "created_at": STR},
+    optional={"summary_sha256": STR},
+    purpose="One sorted hash manifest of every file under a run root (WP-02)."))
+
+_register(Schema(
+    "RUN_ANCHOR_V001", version=1,
+    required={"schema": STR, "run_id": STR, "attempts": INT, "artifact_root": STR,
+              "plan_sha256": STR, "root_sha256": STR, "status": STR, "signed_at": STR,
+              "authorises": LIST},
+    optional={"programme_id": STR, "journal_head_sha256": STR, "key_fingerprint": STR,
+              "signature": STR, "trust_owner": STR},
+    enums={"status": {"ANCHORED", "UNANCHORED"}},
+    purpose="One run-root anchor. Content, chain and authenticity are separate."))
+
+_register(Schema(
+    "RUN_ANCHOR_TRUST_V001", version=1,
+    required={"schema": STR, "keys": DICT},
+    optional={"authorises": LIST},
+    purpose="Owner-controlled key fingerprints kept outside the run tree."))
+
+
 def schema(name):
     if name not in SCHEMAS:
         refuse("SCHEMA_UNKNOWN", str(name))

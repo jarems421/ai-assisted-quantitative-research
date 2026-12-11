@@ -1,0 +1,474 @@
+"""Whetstone V002: per-row point-in-time evaluation.
+
+The V001 engine is kept unchanged so a frozen V001 result still reproduces.
+V002 adds four things the audit requires:
+
+- a per-row decision clock, so every test date is evaluated from the
+  information available at that date (S07-F01);
+- a purge on the panel's realised-target timestamp, not calendar days
+  (S07-F02);
+- a positive skill floor and a positive IC floor, so a model that is worse
+  than its baseline cannot be called supported (S07-F03);
+- a declared target horizon that must equal the portfolio holding period
+  (S07-F04), plus a baseline suite and a tie-safe spread (S07-F05/F07).
+
+The realisation clock is supplied data. A wrong clock is not detected here,
+and the result says so.
+"""
+from __future__ import annotations
+
+import copy
+import math
+from dataclasses import dataclass
+from datetime import datetime, time, timezone
+
+import numpy as np
+
+from src.research.crucible_v1.data import (as_date, as_moment, as_number, as_text,
+                                           load_table, require_columns)
+from .contract import need
+from . import engine as E
+
+MINIMUM_TEST_DATES = 36
+
+
+@dataclass
+class Row:
+    when: object
+    entity: str
+    target: float
+    features: list
+    available: object
+    realised: object
+    decision: object
+
+
+def _rows(table, spec):
+    v, pit = spec["variables"], spec["point_in_time"]
+    required = [v["time"], v["entity"], v["target"], *v["features"], v["target_realised_at"]]
+    if pit["mode"] == "ENFORCED":
+        required.append(pit["available_at"])
+    if pit["decision_clock"] == "COLUMN":
+        required.append(v["decision_at"])
+    require_columns(table, required, "DATASET_COLUMNS")
+    rows, seen = [], set()
+    for i in range(table.n):
+        when = as_date(table.columns[v["time"]][i], f"TIME_ROW_{i}")
+        entity = as_text(table.columns[v["entity"]][i], f"ENTITY_ROW_{i}")
+        target = as_number(table.columns[v["target"]][i], f"TARGET_ROW_{i}")
+        need(when is not None and entity is not None and target is not None, f"MISSING_ROW_{i}")
+        features = [as_number(table.columns[name][i], f"FEATURE_{name}_ROW_{i}")
+                    for name in v["features"]]
+        need(all(x is not None for x in features), f"MISSING_FEATURE_ROW_{i}")
+        realised = as_moment(table.columns[v["target_realised_at"]][i],
+                             f"REALISED_ROW_{i}")
+        need(realised is not None, f"MISSING_REALISED_ROW_{i}")
+        available = None
+        if pit["mode"] == "ENFORCED":
+            available = as_moment(table.columns[pit["available_at"]][i],
+                                  f"AVAILABLE_ROW_{i}")
+            need(available is not None, f"MISSING_AVAILABLE_ROW_{i}")
+        if pit["decision_clock"] == "COLUMN":
+            decision = as_moment(table.columns[v["decision_at"]][i], f"DECISION_ROW_{i}")
+            need(decision is not None, f"MISSING_DECISION_ROW_{i}")
+        else:
+            # Row close. The row's own date is the decision, never the fold start.
+            decision = datetime.combine(when, time(23, 59), tzinfo=timezone.utc)
+        if available is not None:
+            need(available <= decision,
+                 f"ROW_AVAILABLE_AFTER_DECISION_{i}: a feature cannot be used before it exists")
+        need(realised > decision,
+             f"TARGET_REALISED_BEFORE_DECISION_{i}: a forward target must close after the decision")
+        key = (when, entity)
+        need(key not in seen, f"DUPLICATE_TIME_ENTITY_ROW_{i}")
+        seen.add(key)
+        rows.append(Row(when, entity, target, features, available, realised, decision))
+    rows.sort(key=lambda r: (r.when, r.entity))
+    return rows
+
+
+def _transform(rows, kind):
+    """Apply a declared per-date transform. A date's cross-section is contemporaneous."""
+    if kind == "NONE":
+        return
+    from scipy.stats import rankdata
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row.when, []).append(row)
+    for group in grouped.values():
+        matrix = np.asarray([r.features for r in group], dtype=float)
+        for j in range(matrix.shape[1]):
+            column = matrix[:, j]
+            if kind == "CROSS_SECTIONAL_RANK":
+                matrix[:, j] = rankdata(column) / (len(group) + 1)
+            else:
+                sd = float(np.std(column))
+                matrix[:, j] = ((column - float(np.mean(column))) / sd) if sd > 0 else 0.0
+        for row, values in zip(group, matrix):
+            row.features = [float(x) for x in values]
+
+
+def _fit(spec, params, train):
+    clone = copy.deepcopy(spec)
+    clone["model"] = {"primary": spec["model"]["primary"], "params": dict(params)}
+    model = E._model(clone, 0)
+    x = np.asarray([r.features for r in train], dtype=float)
+    y = np.asarray([r.target for r in train], dtype=float)
+    need(np.all(np.isfinite(x)) and np.all(np.isfinite(y)), "TRAIN_NONFINITE")
+    model.fit(x, y)
+    return model
+
+
+def _candidates(spec):
+    model = spec["model"]
+    tuning = model.get("tuning")
+    if tuning is None:
+        return [dict(model["params"])]
+    import itertools
+    keys = sorted(tuning["grid"])
+    out = []
+    for combination in itertools.product(*(tuning["grid"][key] for key in keys)):
+        params = dict(model["params"])
+        params.update(dict(zip(keys, combination)))
+        out.append(params)
+        need(len(out) <= 32, "TUNING_TOO_MANY_CANDIDATES")
+    return out
+
+
+def _tune(spec, train, fold_index):
+    """Select one configuration from this fold's training rows only."""
+    tuning = spec["model"].get("tuning")
+    if tuning is None:
+        return dict(spec["model"]["params"]), None
+    dates = sorted({r.when for r in train})
+    need(len(dates) >= 4, f"TUNING_FOLD_{fold_index}_TOO_SHORT")
+    split = max(1, int(len(dates) * 0.8))
+    validation_dates = dates[split:]
+    need(validation_dates, f"TUNING_FOLD_{fold_index}_NO_INNER_VALIDATION")
+    start = validation_dates[0]
+    inner_test = [r for r in train if r.when >= start]
+    inner_first = min(r.decision for r in inner_test)
+    inner_train = [r for r in train if r.when < start and r.realised < inner_first]
+    need(len(inner_train) >= spec["sample"]["min_train_rows"],
+         f"TUNING_FOLD_{fold_index}_TRAIN_TOO_SMALL")
+    need(len(inner_test) >= spec["sample"]["min_test_rows"],
+         f"TUNING_FOLD_{fold_index}_TEST_TOO_SMALL")
+    scores, records = [], []
+    for index, params in enumerate(_candidates(spec)):
+        model = _fit(spec, params, inner_train)
+        prediction = np.asarray(model.predict(
+            np.asarray([r.features for r in inner_test], dtype=float)), dtype=float)
+        ic = E._period_ic(inner_test, prediction.tolist())
+        score = float(np.mean([item["ic"] for item in ic])) if ic else None
+        records.append({"index": index, "params": params,
+                        "inner_periods": len(ic), "mean_inner_rank_ic": score})
+        if len(ic) >= tuning["minimum_inner_periods"]:
+            scores.append(score)
+        else:
+            scores.append(None)
+    usable = [i for i, score in enumerate(scores) if score is not None]
+    need(usable, f"TUNING_FOLD_{fold_index}_NO_USABLE_CANDIDATE")
+    best = max(usable, key=lambda i: (scores[i], -i))
+    return dict(records[best]["params"]), {
+        "basis": "PER_OUTER_FOLD_TRAIN_ONLY_INNER_TIME_SPLIT",
+        "outer_test_used": False,
+        "chosen_index_by_fold": {str(fold_index): best},
+        "candidates": records,
+        "inner_purge": "PANEL_TARGET_REALISED_AT_BEFORE_FIRST_INNER_DECISION",
+    }
+
+
+def _baseline(kind, train, test, names):
+    x_train = np.asarray([r.features for r in train], dtype=float)
+    y_train = np.asarray([r.target for r in train], dtype=float)
+    x_test = np.asarray([r.features for r in test], dtype=float)
+    if kind == "TRAIN_MEAN":
+        return np.full(len(test), float(np.mean(y_train)))
+    if kind == "ZERO":
+        return np.zeros(len(test))
+    if kind == "PERSISTENCE":
+        last, mean = {}, float(np.mean(y_train))
+        for row in sorted(train, key=lambda r: r.decision):
+            last[row.entity] = row.target
+        return np.asarray([last.get(row.entity, mean) for row in test], dtype=float)
+    if kind == "LINEAR":
+        from sklearn.linear_model import LinearRegression
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+        model = make_pipeline(StandardScaler(), LinearRegression())
+    elif kind == "RIDGE":
+        from sklearn.linear_model import Ridge
+        from sklearn.pipeline import make_pipeline
+        from sklearn.preprocessing import StandardScaler
+        model = make_pipeline(StandardScaler(), Ridge(alpha=1.0, random_state=0))
+    elif kind == "ONE_FEATURE_SORT":
+        means = []
+        for j in range(x_train.shape[1]):
+            ic = E._period_ic(train, x_train[:, j].tolist())
+            means.append(float(np.mean([item["ic"] for item in ic])) if ic else 0.0)
+        best = int(np.argmax(np.abs(means))) if means else 0
+        sign = 1.0 if (means[best] if means else 0.0) >= 0 else -1.0
+        return sign * x_test[:, best]
+    else:  # EQUAL_WEIGHT_COMPOSITE
+        signs = []
+        for j in range(x_train.shape[1]):
+            ic = E._period_ic(train, x_train[:, j].tolist())
+            value = float(np.mean([item["ic"] for item in ic])) if ic else 0.0
+            signs.append(1.0 if value >= 0 else -1.0)
+        mean = np.mean(x_train, axis=0)
+        sd = np.std(x_train, axis=0)
+        sd = np.where(sd > 0, sd, 1.0)
+        z = (x_test - mean) / sd
+        return z @ np.asarray(signs, dtype=float) / max(1, len(signs))
+    model.fit(x_train, y_train)
+    return np.asarray(model.predict(x_test), dtype=float)
+
+
+def _spread(rows, predictions):
+    """Top-minus-bottom quintile, ordered by prediction then entity.
+
+    The target never breaks a tie. A date with fewer than two distinct
+    predictions is skipped, so a constant prediction cannot produce a spread.
+    """
+    grouped = {}
+    for row, prediction in zip(rows, predictions):
+        grouped.setdefault(row.when, []).append((float(prediction), row.entity, row.target))
+    values, skipped = [], 0
+    for when in sorted(grouped):
+        points = sorted(grouped[when], key=lambda x: (x[0], x[1]))
+        if len(points) < 10 or len({x[0] for x in points}) < 2:
+            skipped += 1
+            continue
+        k = max(1, len(points) // 5)
+        low = sum(x[2] for x in points[:k]) / k
+        high = sum(x[2] for x in points[-k:]) / k
+        values.append(high - low)
+    dates = len(grouped)
+    return {"dates": len(values), "skipped_tied_dates": skipped,
+            "mean_top_bottom_quintile": float(np.mean(values)) if values else None,
+            "hit_rate": float(np.mean([v > 0 for v in values])) if values else None,
+            "tie_fraction": (skipped / dates) if dates else None,
+            "note": "Gross diagnostic only. Order is prediction, then entity; the target never breaks a tie."}
+
+
+def _significance(metrics, spec):
+    inference = spec["metrics"].get("ic_inference")
+    if inference is None:
+        return metrics["ic_t_stat"] is not None and metrics["ic_t_stat"] > 2
+    if inference["method"] == "IID":
+        return metrics["ic_t_stat"] is not None and metrics["ic_t_stat"] > 2
+    if inference["method"] == "HAC":
+        return (metrics.get("ic_p_value_hac") is not None
+                and metrics["ic_p_value_hac"] < 0.05
+                and (metrics["mean_rank_ic"] or 0) > 0)
+    return (metrics.get("ic_p_value_block") is not None
+            and metrics["ic_p_value_block"] < 0.05
+            and (metrics["mean_rank_ic"] or 0) > 0)
+
+
+def _classify(metrics):
+    if metrics["ic_periods"] < MINIMUM_TEST_DATES:
+        return "UNRESOLVED_INSUFFICIENT_PERIODS"
+    if not metrics["ic_inference_significant"]:
+        return "NO_INCREMENTAL_SKILL"
+    if (metrics["mean_rank_ic"] is not None
+            and metrics["mean_rank_ic"] >= metrics["minimum_ic"]
+            and metrics["skill_vs_baseline"] is not None
+            and metrics["skill_vs_baseline"] >= metrics["minimum_skill"]):
+        return "INCREMENTAL_SKILL_SUPPORTED"
+    return "NO_INCREMENTAL_SKILL"
+
+
+def _diagnostics(spec, models, names, ic):
+    tops, vectors = [], []
+    for model in models:
+        importance = E._importance(model, names)
+        rows = importance.get("rows", [])
+        tops.append(rows[0]["feature"] if rows else None)
+        vectors.append({row["feature"]: row["value"] for row in rows})
+    stability = {"top_features_by_fold": tops,
+                 "top_feature_stability": (tops.count(tops[0]) / len(tops))
+                 if tops and tops[0] is not None else None}
+    correlations = []
+    from scipy.stats import spearmanr
+    for left, right in zip(vectors, vectors[1:]):
+        common = sorted(set(left) & set(right))
+        if len(common) < 2:
+            continue
+        rho = spearmanr([left[x] for x in common], [right[x] for x in common]).statistic
+        if rho is not None and math.isfinite(float(rho)):
+            correlations.append(float(rho))
+    stability["fold_rank_correlation"] = (float(np.mean(correlations)) if correlations else None)
+    dates = sorted({x["date"] for x in ic})
+    regime = {"basis": "MEDIAN_TEST_DATE_SPLIT", "before": None, "after": None,
+              "note": "Descriptive only; not a regime test or a causal claim."}
+    if len(dates) >= 2:
+        cut = dates[len(dates) // 2]
+        before = [x["ic"] for x in ic if x["date"] < cut]
+        after = [x["ic"] for x in ic if x["date"] >= cut]
+        regime["split_date"] = cut
+        regime["before"] = float(np.mean(before)) if before else None
+        regime["after"] = float(np.mean(after)) if after else None
+    return {"stability": stability, "regime": regime,
+            "transform": spec["variables"]["transform"]}
+
+
+def evaluate(spec, dataset):
+    table = load_table(dataset, spec["dataset"]["format"])
+    need(table.source["sha256"] == spec["dataset"]["sha256"], "DATASET_HASH_MISMATCH")
+    rows = _rows(table, spec)
+    _transform(rows, spec["variables"]["transform"])
+    names = spec["variables"]["features"]
+    horizon = spec["validation"]["target_horizon_periods"]
+    embargo = spec["validation"]["embargo_periods"]
+    panel_dates = sorted({r.when for r in rows})
+    fold_results, pooled_rows, pooled_prediction = [], [], []
+    baselines = spec["metrics"]["baselines"]
+    pooled_baseline = {kind: [] for kind in baselines}
+    models, fold_importance = [], []
+    fold_baseline_preds, fold_targets = [], []
+    tuning_by_fold = {}
+    for index, fold in enumerate(spec["validation"]["folds"]):
+        train = [r for r in rows if fold["train_start"] <= r.when.isoformat() <= fold["train_end"]]
+        test = [r for r in rows if fold["test_start"] <= r.when.isoformat() <= fold["test_end"]]
+        need(test, f"FOLD_{index}_EMPTY_TEST_WINDOW")
+        decisions = sorted({r.decision for r in test})
+        need(decisions, f"FOLD_{index}_EMPTY_DECISION_WINDOW")
+        first_decision = decisions[0]
+        between = sum(1 for d in panel_dates
+                      if fold["train_end"] < d.isoformat() < fold["test_start"])
+        need(between >= embargo, f"FOLD_{index}_EMBARGO_PERIODS")
+        before = len(train)
+        train = [r for r in train if r.realised < first_decision]
+        purged = before - len(train)
+        need(len(train) >= spec["sample"]["min_train_rows"],
+             f"FOLD_{index}_TRAIN_TOO_SMALL_AFTER_PURGE" if purged
+             else f"FOLD_{index}_TRAIN_TOO_SMALL")
+        need(len(test) >= spec["sample"]["min_test_rows"], f"FOLD_{index}_TEST_TOO_SMALL")
+        params, tuning = _tune(spec, train, index)
+        if tuning is not None:
+            tuning_by_fold[str(index)] = tuning
+        model = _fit(spec, params, train)
+        x_test = np.asarray([r.features for r in test], dtype=float)
+        prediction = np.asarray(model.predict(x_test), dtype=float)
+        need(np.all(np.isfinite(prediction)), f"FOLD_{index}_NONFINITE_PREDICTION")
+        this_fold = {}
+        for kind in baselines:
+            values = _baseline(kind, train, test, names)
+            need(np.all(np.isfinite(values)), f"FOLD_{index}_NONFINITE_BASELINE_{kind}")
+            pooled_baseline[kind].extend(values.tolist())
+            this_fold[kind] = np.asarray(values, dtype=float)
+        fold_baseline_preds.append(this_fold)
+        fold_targets.append(np.asarray([r.target for r in test], dtype=float))
+        models.append(model)
+        fold_importance.append(E._importance(model, names))
+        fold_results.append({
+            "fold": index, "train_rows": len(train), "test_rows": len(test),
+            "train_rows_before_purge": before, "purged_rows": purged,
+            "purge_clock": "PANEL_TARGET_REALISED_AT",
+            "target_horizon_periods": horizon, "embargo_periods": embargo,
+            "embargo_periods_observed": between,
+            "first_test_decision": first_decision.isoformat(),
+            "last_predictable_decision": decisions[-1].isoformat(),
+            "train_start": fold["train_start"], "train_end": fold["train_end"],
+            "test_start": fold["test_start"], "test_end": fold["test_end"],
+            "test_dates": len(decisions),
+            "rmse": float(np.sqrt(np.mean((np.asarray([r.target for r in test]) - prediction) ** 2))),
+        })
+        pooled_rows.extend(test)
+        pooled_prediction.extend(prediction.tolist())
+
+    y = np.asarray([r.target for r in pooled_rows], dtype=float)
+    pred = np.asarray(pooled_prediction, dtype=float)
+    mse = float(np.mean((y - pred) ** 2))
+    baseline_rows = {}
+    for kind in baselines:
+        values = np.asarray(pooled_baseline[kind], dtype=float)
+        base_mse = float(np.mean((y - values) ** 2))
+        ic_values = E._period_ic(pooled_rows, values.tolist())
+        baseline_rows[kind] = {
+            "rmse": math.sqrt(base_mse),
+            "rank_ic": float(np.mean([x["ic"] for x in ic_values])) if ic_values else None,
+            "skill": (1 - mse / base_mse) if base_mse > 0 else None,
+        }
+    best = min(baselines, key=lambda kind: (baseline_rows[kind]["rmse"], kind))
+    best_mse = baseline_rows[best]["rmse"] ** 2
+    for fold, targets, preds in zip(fold_results, fold_targets, fold_baseline_preds):
+        fold["baseline"] = best
+        fold["baseline_rmse"] = float(np.sqrt(np.mean((targets - preds[best]) ** 2)))
+        fold["periods"] = fold["test_dates"]
+    ic = E._period_ic(pooled_rows, pred.tolist())
+    ics = np.asarray([x["ic"] for x in ic], dtype=float)
+    mean_ic = float(np.mean(ics)) if len(ics) else None
+    sd_ic = float(np.std(ics, ddof=1)) if len(ics) > 1 else None
+    t_stat = mean_ic / (sd_ic / math.sqrt(len(ics))) if mean_ic is not None and sd_ic else None
+    from scipy.stats import t as student_t
+    p_value = float(2 * student_t.sf(abs(t_stat), len(ics) - 1)) if t_stat is not None else None
+    rng = np.random.default_rng(0)
+    draws = ([float(np.mean(rng.choice(ics, len(ics), replace=True))) for _ in range(1000)]
+             if len(ics) else [])
+    inference = spec["metrics"].get("ic_inference")
+    hac_t = hac_p = block_ci = block_p = None
+    if inference and inference["method"] == "HAC":
+        hac_t, hac_p = E._hac_mean(ics, inference["lags"])
+    elif inference and inference["method"] == "BLOCK_BOOTSTRAP":
+        block_draws = E._block_means(ics, inference["block_length"], inference["draws"])
+        if block_draws:
+            block_ci = [float(np.quantile(block_draws, 0.025)),
+                        float(np.quantile(block_draws, 0.975))]
+            below = float(np.mean(np.asarray(block_draws) <= 0))
+            above = float(np.mean(np.asarray(block_draws) >= 0))
+            block_p = min(1.0, 2 * min(below, above))
+    metrics = {
+        "primary": "RANK_IC", "mean_rank_ic": mean_ic, "rank_ic_sd": sd_ic,
+        "ic_ir": mean_ic / sd_ic if mean_ic is not None and sd_ic else None,
+        "ic_t_stat": t_stat, "ic_p_value": p_value,
+        "ic_ci_95": [float(np.quantile(draws, 0.025)), float(np.quantile(draws, 0.975))]
+        if draws else None,
+        "ic_periods": len(ics), "ic_periods_minimum": MINIMUM_TEST_DATES,
+        "ic_dates": ic,
+        "rmse": math.sqrt(mse), "baseline": best,
+        "baseline_rmse": baseline_rows[best]["rmse"],
+        "skill_vs_baseline": (1 - mse / best_mse) if best_mse > 0 else None,
+        "baselines": baseline_rows,
+        "minimum_ic": spec["metrics"]["minimum_ic"],
+        "minimum_skill": spec["metrics"]["minimum_skill"],
+        "ic_inference": inference["method"] if inference else "IID",
+        "ic_inference_source": "DECLARED" if inference else "IID_DEFAULT",
+        "top_bottom": _spread(pooled_rows, pred),
+        "t_stat_note": "One-sample t over period ICs; it assumes independent periods.",
+    }
+    metrics["ic_inference_significant"] = _significance(metrics, spec)
+    if hac_t is not None:
+        metrics.update({"ic_t_stat_hac": hac_t, "ic_p_value_hac": hac_p,
+                        "ic_hac_lags": inference["lags"]})
+    if block_ci is not None:
+        metrics.update({"ic_ci_95_block": block_ci, "ic_p_value_block": block_p,
+                        "ic_block_length": inference["block_length"],
+                        "ic_bootstrap_draws": inference["draws"]})
+    classification = _classify(metrics)
+    estimator = models[0][-1]
+    return {
+        "model": {
+            "name": spec["model"]["primary"], "params": spec["model"]["params"],
+            "tuning": ({"outer_test_used": False, "by_fold": tuning_by_fold}
+                       if tuning_by_fold else None),
+            "estimator_class": type(estimator).__name__,
+            "decision_clock": spec["point_in_time"]["decision_clock"],
+            "transform": spec["variables"]["transform"],
+            "fit_on": "TRAIN_ROWS_ONLY", "scaler": "STANDARD_SCALER_TRAIN_ONLY",
+            "preprocessing_fit_on": "TRAIN_ROWS_ONLY",
+        },
+        "rows": len(rows), "folds": fold_results,
+        "predictions": [{"date": row.when.isoformat(), "entity": row.entity,
+                         "prediction": float(value),
+                         "decision_at": row.decision.isoformat(),
+                         "available_at": row.available.isoformat() if row.available else None,
+                         "realised_at": row.realised.isoformat()}
+                        for row, value in zip(pooled_rows, pooled_prediction)],
+        "metrics": metrics,
+        "feature_importance": fold_importance[0] if fold_importance
+        else {"kind": "UNAVAILABLE", "rows": []},
+        "diagnostics": _diagnostics(spec, models, names, ic),
+        "classification": classification,
+    }

@@ -1470,6 +1470,22 @@
     "reason": "Calibrated null and positive controls for dependence-aware rank-IC inference and the deflation gate: null rejection counts under HAC, a positive control under HAC and a circular block bootstrap, measured size under AR(1) dependence, the horizon-overlap lag rule and the DSR gate on a known null. Synthetic panels only; no market data, network or model call.",
     "runner": "additional"
   },
+  "tests/test_inference_v2.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "InferenceV2Tests.test_block_length_rule_and_diagnostic_bootstrap",
+      "InferenceV2Tests.test_corrected_hac_fixed_b_rule",
+      "InferenceV2Tests.test_cross_sectional_dependence",
+      "InferenceV2Tests.test_ewc_size_across_the_admitted_domain",
+      "InferenceV2Tests.test_floor_between_descriptive_and_classification",
+      "InferenceV2Tests.test_high_persistence_is_refused",
+      "InferenceV2Tests.test_overlapping_target_and_heavy_tails",
+      "InferenceV2Tests.test_power_and_minimum_detectable_effect",
+      "InferenceV2Tests.test_refusals_are_stable_codes"
+    ],
+    "reason": "WP-13 inference V002: EWC with overlap-aware degrees of freedom, a sample floor, a persistence gate and a minimum detectable effect. Deterministic Monte Carlo reports size and power and the module refuses outside its declared domain. Synthetic data only; this is calibration, not market evidence.",
+    "runner": "additional"
+  },
   "tests/test_integrations_v2.py": {
     "baseline_ci": true,
     "declared_tests": [
@@ -2360,10 +2376,48 @@
       "ProgrammeTests.test_plan_reuse_is_refused",
       "ProgrammeTests.test_programme_id_must_match_the_declaration",
       "ProgrammeTests.test_released_reservation_allows_one_new_attempt",
+      "ProgrammeTests.test_second_confirmation_record_is_refused",
       "ProgrammeTests.test_truncated_programme_manifest_is_refused",
       "ProgrammeTests.test_verified_resume_does_not_repeat_completed_work"
     ],
     "reason": "WP-01 programme registry and Phase Zero 4.2/4.3: a copied confirmation panel is the same panel, consumption survives a rejection, a released reservation admits one new attempt, and a simulated host failure resumes without repeating verified investigations. One synthetic demo campaign per class; no provider call, real market data or capital.",
+    "runner": "additional"
+  },
+  "tests/test_provider_budget_v2.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "BudgetTests.test_a_changed_ledger_row_is_refused",
+      "BudgetTests.test_a_retry_that_exceeds_the_call_ceiling_is_refused",
+      "BudgetTests.test_a_role_ceiling_is_tighter_than_the_global_one",
+      "BudgetTests.test_audit_holds_metadata_only",
+      "BudgetTests.test_failed_attempt_is_recorded_and_never_released",
+      "BudgetTests.test_non_finite_and_negative_money_are_refused",
+      "BudgetTests.test_retry_reserves_the_whole_worst_case",
+      "BudgetTests.test_second_ledger_object_sees_the_first_reservation",
+      "BudgetTests.test_settlement_is_written_once",
+      "BudgetTests.test_twenty_threads_stay_within_the_call_ceiling",
+      "BudgetTests.test_unreported_usage_charges_the_reservation"
+    ],
+    "reason": "WP-10 provider budget and concurrency: a hash-chained spend ledger with an OS lock, reservations that are never released, retry and token accounting, and a second ledger object that cannot reset spend. Fixture transports only.",
+    "runner": "additional"
+  },
+  "tests/test_provider_registry_v2.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "RegistryTests.test_a_live_transport_cannot_serve_a_fixture_routing",
+      "RegistryTests.test_carbon_price_is_unverified_and_a_route_is_refused",
+      "RegistryTests.test_deprecated_argon_is_refused",
+      "RegistryTests.test_each_vendor_request_has_its_documented_fields",
+      "RegistryTests.test_fixture_is_refused_in_a_production_routing",
+      "RegistryTests.test_live_transport_reads_no_credential_at_construction",
+      "RegistryTests.test_model_mismatch_is_refused_and_recorded",
+      "RegistryTests.test_replay_refuses_a_null_or_different_request",
+      "RegistryTests.test_role_is_required",
+      "RegistryTests.test_routing_is_frozen_by_hash",
+      "RegistryTests.test_structured_output_is_validated_and_never_repaired",
+      "RegistryTests.test_verified_registry_facts_carry_a_source"
+    ],
+    "reason": "WP-09 provider registry V002: role routing, model identity, structured-output mode, credential variable names and verification metadata with a source URL and access date. Fixture transports only; no live call and no credential value.",
     "runner": "additional"
   },
   "tests/test_provider_transport_v1.py": {
@@ -2607,6 +2661,31 @@
     ],
     "exclude": {},
     "reason": "Three review tiers: check sets, a derived tier, mechanical versus human checks, deferred mechanical checks, and the refusal of a tier label or a software review as a completed review.",
+    "runner": "additional"
+  },
+  "tests/test_run_anchor_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "AnchorTests.test_anchor_inside_the_run_root_is_refused",
+      "AnchorTests.test_anchored_run_verifies",
+      "AnchorTests.test_changed_anchor_root_is_detected",
+      "AnchorTests.test_duplicate_casefold_path_is_refused",
+      "AnchorTests.test_edited_result_is_content_changed",
+      "AnchorTests.test_extra_file_is_content_changed",
+      "AnchorTests.test_key_inside_the_run_root_is_refused",
+      "AnchorTests.test_key_without_trust_is_refused",
+      "AnchorTests.test_manifest_lists_every_file_sorted",
+      "AnchorTests.test_manifest_path_escape_is_refused",
+      "AnchorTests.test_missing_key_file_is_refused",
+      "AnchorTests.test_missing_trust_is_unanchored",
+      "AnchorTests.test_rehashed_chain_does_not_hide_a_changed_result",
+      "AnchorTests.test_replay_for_another_plan_or_run_is_refused",
+      "AnchorTests.test_trust_without_key_is_refused",
+      "AnchorTests.test_unanchored_run_is_not_authentic",
+      "AnchorTests.test_unanchored_run_still_detects_a_change",
+      "AnchorTests.test_wrong_key_is_signature_invalid"
+    ],
+    "reason": "WP-02 run anchor: a sorted root manifest plus an HMAC-sealed anchor kept outside the run tree. Content, chain and authenticity are reported separately; a tampered artifact is detected; an unsigned run is UNANCHORED, never verified. Synthetic fixtures and fixture keys in temporary directories only.",
     "runner": "additional"
   },
   "tests/test_scout_automation_admin_process_assurance.py": {
@@ -2919,6 +2998,20 @@
     "reason": "Source-search offline V001: in-memory fictional Codex JSONL, Responses snapshots and supplied baseline outputs only. Per-test filesystem-open, socket/DNS, shell and subprocess denial, plus the restricted runner audit hook. No provider SDK, source retrieval, credential, native dispatch or human record. Parser and candidate validation with exact hashes, invalid/negative retention and provenance distinctions.",
     "runner": "additional"
   },
+  "tests/test_status_rederivation_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "StatusRederivationTests.test_changed_candidate_flag_is_refused",
+      "StatusRederivationTests.test_changed_classification_is_refused",
+      "StatusRederivationTests.test_changed_confirmation_basis_is_refused",
+      "StatusRederivationTests.test_changed_ledger_record_is_refused",
+      "StatusRederivationTests.test_changed_pbo_membership_is_refused",
+      "StatusRederivationTests.test_changed_result_body_is_refused",
+      "StatusRederivationTests.test_clean_status_is_verified"
+    ],
+    "reason": "WP-03 status re-derivation: a real synthetic demo campaign is clean, then a mutated classification, candidate flag, result body, ledger row, confirmation binding and PBO membership are each refused by re-deriving the summary from its artifacts. Synthetic fixtures and temporary directories only.",
+    "runner": "additional"
+  },
   "tests/test_study_readiness.py": {
     "baseline_ci": true,
     "declared_tests": [
@@ -3038,6 +3131,26 @@
     "reason": "Temper V001 on synthetic panels only: equal-weight long-short, inverse-volatility weights, turnover and borrow costs, reversed signal, high-cost failure, duplicate-row refusal and byte reproduction. No network, process creation, market data, capital or order.",
     "runner": "additional"
   },
+  "tests/test_temper_v2.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "TemperV2Tests.test_a_v001_spec_keeps_the_legacy_convention",
+      "TemperV2Tests.test_break_even_multiplier_zeroes_the_net_return",
+      "TemperV2Tests.test_cost_sensitive_result_is_not_eligible",
+      "TemperV2Tests.test_derived_stress_equals_a_real_rerun",
+      "TemperV2Tests.test_drawdown_includes_the_starting_nav",
+      "TemperV2Tests.test_financing_is_required_above_gross_one",
+      "TemperV2Tests.test_missing_terminal_return_is_refused",
+      "TemperV2Tests.test_per_side_cost_basis_doubles_the_charge",
+      "TemperV2Tests.test_reference_matches_an_explicit_dollar_accounting",
+      "TemperV2Tests.test_same_close_lag_is_capped_and_lag_one_reverses_the_result",
+      "TemperV2Tests.test_terminal_return_flows_into_the_portfolio",
+      "TemperV2Tests.test_total_return_requires_an_adjusted_column",
+      "TemperV2Tests.test_total_return_uses_adjusted_price_and_distribution"
+    ],
+    "reason": "WP-15 Temper V002: execution lag, terminal returns, adjusted-price total return, cost basis and derived cost stress. Returns and costs match an independent hand calculation on a small synthetic panel.",
+    "runner": "additional"
+  },
   "tests/test_whetstone_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -3054,6 +3167,26 @@
       "WhetstoneTests.test_test_overlap_is_refused"
     ],
     "reason": "Whetstone V001 on a synthetic panel only: explicit walk-forward folds, embargo and target-horizon purge, train-only fitting, rank IC, noise rejection, dataset tamper refusal and byte reproduction. No network, process creation, market data or portfolio claim.",
+    "runner": "additional"
+  },
+  "tests/test_whetstone_v2.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "WhetstoneV2Tests.test_baselines_include_persistence_and_report_a_best",
+      "WhetstoneV2Tests.test_constant_prediction_cannot_produce_a_spread",
+      "WhetstoneV2Tests.test_cross_sectional_rank_removes_a_common_date_scale",
+      "WhetstoneV2Tests.test_horizon_mismatch_is_refused",
+      "WhetstoneV2Tests.test_negative_skill_floor_is_refused",
+      "WhetstoneV2Tests.test_nested_tuning_never_reads_the_outer_test",
+      "WhetstoneV2Tests.test_non_synthetic_fixture_requires_enforced",
+      "WhetstoneV2Tests.test_row_available_after_its_decision_is_refused",
+      "WhetstoneV2Tests.test_row_clock_keeps_every_enforced_test_date",
+      "WhetstoneV2Tests.test_scaler_is_fitted_on_training_rows_only",
+      "WhetstoneV2Tests.test_verified_result_reproduces",
+      "WhetstoneV2Tests.test_weekend_crossing_label_is_purged_on_the_realised_clock",
+      "WhetstoneV2Tests.test_zero_ic_floor_is_refused"
+    ],
+    "reason": "WP-14 Whetstone V002: per-row decision clocks, realised-target purge, explicit horizons, nested tuning, preprocessing isolation and a baseline suite. Leakage and colliding purge cases are refused. Synthetic data only.",
     "runner": "additional"
   }
 }

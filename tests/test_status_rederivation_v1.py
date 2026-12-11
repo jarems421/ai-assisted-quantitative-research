@@ -1,0 +1,119 @@
+"""Status re-derivation tests: a summary is a derived record, not evidence.
+
+C3-F01 found that status could accept a manipulated outcome because it compared
+counts and hashes of inputs, not the scientific content the summary claimed.
+Each test changes one recorded artifact, keeps every hash chain self-consistent
+where it can, and requires status to refuse the summary.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.research.lab_v1 import campaign as C
+from src.research.lab_v1.__main__ import demo
+from src.research.spec import canonical
+
+
+class StatusRederivationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.tmp.name)
+        demo(cls.root / "demo")
+        cls.base = cls.root / "demo" / "run"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def _copy(self, name):
+        target = self.root / name / "run"
+        shutil.copytree(self.base, target)
+        return target
+
+    def _rewrite(self, path, value):
+        path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    def _refused(self, out, code):
+        value = C.status(out)
+        self.assertEqual(value["status"], "ARTIFACT_CHANGED", value)
+        self.assertIn(code, value["reason"], value)
+
+    def test_clean_status_is_verified(self):
+        self.assertEqual(C.status(self.base)["status"], "VERIFIED")
+
+    def test_changed_classification_is_refused(self):
+        out = self._copy("classification")
+        path = out / "summary.json"
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        stage = summary["experiments"][0]["stages"]["crucible"]
+        stage["classification"] = "NOT_SUPPORTED"
+        self._rewrite(path, summary)
+        self._refused(out, "SUMMARY_OUTCOME_CHANGED")
+
+    def test_changed_candidate_flag_is_refused(self):
+        out = self._copy("candidate")
+        path = out / "summary.json"
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        record = next((row for row in summary["experiments"] if row["candidate"]),
+                      summary["experiments"][0])
+        record["candidate"] = not record["candidate"]
+        self._rewrite(path, summary)
+        self._refused(out, "SUMMARY_OUTCOME_CHANGED")
+
+    def test_changed_result_body_is_refused(self):
+        out = self._copy("result")
+        path = out / "work" / "EXP-A" / "whetstone" / "result.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["analysis"]["tampered"] = True
+        self._rewrite(path, value)
+        self._refused(out, "STAGE_RESULT_CHANGED")
+
+    def test_changed_ledger_record_is_refused(self):
+        out = self._copy("ledger")
+        path = out / "trials.jsonl"
+        rows = [json.loads(line) for line in
+                path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        target = next(row for row in rows if row["record"]["stage"] == "CRUCIBLE")
+        target["record"]["status"] = "FAIL"
+        previous = "0" * 64
+        for number, row in enumerate(rows, 1):
+            row["seq"] = number
+            row["prev"] = previous
+            row["hash"] = hashlib.sha256(canonical({
+                "schema": row["schema"], "seq": number, "prev": previous,
+                "record": row["record"], "at": row["at"]})).hexdigest()
+            previous = row["hash"]
+        path.write_text("\n".join(json.dumps(row, sort_keys=True) for row in rows) + "\n",
+                        encoding="utf-8")
+        self._refused(out, "LEDGER_CONTENT_CHANGED")
+
+    def test_changed_confirmation_basis_is_refused(self):
+        out = self._copy("confirmation")
+        path = out / "confirmation.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        self.assertIsInstance(value.get("handoff_rows"), int)
+        value["handoff_rows"] = 999
+        self._rewrite(path, value)
+        self._refused(out, "CONFIRMATION_BASIS_CHANGED")
+
+    def test_changed_pbo_membership_is_refused(self):
+        out = self._copy("pbo")
+        path = out / "summary.json"
+        summary = json.loads(path.read_text(encoding="utf-8"))
+        group = next((item for item in summary["pbo"]["groups"]
+                      if item.get("reason") == "NEEDS_TWO_STRATEGIES"), None)
+        if group is None:
+            self.skipTest("the demo panel has no group to edit")
+        group["experiments"] = [*group["experiments"], "GHOST"]
+        self._rewrite(path, summary)
+        self._refused(out, "PBO_MEMBERSHIP_CHANGED")
+
+
+if __name__ == "__main__":
+    unittest.main()

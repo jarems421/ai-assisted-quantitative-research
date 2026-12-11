@@ -74,9 +74,28 @@ def dataset_path(spec, spec_path):
     return p
 
 
+VARIABLES = {"date", "entity", "price", "signal"}
+VARIABLES_OPTIONAL = {"terminal_return", "price_adjusted", "distribution"}
+COST_BASES = {"PER_ONE_WAY_TURNOVER_COMBINED", "PER_SIDE"}
+
+
 def validate_spec(spec):
-    exact(spec, {"schema", "backtest_id", "fixture", "question", "dataset", "variables", "sample",
-                 "portfolio", "costs", "evaluation", "point_in_time", "notes"}, "SPEC")
+    """Validate one Temper spec.
+
+    V002 fields are optional so a frozen V001 spec keeps its exact behaviour and
+    hash. They are: ``execution`` (declared signal lag), ``return_basis``,
+    ``variables.terminal_return`` / ``price_adjusted`` / ``distribution`` and
+    ``costs.cost_basis`` / ``financing_bps_per_year``. A spec without them is
+    recorded as legacy same-close, price-only and combined-cost.
+    """
+    need(isinstance(spec, dict), "SPEC")
+    allowed = {"schema", "backtest_id", "fixture", "question", "dataset", "variables", "sample",
+               "portfolio", "costs", "evaluation", "point_in_time", "notes",
+               "execution", "return_basis"}
+    extra = set(spec) - allowed
+    need(not extra, f"SPEC: unknown fields {sorted(extra)}")
+    missing = allowed - {"execution", "return_basis"} - set(spec)
+    need(not missing, f"SPEC: missing {sorted(missing)}")
     need(spec["schema"] == SPEC_SCHEMA, "SPEC_SCHEMA")
     need(isinstance(spec["backtest_id"], str) and ID.fullmatch(spec["backtest_id"]), "BACKTEST_ID")
     need(spec["fixture"] in {"SYNTHETIC", "RETROSPECTIVE", "LIVE"}, "FIXTURE")
@@ -85,9 +104,26 @@ def validate_spec(spec):
     text(d["path"], "DATASET_PATH")
     need(d["format"] in {"CSV", "JSONL", "PARQUET"}, "DATASET_FORMAT")
     need(isinstance(d["sha256"], str) and HEX.fullmatch(d["sha256"]), "DATASET_SHA256")
-    v = exact(spec["variables"], {"date", "entity", "price", "signal"}, "VARIABLES")
+    v = spec["variables"]
+    need(isinstance(v, dict), "VARIABLES")
+    need(set(v) >= VARIABLES, f"VARIABLES: missing {sorted(VARIABLES - set(v))}")
+    need(set(v) <= VARIABLES | VARIABLES_OPTIONAL,
+         f"VARIABLES: unknown fields {sorted(set(v) - VARIABLES - VARIABLES_OPTIONAL)}")
     for key in ("date", "entity", "price", "signal"):
         need(isinstance(v[key], str) and TERM.fullmatch(v[key]), f"VARIABLE_{key.upper()}")
+    for key in VARIABLES_OPTIONAL:
+        if key in v:
+            need(isinstance(v[key], str) and TERM.fullmatch(v[key]), f"VARIABLE_{key.upper()}")
+    basis = spec.get("return_basis", "PRICE_ONLY")
+    need(basis in {"PRICE_ONLY", "TOTAL_RETURN"}, "RETURN_BASIS")
+    if basis == "TOTAL_RETURN":
+        need("price_adjusted" in v,
+             "RETURN_BASIS: TOTAL_RETURN requires variables.price_adjusted; a split-only "
+             "price series cannot be labelled total return")
+    else:
+        need("price_adjusted" not in v,
+             "RETURN_BASIS: an adjusted price column is declared under PRICE_ONLY")
+        need("distribution" not in v, "RETURN_BASIS: distributions require TOTAL_RETURN")
     s = exact(spec["sample"], {"start", "end", "min_entities", "min_dates"}, "SAMPLE")
     start, end = iso(s["start"], "SAMPLE_START"), iso(s["end"], "SAMPLE_END")
     need(start is None or end is None or start <= end, "SAMPLE_WINDOW")
@@ -104,9 +140,17 @@ def validate_spec(spec):
         # every period at no cost. DRIFT holds the position and trades back only
         # at a rebalance. New campaigns must declare DRIFT.
         p["hold_mode"] = "FIXED_WEIGHTS"
+    if "tie_break" not in p:
+        p["tie_break"] = "ALPHABETICAL"
+    if "tie_limit_share" not in p:
+        p["tie_limit_share"] = None
     p = exact(p, {"side", "quantile", "gross", "rebalance_days", "weighting",
-                  "volatility_lookback", "hold_mode"}, "PORTFOLIO")
+                  "volatility_lookback", "hold_mode", "tie_break", "tie_limit_share"},
+              "PORTFOLIO")
     need(p["hold_mode"] in {"FIXED_WEIGHTS", "DRIFT"}, "HOLD_MODE")
+    need(p["tie_break"] in {"ALPHABETICAL", "HASH"}, "TIE_BREAK")
+    if p["tie_limit_share"] is not None:
+        number(p["tie_limit_share"], "TIE_LIMIT_SHARE", low=0, high=1)
     need(p["side"] in {"LONG_SHORT", "LONG_ONLY"}, "SIDE")
     number(p["quantile"], "QUANTILE", low=0.01, high=0.5)
     number(p["gross"], "GROSS", low=0.01, high=3.0)
@@ -117,10 +161,23 @@ def validate_spec(spec):
     else:
         integer(p["volatility_lookback"], "VOLATILITY_LOOKBACK", low=10, high=252)
         need(p["weighting"] != "RISK_PARITY" or p["side"] == "LONG_ONLY", "RISK_PARITY_LONG_ONLY")
-    c = exact(spec["costs"], {"commission_bps", "slippage_bps", "short_borrow_bps_per_year"}, "COSTS")
+    need(isinstance(spec["costs"], dict), "COSTS")
+    c = dict(spec["costs"])
+    if "cost_basis" not in c:
+        c["cost_basis"] = "PER_ONE_WAY_TURNOVER_COMBINED"
+    required = {"commission_bps", "slippage_bps", "short_borrow_bps_per_year"}
+    allowed = required | {"cost_basis", "financing_bps_per_year"}
+    need(required <= set(c), f"COSTS: missing {sorted(required - set(c))}")
+    need(set(c) <= allowed, f"COSTS: unknown fields {sorted(set(c) - allowed)}")
+    need(c["cost_basis"] in COST_BASES, "COST_BASIS")
     number(c["commission_bps"], "COMMISSION_BPS", low=0, high=1000)
     number(c["slippage_bps"], "SLIPPAGE_BPS", low=0, high=1000)
     number(c["short_borrow_bps_per_year"], "BORROW_BPS", low=0, high=100000)
+    if "financing_bps_per_year" in c:
+        number(c["financing_bps_per_year"], "FINANCING_BPS", low=0, high=100000)
+    if p["gross"] > 1.0 and "execution" in spec and "financing_bps_per_year" not in c:
+        raise TemperError("FINANCING_BPS_REQUIRED: gross above 1 needs a declared "
+                          "financing_bps_per_year")
     e = spec["evaluation"]
     need(isinstance(e, dict), "EVALUATION")
     need(set(e) <= {"annualization", "risk_free_rate", "trials", "trial_sharpe_sd"}, "EVALUATION")
@@ -136,6 +193,9 @@ def validate_spec(spec):
         need(isinstance(pit["available_at"], str) and TERM.fullmatch(pit["available_at"]), "POINT_IN_TIME_COLUMN")
     else:
         need(pit["available_at"] is None, "POINT_IN_TIME_FIELDS")
+    if "execution" in spec:
+        ex = exact(spec["execution"], {"signal_lag_dates"}, "EXECUTION")
+        integer(ex["signal_lag_dates"], "EXECUTION_LAG", low=0, high=10)
     if spec["notes"] is not None:
         text(spec["notes"], "NOTES", limit=8000)
     return spec

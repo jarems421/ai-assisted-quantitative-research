@@ -49,7 +49,7 @@ class SchemaTests(unittest.TestCase):
     def test_new_modules_register_every_schema(self):
         root = Path(__file__).resolve().parents[1] / "src" / "research" / "lab_v1"
         found = K.unregistered_schemas([root / "programme.py", root / "adaptive.py",
-                                        root / "contracts_v003.py"])
+                                        root / "anchor.py", root / "contracts_v003.py"])
         self.assertEqual(found, {})
 
 

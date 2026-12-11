@@ -109,11 +109,30 @@ def _software():
 
 
 def _limitations(spec, analysis):
-    out = ["A backtest is a historical simulation, not a forecast or an investable result.",
-           "Fixed equal weights, no intraperiod drift, no borrow-locate model and no capacity model are applied.",
-           "Survivorship, delisting, corporate-action and exact execution-price certification are not provided.",
-           "The deflated Sharpe ratio is an approximation; PBO is not computed.",
-           "No investment or downstream action is authorised."]
+    execution = analysis.get("execution") or {}
+    stress = analysis.get("cost_sensitivity") or {}
+    out = ["A backtest is a historical simulation, not a forecast or an investable result."]
+    if execution.get("declared"):
+        out.append(f"The signal is traded {execution.get('signal_lag_dates')} panel date(s) "
+                   "after it is observed.")
+    else:
+        out.append("The execution lag is not declared. The historical same-close convention is "
+                   "used and the result cannot be treated as net performance.")
+    out.append(f"Return basis: {analysis.get('return_basis')}. PRICE_ONLY excludes distributions; "
+               "TOTAL_RETURN relies on the supplied adjusted-price column.")
+    out.append(f"Cost basis: {analysis.get('cost_basis')}. The constant cost is declared, not "
+               "calibrated to actual executions.")
+    out.append("Delisting returns are applied only from a declared terminal return; a held name "
+               "without one refuses the run.")
+    if stress.get("break_even_multiplier") is not None:
+        out.append(f"Break-even cost multiplier: {stress['break_even_multiplier']:.4g}.")
+    if stress.get("cost_sensitive"):
+        out.append("The strategy is profitable at 1x cost but not at the 2x gate; it is not "
+                   "eligible for selection.")
+    out.append("Capacity remains UNKNOWN: no volume, participation or borrow-locate input is "
+               "declared.")
+    out.append("The deflated Sharpe ratio is an approximation; PBO is not computed.")
+    out.append("No investment or downstream action is authorised.")
     if spec["fixture"] == "SYNTHETIC":
         out.append("The dataset is synthetic; no market claim follows.")
     if spec["fixture"] == "RETROSPECTIVE":
@@ -200,7 +219,13 @@ def markdown(result):
            f"**Question.** {result['question']}", "",
            f"**Classification.** `{result['classification']}`  ",
            f"**Evidential status.** `{result['evidential_status']}`  ",
-           f"**Fixture.** `{result['fixture']}`", "",
+           f"**Fixture.** `{result['fixture']}`  ",
+           f"**Execution lag.** `{m['execution']['signal_lag_dates']}` panel dates "
+           f"({'declared' if m['execution']['declared'] else 'legacy same-close'})  ",
+           f"**Return basis.** `{m['return_basis']}`  ",
+           f"**Cost basis.** `{m['cost_basis']}`  ",
+           f"**Break-even cost multiplier.** {_fmt(m['cost_sensitivity']['break_even_multiplier'])}  ",
+           f"**Net return at 2x cost.** {_fmt(m['cost_sensitivity']['multipliers']['2'])}", "",
            "| Metric | Value |", "|---|---:|",
            f"| Total net return | {_fmt(m['total_return'])} |",
            f"| CAGR | {_fmt(m['cagr'])} |",
@@ -210,6 +235,7 @@ def markdown(result):
            f"| Maximum drawdown | {_fmt(m['max_drawdown'])} |",
            f"| Hit rate | {_fmt(m['hit_rate'])} |",
            f"| Deflated Sharpe | {_fmt(m['deflated_sharpe']['dsr'])} |",
+           f"| Side-aware reference | {m['benchmark'].get('side_aware', {}).get('kind', '—')} |",
            "", f"Days {m['days']}; rebalances {a['rebalances']}; mean turnover {_fmt(m['turnover_per_rebalance'])}; "
                f"mean gross exposure {_fmt(m['gross_exposure_mean'])}.", "",
            "## Limitations", ""] + [f"- {x}" for x in result["limitations"]] + [

@@ -1,5 +1,16 @@
 # Repository instructions
 
+## V1 implementation programme, wave 2: anchor, status, providers, inference, ML, Temper (2026-12-11)
+
+- `reports/v1_implementation_final/ACCEPTANCE_WAVE2.md` is the wave record. WP-02, WP-03, WP-09, WP-10, WP-13, WP-14 and WP-15 are implemented and tested; 16 work packages remain open. Synthetic fixtures only.
+- `lab_v1/anchor.py` is the only run anchor. Content, chain and authenticity are separate verdicts; only all three are `ANCHORED`, and an unsigned run is `UNANCHORED`, never verified. The key and trust file live outside the run tree. HMAC proves key possession, not human identity. The conductor does not seal an anchor yet. Do not add a second anchor form.
+- `campaign.status` re-derives the summary from the plan, ledger, stage results, PBO body, confirmation and handoff. Do not weaken it to a count comparison. It does not consume the anchor yet.
+- `intelligence_v1/provider_registry_v2.py` and `provider_budget_v2.py` are the V002 provider path; the V001 path is not migrated. A model entry carries a source URL, access date and verification state; an unverified price cannot route. The spend ledger is cross-process, reservations are never released, and a live transport is unexercised. No live call or credential is authorised.
+- `lab_v1/inference_v2.py` is the EWC estimator with a 36-period floor, a persistence gate and an MDE; it refuses outside its domain. Whetstone and selection still use the old estimator until WP-17. Do not tune the gate to produce a result.
+- Whetstone V002 is opt-in through `WHETSTONE_EVALUATION_SPEC_V002`; V001 specs and frozen results are untouched. The conductor still builds V001 specs. Temper V002 adds optional fields; V001 defaults and the Battle bridge are unchanged.
+- New tests: `tests/test_run_anchor_v1.py`, `test_status_rederivation_v1.py`, `test_provider_registry_v2.py`, `test_provider_budget_v2.py`, `test_inference_v2.py`, `test_whetstone_v2.py`, `test_temper_v2.py`, reviewed in `tests/offline_inventory.json` (146 entries).
+- No readiness criterion is upgraded. The audit's 0 PASS / 17 PARTIAL / 1 EXTERNALLY BLOCKED remains current until WP-24.
+
 ## V1 implementation programme: contracts, programme registry, adaptive children (2026-12-11)
 
 - `reports/v1_implementation_final/` is the implementation package. `PROGRAMME_STATE.md` is the resume entry point, `MASTER_IMPLEMENTATION_REGISTER.md` is the work-package and finding status, and `PHASE_ZERO_AMENDMENTS.md` freezes the Phase Zero decisions. The audit package `reports/final_v1_audit/` stays unchanged as evidence.
