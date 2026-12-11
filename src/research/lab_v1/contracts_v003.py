@@ -94,7 +94,7 @@ _register(Schema(
     required={"schema": STR, "run_id": STR, "original_plan_sha256": STR, "completed": LIST,
               "remaining": LIST, "trials_spent": INT, "exposure_state": STR,
               "blockers": LIST, "resume_allowed": BOOL},
-    optional={"reasons": DICT, "authorises": LIST},
+    optional={"reasons": DICT, "stage_runs_spent": INT, "authorises": LIST},
     enums={"exposure_state": {"NONE", "RESERVED", "ACCESSED", "RELEASED"}},
     purpose="A verified resume contract. It changes nothing by itself."))
 
@@ -235,7 +235,12 @@ def atomic_write_once(path, raw):
             return False
         refuse("WRITE_EXISTS", path.name)
     try:
-        os.write(handle, raw)
+        view = memoryview(raw)
+        while view:
+            written = os.write(handle, view)
+            if written <= 0:
+                refuse("WRITE_PARTIAL", path.name)
+            view = view[written:]
         os.fsync(handle)
     except BaseException:
         os.close(handle)

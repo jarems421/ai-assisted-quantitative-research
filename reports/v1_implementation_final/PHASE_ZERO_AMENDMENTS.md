@@ -38,7 +38,9 @@ The pathway is:
    `WITHIN_PROGRAMME`. Anything else gives `OWNER_APPROVAL`.
 8. Execute through `campaign.run`. The campaign conductor is still the only runner.
 9. The driver registers the child in the programme and records `COMPLETE`. The child is
-   appended as `ADAPTIVE_DECLARED` before the run and `ADAPTIVE_EXECUTED` after it.
+   appended as `ADAPTIVE_DECLARED` before the run and `ADAPTIVE_EXECUTED` after it. One
+   child id is one declaration: a second `ADAPTIVE_DECLARED` for an existing id is
+   refused, so the executed flag and the child budget cannot be reset.
 10. Trial accounting keeps the parent and the child. The child's ledger is its own count;
     the programme journal carries both runs. The programme does not reset a count.
 
@@ -95,6 +97,10 @@ resume needs the untouched panel.
 `OPERATIONAL_FAILURE` all leave the exposure `ACCESSED`. A rejected or crashed
 confirmation cannot be retried on the same panel.
 
+One panel has one outcome. `record_confirmation` refuses a second row once the outcome
+is no longer `PENDING`, so a `REJECTED` result cannot be appended over with `CONFIRMED`.
+The adverse outcome is part of the programme record and cannot be rewritten.
+
 **Atomicity.** The journal append takes a create-once directory lock, re-reads and
 verifies the chain, then writes and fsyncs one row. A crash leaves a lock that a human
 reconciles; software never removes a lock. Two processes cannot both write row `n`.
@@ -121,18 +127,21 @@ directory and repeated the whole plan.
 - that a stage which passed is followed by the next stage, so a torn stage is not called
   complete;
 - that a stage which stopped by design is complete with a negative result;
-- the spent trial count from the ledger;
+- the spent trial count and the spent stage-run count from the ledger, kept as two
+  units because they are not interchangeable;
 - the confirmation exposure state;
-- that no confirmation record already exists.
+- that no confirmation record already exists;
+- that the attempt has not already been resumed.
 
 `programme.resume_run` builds a new manifest beside the original, so every relative
 dataset, spec and programme path keeps its approved meaning. It:
 
 - keeps only the verified-remaining experiments;
 - writes a new campaign id with an attempt suffix;
-- sets `max_stage_runs` to the original ceiling minus the spent runs;
-- records `resume` with the original plan hash, the completed ids, the inherited trial
-  count and the attempt number;
+- sets `max_stage_runs` to the original ceiling minus the spent **stage runs**, and
+  carries the inherited **trial** count separately;
+- records `resume` with the original plan hash, the completed ids, both inherited counts
+  and the attempt number;
 - drops the confirmation when the exposure is `ACCESSED`;
 - declares `RESUME_DECLARED`, releases an untouched reservation, and runs through the
   conductor.
@@ -143,9 +152,10 @@ keeps both ledgers' counts with the inherited count named.
 
 **Acceptance.** `test_verified_resume_does_not_repeat_completed_work` simulates a host
 failure after seven stage runs, verifies that at least one investigation is complete,
-resumes, and asserts that the new run executes only the remaining ids. Scale acceptance
-at 10 and 100 experiments is **not yet run**; only the three-experiment demonstration is
-recorded.
+resumes, and asserts that the new run executes only the remaining ids. The same test
+forges a `completed: []` block and confirms `campaign._validate` refuses it, then
+confirms that a second resume of the attempt is refused. Scale acceptance at 10 and 100
+experiments is **not yet run**; only the three-experiment demonstration is recorded.
 
 ## 4.4 Intelligence evaluation protocol
 
@@ -302,3 +312,7 @@ work package and the exact scope of this wave. The audit's own register stays un
 Every output keeps `authorises: []`. This wave adds no provider call, no real dataset,
 no human review, no capital and no market claim. Synthetic fixtures only. The programme
 registry and the adaptive executor are engineering evidence, not scientific evidence.
+
+One qualification remains: the `programme` block is optional. A campaign without it runs
+and keeps no programme record. WP-20 must make the block mandatory at the front door;
+the current register states this against S09-F02.

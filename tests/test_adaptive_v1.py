@@ -127,6 +127,9 @@ class AdaptiveTests(unittest.TestCase):
         self.assertTrue(state["children"]["CH-1"]["executed"])
         child = next(row for row in state["runs"].values() if row["run_id"] == "CH-1")
         self.assertEqual(child["status"], "COMPLETE")
+        with self.assertRaisesRegex(LabError, "ADAPTIVE_CHILD_EXISTS"):
+            AD.execute(self.programme, card["manifest"],
+                       self.home / "children" / "CH-1-duplicate", "TEST", authorised=True)
         parent_after = json.loads(
             (self.home / "run" / "summary.json").read_text(encoding="utf-8"))
         self.assertEqual(parent_before["plan_sha256"], parent_after["plan_sha256"])

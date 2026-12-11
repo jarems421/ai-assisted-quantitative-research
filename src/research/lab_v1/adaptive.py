@@ -181,6 +181,12 @@ def compile(programme_root, run_id, experiment_id, *, child_id, dimension, chang
     authority = "WITHIN_PROGRAMME" if fits else "OWNER_APPROVAL"
     parent_manifest = read_json(parent_manifest_path)
     confirmation = parent_manifest.get("rules", {}).get("confirmation") or {}
+    confirmation_sha = None
+    if confirmation.get("manifest"):
+        conf_path = Path(confirmation["manifest"])
+        if not conf_path.is_absolute():
+            conf_path = (base / conf_path).resolve()
+        confirmation_sha = read_json(conf_path)["sha256"]
     proposal = A.propose(
         view["parent"], view["diagnosis"], [variant],
         budget=A.budget(max_children=max(1, len(used) + 1),
@@ -189,8 +195,8 @@ def compile(programme_root, run_id, experiment_id, *, child_id, dimension, chang
         children_so_far=[{"variant_id": item.get("variant_id"), "trials_declared": 1}
                          for item in used],
         ledger_trials=0, child_dataset_sha256=parent_manifest["dataset"]["sha256"],
-        confirmation=({"dataset_sha256": confirmation.get("sha256")}
-                      if confirmation.get("sha256") else None),
+        confirmation=(({"dataset_sha256": confirmation_sha})
+                      if confirmation_sha else None),
         note="One declared dimension, executed through the Lab conductor.")
     if proposal["status"] != "PROPOSED":
         raise LabError("ADAPTIVE_PROPOSAL_REFUSED: " + ",".join(proposal["reasons"]))
@@ -220,7 +226,7 @@ def compile(programme_root, run_id, experiment_id, *, child_id, dimension, chang
     K.atomic_write_once(manifest_path,
                         (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
     checked = C.check(manifest_path)
-    card = {"schema": "ADAPTIVE_CHILD_V001", "child_id": child_id,
+    card = {"schema": PR.ADAPTIVE_SCHEMA, "child_id": child_id,
             "programme_id": state["declaration"]["programme_id"],
             "parent_run_id": run_id, "parent_experiment_id": experiment_id,
             "parent_plan_sha256": run["plan_sha256"],
@@ -234,8 +240,7 @@ def compile(programme_root, run_id, experiment_id, *, child_id, dimension, chang
             "authority": {"kind": authority,
                           "dimensions": list((declared or {}).get("dimensions") or []),
                           "programme_id": state["declaration"]["programme_id"]},
-            "budget": {"stage_runs": checked["reservation"]["stage_runs"],
-                       "trials_reserved": checked["reservation"]["stage_runs"]},
+            "budget": {"stage_runs": checked["reservation"]["stage_runs"]},
             "created_at": _now(), "authorises": []}
     return {"card": card, "manifest": str(manifest_path), "checked": checked,
             "child": child, "proposal": proposal}
@@ -248,6 +253,9 @@ def execute(programme_root, manifest_path, out, owner, *, approval=None, authori
     block = manifest.get("adaptive") or {}
     need(block, "ADAPTIVE_MANIFEST")
     checked = C.check(manifest_path)
+    state = PR.load(programme_root)
+    need(block["child_id"] not in state["children"],
+         "ADAPTIVE_CHILD_EXISTS: one child id is one declaration")
     authority = block["authority"]
     if authority == "OWNER_APPROVAL":
         need(approval == checked["plan_sha256"],
@@ -255,7 +263,6 @@ def execute(programme_root, manifest_path, out, owner, *, approval=None, authori
     else:
         need(authorised is True, "ADAPTIVE_NOT_AUTHORISED: bounded authority needs the "
                                  "programme's explicit go-ahead")
-        state = PR.load(programme_root)
         declared = state["declaration"].get("adaptation_authority") or {}
         used = [item for item in state["children"].values() if item.get("executed")]
         need(block["dimension"] in (declared.get("dimensions") or []),

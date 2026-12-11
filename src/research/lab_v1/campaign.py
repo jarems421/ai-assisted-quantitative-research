@@ -258,17 +258,38 @@ def _validate(manifest, base):
     if resume is not None:
         need(isinstance(resume, dict) and set(resume) <= {
             "run_id", "original_plan_sha256", "completed", "inherited_trials",
-            "attempt", "confirmation_available"}, "RESUME")
+            "stage_runs_inherited", "attempt", "confirmation_available"}, "RESUME")
         _text(resume.get("run_id"), "RESUME_RUN", 64)
         need(isinstance(resume.get("original_plan_sha256"), str)
              and len(resume["original_plan_sha256"]) == 64, "RESUME_PLAN")
         need(isinstance(resume.get("completed"), list), "RESUME_COMPLETED")
         need(type(resume.get("inherited_trials")) is int
              and resume["inherited_trials"] >= 0, "RESUME_TRIALS")
+        need(type(resume.get("stage_runs_inherited")) is int
+             and resume["stage_runs_inherited"] >= 0, "RESUME_STAGE_RUNS")
         need(type(resume.get("attempt")) is int and resume["attempt"] >= 1, "RESUME_ATTEMPT")
         need(type(resume.get("confirmation_available")) is bool, "RESUME_CONFIRMATION")
         if not resume["confirmation_available"]:
             need("confirmation" not in rules, "RESUME_CONFIRMATION_RETAINED")
+        # A resume block is a claim about a real verified attempt. The registry
+        # re-derives the plan, the completed set, the remaining set and both
+        # spent counters; a hand-written block cannot name its own truth.
+        need(programme is not None, "RESUME_UNBOUND")
+        from . import programme as PR
+        contract = PR.resume_contract(programme["_root"], resume["run_id"],
+                                      for_run=manifest["campaign_id"])
+        need(contract["original_plan_sha256"] == resume["original_plan_sha256"],
+             "RESUME_PLAN_MISMATCH")
+        need(sorted(contract["completed"]) == sorted(resume["completed"]),
+             "RESUME_COMPLETED_MISMATCH")
+        need(sorted(row["id"] for row in experiments) == sorted(contract["remaining"]),
+             "RESUME_REMAINING_MISMATCH")
+        need(int(resume["inherited_trials"]) == contract["trials_spent"],
+             "RESUME_TRIALS_MISMATCH")
+        need(int(resume["stage_runs_inherited"]) == contract["stage_runs_spent"],
+             "RESUME_STAGE_RUNS_MISMATCH")
+        need(not contract["blockers"],
+             "RESUME_REFUSED:" + ",".join(contract["blockers"]))
     adaptive = manifest.get("adaptive")
     if adaptive is not None:
         need(isinstance(adaptive, dict) and set(adaptive) == {
@@ -339,7 +360,7 @@ def _plan_value(manifest):
     if manifest.get("resume") is not None:
         value["resume"] = {key: manifest["resume"][key] for key in
                            ("run_id", "original_plan_sha256", "completed", "inherited_trials",
-                            "attempt", "confirmation_available")}
+                            "stage_runs_inherited", "attempt", "confirmation_available")}
     if manifest.get("adaptive") is not None:
         value["adaptive"] = {key: manifest["adaptive"][key] for key in
                              ("child_id", "parent_run_id", "parent_experiment_id",

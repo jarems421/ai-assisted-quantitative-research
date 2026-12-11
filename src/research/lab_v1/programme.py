@@ -35,7 +35,6 @@ from . import ledger as L
 
 SCHEMA = "RESEARCH_PROGRAMME_V001"
 JOURNAL_SCHEMA = "PROGRAMME_JOURNAL_V001"
-EXPOSURE_SCHEMA = "CONFIRMATION_EXPOSURE_V001"
 RESUME_SCHEMA = "PROGRAMME_RESUME_V001"
 ADAPTIVE_SCHEMA = "ADAPTIVE_CHILD_V001"
 
@@ -309,7 +308,12 @@ def _state(root):
             if exposure and exposure["state"] == "RESERVED":
                 exposure["state"] = "RELEASED"
         elif kind == "ADAPTIVE_DECLARED":
-            children[body["child_id"]] = {**body, "executed": False}
+            # A duplicate declaration must not erase an execution already
+            # recorded. The executor refuses the duplicate; this keeps a
+            # hand-written journal from rewriting the flag.
+            previous = children.get(body["child_id"], {})
+            children[body["child_id"]] = {**body,
+                                          "executed": bool(previous.get("executed"))}
         elif kind == "ADAPTIVE_EXECUTED":
             if body["child_id"] in children:
                 children[body["child_id"]]["executed"] = True
@@ -361,6 +365,8 @@ def register_run(root, *, run_id, campaign_id, plan_sha256, output_root, manifes
              "PROGRAMME_CONFIRMATION_HASH")
     state = load(root)
     need(run_id not in state["runs"], "PROGRAMME_RUN_EXISTS")
+    if resume_of is not None:
+        need(resume_of in state["runs"], "PROGRAMME_RESUME_UNKNOWN")
     for run in state["runs"].values():
         if run["plan_sha256"] == plan_sha256 and run["run_id"] != resume_of:
             raise LabError(f"PROGRAMME_PLAN_REUSED: {run['run_id']}")
@@ -440,6 +446,10 @@ def record_confirmation(root, run_id, status, basis=None):
                      if item["run_id"] == run_id), None)
     need(exposure is not None, "PROGRAMME_CONFIRMATION_UNBOUND")
     need(exposure["state"] == "ACCESSED", "PROGRAMME_CONFIRMATION_NOT_ACCESSED")
+    # One outcome per panel. A later row must never replace a rejection with a
+    # confirmation, or the other way round.
+    need(exposure["outcome"] == "PENDING",
+         f"PROGRAMME_CONFIRMATION_RECORDED: {exposure['outcome']}")
     append(root, "CONFIRMATION_RECORDED",
            {"exposure_id": exposure["exposure_id"], "run_id": run_id,
             "status": status, "basis": basis})
@@ -451,9 +461,9 @@ def _verified_completion(out, plan):
     from . import campaign as C
     out = Path(out)
     ledger = L.Ledger(out / "trials.jsonl")
-    rows = ledger.load()
+    ledger_rows = ledger.load()
     by_experiment = {}
-    for row in rows:
+    for row in ledger_rows:
         record = row["record"]
         by_experiment.setdefault(record["experiment_id"], []).append(record)
     completed, remaining, reason = [], [], {}
@@ -504,10 +514,14 @@ def _verified_completion(out, plan):
         else:
             remaining.append(identifier)
             reason[identifier] = detail
-    return completed, remaining, reason, ledger.count(plan["campaign_id"])["configurations"]
+    # A configuration is a trial; a ledger row is one stage-run invocation,
+    # including a tuning search and each cost variant. The two units are not
+    # interchangeable, so both are returned and spent separately.
+    return (completed, remaining, reason,
+            ledger.count(plan["campaign_id"])["configurations"], len(ledger_rows))
 
 
-def resume_contract(root, run_id):
+def resume_contract(root, run_id, *, for_run=None):
     """What a resume may keep, what it must run, and what it must not touch."""
     state = load(root)
     run = state["runs"].get(run_id)
@@ -517,8 +531,9 @@ def resume_contract(root, run_id):
     plan_path = out / "plan.json"
     if not plan_path.is_file():
         blockers.append("PLAN_MISSING")
-        return {"schema": RESUME_SCHEMA, "run_id": run_id, "original_plan_sha256":
+        return {"schema": RESUME_SCHEMA, "run_id": run_id,                 "original_plan_sha256":
                 run["plan_sha256"], "completed": [], "remaining": [], "trials_spent": 0,
+                "stage_runs_spent": 0,
                 "exposure_state": _exposure_state(state, run_id), "blockers": blockers,
                 "resume_allowed": False, "authorises": []}
     plan = read_json(plan_path)
@@ -526,7 +541,10 @@ def resume_contract(root, run_id):
             if key not in {"plan_sha256", "owner", "created_at_utc"}}
     if digest(body) != run["plan_sha256"]:
         blockers.append("PLAN_CONTENT_CHANGED")
-    completed, remaining, reason, spent = _verified_completion(out, plan)
+    completed, remaining, reason, spent, stage_runs = _verified_completion(out, plan)
+    declared = [row for row in state["resumes"] if row["run_id"] == run_id]
+    if declared and not any(row.get("new_run_id") == for_run for row in declared):
+        blockers.append("ALREADY_RESUMED")
     if run["status"] == "COMPLETE":
         blockers.append("ALREADY_COMPLETE")
     elif run["status"] not in {"RUNNING", "RESUMED", "ABANDONED"}:
@@ -539,6 +557,7 @@ def resume_contract(root, run_id):
         "schema": RESUME_SCHEMA, "run_id": run_id,
         "original_plan_sha256": run["plan_sha256"], "completed": completed,
         "remaining": remaining, "trials_spent": spent,
+        "stage_runs_spent": stage_runs,
         "exposure_state": _exposure_state(state, run_id),
         "blockers": sorted(set(blockers)), "resume_allowed": not blockers,
         "reasons": reason, "authorises": []})
@@ -588,7 +607,9 @@ def resume_run(root, run_id, out, owner, *, campaign_id=None):
     value["programme"] = {key: value["programme"][key] for key in ("root", "programme_id")}
     value["rules"]["max_experiments"] = len(experiments)
     spent = contract["trials_spent"]
-    value["rules"]["max_stage_runs"] = max(int(original["rules"]["max_stage_runs"]) - spent, 1)
+    stage_runs_spent = contract["stage_runs_spent"]
+    value["rules"]["max_stage_runs"] = max(
+        int(original["rules"]["max_stage_runs"]) - stage_runs_spent, 1)
     value["rules"].pop("battle", None)
     confirmation_available = contract["exposure_state"] != "ACCESSED"
     if not confirmation_available:
@@ -597,6 +618,7 @@ def resume_run(root, run_id, out, owner, *, campaign_id=None):
     # spec and programme path keeps exactly the meaning it had at approval.
     value["resume"] = {"run_id": run_id, "original_plan_sha256": run["plan_sha256"],
                        "completed": contract["completed"], "inherited_trials": spent,
+                       "stage_runs_inherited": stage_runs_spent,
                        "attempt": attempt, "confirmation_available": confirmation_available}
     out = Path(out)
     manifest_path = base / f"resume-{attempt}.json"

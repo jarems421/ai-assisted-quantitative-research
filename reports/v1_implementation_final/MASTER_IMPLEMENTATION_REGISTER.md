@@ -21,11 +21,12 @@ capital or market claim.
 | WP | Wave | Scope | Resolves | Status | Evidence or blocker |
 | --- | --- | --- | --- | --- | --- |
 | WP-00 | 0 | Schema registry, canonical hash, refusals, safe paths, create-once write | Cross-cutting | `IMPLEMENTED_TESTED` | `tests/test_contracts_v003.py`, 12 tests |
-| WP-01 | 1 | Programme registry, confirmation exposure, verified resume | S09-F02, S13-F02, S14-F03, S12-F04/F06/F10 | `IMPLEMENTED_TESTED` | `tests/test_programme_v1.py`, 10 tests; CLI verbs belong to WP-20 |
+| WP-01 | 1 | Programme registry, confirmation exposure, verified resume | S09-F02, S13-F02, S14-F03, S12-F04/F06/F10 | `IMPLEMENTED_TESTED` | `tests/test_programme_v1.py`, 11 tests; CLI verbs belong to WP-20 |
 | PZ-01 | 1 | Adaptive child compiles and executes (Phase Zero 4.1) | New requirement | `IMPLEMENTED_TESTED` (MODEL only) | `tests/test_adaptive_v1.py`, 4 tests; MEASUREMENT and COST compilers refused |
 | PZ-02 | 1 | Confirmation consumption by content (Phase Zero 4.2) | New requirement | `IMPLEMENTED_TESTED` | `test_confirmation_copy_is_the_same_panel`, `test_consumption_survives_a_rejection` |
 | PZ-03 | 1 | Verified resume of an interrupted run (Phase Zero 4.3) | S12-F10 | `IMPLEMENTED_TESTED` (3 experiments) | `test_verified_resume_does_not_repeat_completed_work`; 10/100 scale not run |
 | WP-02 | 1 | Run anchor | S13-F01, C3-F01 | `NOT_STARTED` | Design frozen in the audit specification |
+| WP-20 (binding) | 3 | Make the programme block mandatory at the front door | S09-F02 residue | `NOT_STARTED` | The only accepted qualification of the S09-F02 disposition |
 | WP-03 | 1 | Status re-derivation | C3-F01, S12-F05/F08 | `NOT_STARTED` | Depends on WP-02 |
 | WP-04 | 3 | Claim grade and programme error control | S09-F10, C2 | `SPECIFIED` | Phase Zero 4.5 |
 | WP-05 | 2 | Scout handoff V002 | S01A-F01/F09, S04-F01/F04, S12-F01/F02/F07 | `NOT_STARTED` | Contract in the audit specification |
@@ -53,7 +54,7 @@ capital or market claim.
 
 | Finding | Severity | Original failure | Correction | Test | Status |
 | --- | --- | --- | --- | --- | --- |
-| S09-F02 | Critical | A second campaign reset the trial count and could re-use a confirmation panel | A programme journal counts every attempt; a plan hash is one-use; a panel is one-use | `test_plan_reuse_is_refused`, `test_consumption_survives_a_rejection` | `IMPLEMENTED` |
+| S09-F02 | Critical | A second campaign reset the trial count and could re-use a confirmation panel | A programme journal counts every attempt; a plan hash is one-use; a panel is one-use | `test_plan_reuse_is_refused`, `test_consumption_survives_a_rejection`, `test_second_confirmation_record_is_refused` | `IMPLEMENTED` for a programme-bound campaign; an unbound campaign is still possible until WP-20 |
 | S13-F02 | Critical | No programme-level identity or attempt history | Create-once declaration plus hash-chained journal | `test_journal_is_hash_chained` | `IMPLEMENTED` |
 | S14-F03 | High | A failed attempt could disappear from the record | `RUN_ABANDONED` and `RUN_FINISHED` stay in the journal; state re-derives them | `test_abandoned_attempt_remains_visible` | `IMPLEMENTED` |
 | S12-F04 | High | No resume; the whole plan was repeated | Verified resume contract and a new attempt with an immutable link | `test_verified_resume_does_not_repeat_completed_work` | `IMPLEMENTED` |
@@ -63,6 +64,28 @@ capital or market claim.
 `IMPLEMENTED` here means the code and the named tests exist. Independent verification is
 scheduled in the final challenge programme (WP-24). No finding is marked `VERIFIED` in
 this wave.
+
+## Independent audit of this wave
+
+The wave was reviewed by a separate auditor after the first commit. It reproduced four
+integrity failures. All four are corrected and each has a regression test:
+
+| Defect | Failure | Correction | Test |
+| --- | --- | --- | --- |
+| Confirmation rewrite | A second `CONFIRMATION_RECORDED` row could replace `REJECTED` with `CONFIRMED` | `record_confirmation` refuses a non-`PENDING` outcome | `test_second_confirmation_record_is_refused` |
+| Repeated resume | A second resume repeated the remaining investigations | `resume_contract` refuses `ALREADY_RESUMED` unless the declared child is the one being validated | inside `test_verified_resume_does_not_repeat_completed_work` |
+| Forged resume | A hand-written `completed: []` block was accepted | `campaign._validate` re-derives the plan, completed set, remaining set and both spent counters from the registry | inside `test_verified_resume_does_not_repeat_completed_work` |
+| Child re-declaration | A duplicate `ADAPTIVE_DECLARED` reset the executed flag and the child budget | `adaptive.execute` refuses an existing child id; `_state` never clears an executed flag | inside `test_failed_parent_produces_an_executing_child` |
+
+Two further corrections: resume spending now uses stage-run invocations for the
+`max_stage_runs` ceiling and trial configurations for the inherited trial count, because
+the two units differ; `atomic_write_once` loops on a short write instead of assuming one
+`os.write` commits every byte.
+
+Remaining audit gap, accepted as a qualification rather than fixed: the programme block
+is still optional. Making it mandatory is a front-door change (WP-20), and forcing it now
+would break historical campaigns that the brief requires to stay reproducible. The
+register and acceptance record state the qualification.
 
 ## New requirements
 

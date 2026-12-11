@@ -117,6 +117,17 @@ class ProgrammeTests(unittest.TestCase):
         with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_REUSED"):
             self.register(home, "R-C", "c" * 64, observed, dataset_sha)
 
+    def test_second_confirmation_record_is_refused(self):
+        home = self.home("twice")
+        observed, dataset_sha = self.observation(home)
+        self.register(home, "R-1", "a" * 64, observed, dataset_sha)
+        PR.access_confirmation(home / "programme", "R-1", observed)
+        PR.record_confirmation(home / "programme", "R-1", "REJECTED")
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_RECORDED"):
+            PR.record_confirmation(home / "programme", "R-1", "CONFIRMED")
+        outcome = next(item for item in PR.load(home / "programme")["exposures"].values())
+        self.assertEqual(outcome["outcome"], "REJECTED")
+
     def test_journal_is_hash_chained(self):
         home = self.home("tamper")
         self.register(home, "R-1", "a" * 64)
@@ -165,6 +176,18 @@ class ProgrammeTests(unittest.TestCase):
         self.assertTrue(contract["resume_allowed"], contract["blockers"])
         self.assertGreaterEqual(len(contract["completed"]), 1)
         self.assertGreaterEqual(len(contract["remaining"]), 1)
+        self.assertGreaterEqual(contract["stage_runs_spent"], 1)
+        forged = json.loads(manifest.read_text(encoding="utf-8"))
+        forged["campaign_id"] = "PRG-CRASH-001-FORGED"
+        forged["resume"] = {"run_id": "PRG-CRASH-001",
+                            "original_plan_sha256": contract["original_plan_sha256"],
+                            "completed": [], "inherited_trials": 0,
+                            "stage_runs_inherited": 0, "attempt": 1,
+                            "confirmation_available": True}
+        (home / "forged.json").write_text(
+            json.dumps(forged, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "RESUME_COMPLETED_MISMATCH"):
+            C.check(home / "forged.json")
         result = PR.resume_run(home / "programme", "PRG-CRASH-001",
                                home / "resume-run", "TEST")
         self.assertEqual(result["completed_before"], contract["completed"])
@@ -178,6 +201,9 @@ class ProgrammeTests(unittest.TestCase):
         resumed = [run for run in state["runs"].values() if run["run_id"] != "PRG-CRASH-001"]
         self.assertEqual(len(resumed), 1)
         self.assertEqual(resumed[0]["status"], "COMPLETE")
+        with self.assertRaisesRegex(LabError, "ALREADY_RESUMED"):
+            PR.resume_run(home / "programme", "PRG-CRASH-001",
+                          home / "resume-again", "TEST")
 
     def test_abandoned_attempt_remains_visible(self):
         home = self.home("abandon", campaign_id="PRG-ABANDON-001")

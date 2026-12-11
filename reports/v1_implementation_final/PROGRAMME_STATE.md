@@ -19,6 +19,7 @@ Last updated: 2026-12-11.
 | Specified, not implemented | 4.4, 4.5, 4.6, 4.7 |
 | Active subagents | None |
 | Failed tests | None in the recorded runs |
+| Independent audit | One auditor pass; four integrity defects reproduced, all corrected with tests (register section) |
 | External blockers | Provider credentials, licensed data, human review, real experiments |
 
 ## What exists now
@@ -61,6 +62,11 @@ Last updated: 2026-12-11.
   complete.
 - A manifest without these blocks behaves exactly as before. The existing lab tests are
   the regression evidence.
+- A resume block is not trusted. `campaign._validate` asks the registry to re-derive the
+  plan hash, the completed set, the remaining set and both spent counters, and refuses a
+  resume of an attempt that already has a resumed child.
+- A confirmation outcome is written once. A second `CONFIRMATION_RECORDED` row is refused,
+  so a rejection cannot be rewritten as a confirmation.
 
 ## Frozen contracts
 
@@ -93,12 +99,14 @@ Later work packages import these; they do not re-implement them.
 2. Resume is demonstrated at three experiments. The 10- and 100-experiment interruption
    cases are not run.
 3. The programme registry has no CLI verb yet. It is called through the conductor and the
-   tests. WP-20 owns the verbs.
+   tests. WP-20 owns the verbs, and WP-20 must also make the `programme` block mandatory;
+   an unbound manifest still runs unregistered.
 4. The run anchor (WP-02) does not exist. A self-consistent journal is tamper-evident, not
    authentic.
 5. `status` does not yet re-derive the programme rows. WP-03 owns that.
 6. The evaluation, error-control, discovery and Level A designs are specified only.
-7. No independent challenger has reviewed this wave.
+7. One independent auditor reviewed this wave and its four defects are corrected. The
+   broader final challenge programme (WP-24) has not run.
 
 ## How to resume
 
