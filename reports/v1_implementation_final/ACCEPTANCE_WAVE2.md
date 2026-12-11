@@ -154,8 +154,10 @@ that a method works on markets. Every output keeps `authorises: []`.
 
 ## Source commit
 
-The tested production and test source is that commit, named in the follow-up docs-only
-commit. Verify with:
+The tested production and test source is commit `ed2bc24`
+(`ed2bc249f24638bc5fd49da2457d7c27d577a9c7`). This line was added in the follow-up
+commit, which changes only this file and `PROGRAMME_STATE.md`; the production source is
+unchanged. Verify with:
 
 ```bash
 git log --oneline 0e404f4..development/v1-implementation
