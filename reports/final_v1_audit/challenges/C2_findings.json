@@ -1,0 +1,104 @@
+{
+  "challenger": "C2",
+  "targets": ["S06", "S09"],
+  "summary": "Core findings survive. The HAC failure is real (14.25% at T=60, 9.60% at T=250, not 0.07), but the 20.1% at T=24 iid is lag-dependent (16.1% at lag 8). EWC is the right fix and not over-engineered, with amendments: 36-period classification floor, nu >= overlap, MDE gate; measured size 5.0-7.3% (8.1% under MA(4) at 24). The block-bootstrap 15.5% is a two-sided p-value figure; the shipped positive-only classifier is 6.4% at T=60 and 14.2% at phi=0.9. S09-F01 is reproduced exactly (N=23, NULL approximation, DSR 0.9986, status VERIFIED), but the demo label survives under the correct N=3 accounting (DSR 0.9597); the record is invalid, and a weaker candidate would flip. PBO 6 blocks/20 splits has SE ~0.11: a precision and gate defect, not a CSCV error. R-04 through R-07 and R-09 should be PARTIAL. The largest missed issue is design: the demo's selection IC series is 38 periods and the confirmation 24; EWC power for IC 0.05 at 38 is ~15-18% and the MDE is 0.136. On EXP-C the verdict flips from HAC p=0.0358 to EWC p=0.0809.",
+  "verdicts": [
+    {
+      "claim": "The shipped HAC rejects a true null about 20% of the time at T=24 under iid.",
+      "verdict": "PARTLY TRUE",
+      "evidence": "VERIFIED-RUN, seed 424242, 4,000 reps: 16.08% at lag 8 (SE 0.0047). S06's own table spans 8.6-27.9% for lags 2-12; 20.1% is reproducible at a larger lag.",
+      "consequence": "The finding is stronger, not weaker, when stated as a free-lag sensitivity. The result record must name the lag; the headline must not be a single number."
+    },
+    {
+      "claim": "The shipped HAC rejects 25.8% at T=24, phi=0.6; 14.3% at T=60; 9.6% at T=250.",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: 24.75%, 14.25%, 9.60% (SE <=0.0068) at lag 8. The 250 figure is 0.0960, not the recorded 0.07; the test uses 200 draws and asserts <=0.10.",
+      "consequence": "The recorded 0.07 is false as a point estimate. Correct AGENTS.md, SCIENTIFIC_COMPLETION_V001 and READINESS; increase the calibration draws."
+    },
+    {
+      "claim": "EWC with nu=floor(0.4 T^(2/3)) and a t_nu reference holds size 5-7% for phi<=0.6 at T=24-250.",
+      "verdict": "PARTLY TRUE",
+      "evidence": "VERIFIED-RUN using the LLSS Eq. (10) cosine estimator: 5.05% (24, iid), 7.30% (24, phi=.6), 6.00% (60, phi=.6), 5.35% (120), 5.40% (250). MA(4) at T=24: 7.03% with nu=3, 8.10% with nu=4; T=60: 6.02%.",
+      "consequence": "EWC is still the best option, but 24 periods is marginal and the MA(4) case misses a 7.5% tolerance when nu covers the overlap. Raise the classification floor to 36 and record nu and the overlap."
+    },
+    {
+      "claim": "EWC fails at high persistence and needs a persistence gate.",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: 21.3% at T=60, phi=.9; 13.05% at T=250, phi=.9. A larger nu does not fix it (S06's table).",
+      "consequence": "Add UNRESOLVED_HIGH_PERSISTENCE at lag-1 >= 0.7; never call it NO_INCREMENTAL_SKILL."
+    },
+    {
+      "claim": "EWC power at T=60 is 0.25 for IC 0.05 (SD 0.15, phi 0.6).",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-RUN, 1,500 reps: 0.255; 0.127 for IC 0.03; 0.659 for IC 0.10. At T=250: 0.732 for 0.05.",
+      "consequence": "Every result needs an MDE; a 38-period selection series cannot detect a realistic 0.03-0.05 IC."
+    },
+    {
+      "claim": "The block bootstrap rejects 15.5% at T=60, phi=.6 and is worse than HAC.",
+      "verdict": "PARTLY TRUE",
+      "evidence": "VERIFIED-RUN with the repository's _block_means, 500 reps, L=8, 400 draws: 13.8% two-sided p-value at T=60; 9.2% at 250; 26.0% at phi=.9, 250. The shipped classifier also requires a positive mean, so its rate is 6.4% at 60, 4.8% at 250, 14.2% at phi=.9.",
+      "consequence": "The invalid p-value and the high-persistence failure justify removal from classification; the 15.5% headline overstates the positive-only classifier at T=60 and must be corrected."
+    },
+    {
+      "claim": "The confirmation uses the ledger count and the null approximation, not the selection accounting, and status does not detect it.",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: demo confirmation status CONFIRMED, trials 23, deflation_basis NULL_ESTIMATOR_APPROXIMATION, sigma 0.1730, DSR 0.9986; selection accounting trials 3, sigma 0.6558855700476542; campaign.status returns VERIFIED; the confirmation record omits trials, sigma, basis and DSR.",
+      "consequence": "This is a real scientific-integrity defect. Fix driver.py:237 and status, and write the evaluation block into LAB_CONFIRMATION_V002."
+    },
+    {
+      "claim": "The demo's CONFIRMED label is not a valid confirmation under the campaign's own rule.",
+      "verdict": "REFUTED",
+      "evidence": "VERIFIED-RUN: recomputing the confirmation DSR from its daily returns with N=3 and sigma=0.6559 gives 0.9597, above the 0.95 gate; the confirmation's Temper classification therefore passes. N=23 with the same sigma gives 0.0091, so the shipped N/sigma pair is incoherent, not merely lenient.",
+      "consequence": "State the consequence precisely: the label can rest on an undeclared, anti-conservative basis and is not reproducible from the record; this label survives by 0.0097, and a weaker candidate would flip. The severity remains CRITICAL."
+    },
+    {
+      "claim": "There is no programme registry; selection and confirmation panels can be reused across campaigns.",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-CODE: driver.py:270 write_confirmation is create-once per output directory; no record outside the directory names the panels. S09 reproduced a second campaign on the same panels returning CONFIRMED/VERIFIED.",
+      "consequence": "Add LAB_PROGRAMME_REGISTRY_V001 with cumulative N, pooled dispersion, panel one-use and a confirmation-attempt log."
+    },
+    {
+      "claim": "PBO uses 6 blocks and 20 splits; a 0.4 PBO is not distinguishable from 0.5.",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-CODE: campaign.py:481 PBO_BLOCKS=6; 48 common dates -> 8 per block -> 20 splits. Binomial SE at p=0.4 is sqrt(0.24/20)=0.110. The CSCV function itself is correct and matches the split-by-split reference.",
+      "consequence": "Use a dynamic even S (>=8, >=5 periods per block), report pbo_se, require >=160 common dates for confirmation, and cap maximum_pbo at 0.2 for confirmation."
+    },
+    {
+      "claim": "R-04, R-05, R-06, R-07 and R-09 should be PARTIAL.",
+      "verdict": "CONFIRMED",
+      "evidence": "VERIFIED-RUN/CODE: the DSR function is correct but the confirmation path uses a forbidden basis; PBO precision is weak; the ledger is campaign-scoped; the confirmation panel is reusable; R-09's shipped test over-rejects.",
+      "consequence": "Change the readiness record. R-07 passes its literal wording but not the programme-wide scientific claim; do not mark it FAIL, mark it PARTIAL and extend the criterion."
+    },
+    {
+      "claim": "The demo's IC series are long enough for the inference the system claims.",
+      "verdict": "REFUTED",
+      "evidence": "VERIFIED-RUN: demo selection Whetstone ic_periods=38 (4 folds of 10/10/10/8 dates); confirmation ic_periods=24 (6 folds of 4 dates). At T=38, phi=.6, EWC size 6.07% and power for IC 0.05 about 15-18%; MDE80 0.136. At T=24, MDE80 0.171.",
+      "consequence": "The 10-experiment pilot as specified cannot detect realistic effects; lengthen the selection window, pool more dates, or label every pilot result EXPLORATORY_UNDERPOWERED."
+    },
+    {
+      "claim": "The HAC-versus-EWC difference is academic on the repository's synthetic data.",
+      "verdict": "REFUTED",
+      "evidence": "VERIFIED-RUN: EXP-C's recorded IC series (mean 0.0424, 38 periods): HAC(3) t=2.18, p=0.0358, INCREMENTAL_SKILL_SUPPORTED; EWC nu=4 t=2.32, p=0.0809. Same data, different reference.",
+      "consequence": "The better test changes a current classification. The correct label is UNRESOLVED_UNDERPOWERED, which the vocabulary lacks."
+    }
+  ],
+  "recommendation_changes": [
+    "S06: replace the single 20.1% headline with 16.1% at lag 8 and a lag-sensitivity range (9.4-27.9% for lags 3-12); record the lag in every result.",
+    "S06: keep EWC, but raise the classification floor to 36 periods (24-35 descriptive), require nu >= horizon-1 and record nu; state size as 5.0-7.3% (8.1% under MA(4) at 24), not 5-7%.",
+    "S06: correct the block-bootstrap headline to 13.8% two-sided and 6.4% positive-only at T=60; remove it on the invalid p-value and the 14.2% high-persistence rate, not on 15.5%.",
+    "S09: keep F01 CRITICAL, but state that the demo label survives under N=3/sigma=0.6559 (DSR 0.9597); the defect is the record and status, and a weaker candidate would flip. N=23 with the same sigma gives 0.0091.",
+    "S09: make the declared experiment count the primary N for confirmation and the measured count a sensitivity; do not leave the convention as a selectable menu.",
+    "S09: add a programme-level error-control rule over confirmation attempts (Holm/Bonferroni or a pre-registered cap), not only cumulative N.",
+    "PBO: dynamic even S (>=8, >=5 periods per block), report pbo_se, require >=160 common dates for confirmation, cap maximum_pbo at 0.2 for confirmation and 0.5 absolute.",
+    "Pilot: add an IC-period and MDE gate; a selection fold set below 60 IC periods cannot support a confirmatory claim; print the MDE per experiment.",
+    "Readiness: mark R-04, R-05, R-06, R-07 and R-09 PARTIAL; extend R-07 with programme-level one-use rather than failing its literal wording.",
+    "Vocabulary: add UNRESOLVED_UNDERPOWERED and UNRESOLVED_HIGH_PERSISTENCE; neither may be reported as NO_INCREMENTAL_SKILL."
+  ],
+  "unresolved": [
+    "EWC size at 30-42 periods is interpolated; a 4,000-draw calibration at 30/36/42 is needed before fixing the 36-period floor.",
+    "All calibration is synthetic AR(1), MA(4), t(5) and GARCH; the real lag-1 and cross-sectional dependence must be measured on the licensed panel.",
+    "The programme-level alpha rule across K campaigns and multiple confirmed candidates is an owner decision, not yet specified.",
+    "Whether a pre-registered one-sided persistence t-test with an MDE is more powerful than the DSR on a 250-day confirmation needs a head-to-head power run.",
+    "The PBO bias-variance trade-off at S=8/12/16 was not simulated; the 0.11 SE at 20 splits is analytic."
+  ]
+}

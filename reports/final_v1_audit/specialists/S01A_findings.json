@@ -1,0 +1,605 @@
+{
+  "specialist": "S01A",
+  "title": "Scout and Forge: generation architecture",
+  "commit": "a9422d0b6e55dfe3fcd302d94da828923a8c18e1",
+  "summary": "The two-stage, measurement-first Scout is a real improvement over one-shot FORGE, but its central output is disconnected. The handoff's measurement plan is never copied into the Lab campaign; one caller-supplied spec triple is applied to every card; a card can name a STOPPED source and still be READY; stage 2 silently drops four of six mechanisms with an empty rejected list; and a single provider cannot serve generation and criticism because the authorised transport enforces one role. The batch does not record the dispatched model. Novelty is internal and lexical only. R-10 is PARTIAL, not PASS. The highest-value fix is a handoff V002 that binds each card's measurement, claim, source access and spec content to the manifest.",
+  "findings": [
+    {
+      "id": "S01A-F01",
+      "title": "Measurement plan is discarded before the Lab campaign",
+      "severity": "CRITICAL",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "Scout to Lab handoff and consumer",
+      "locations": [
+        "src/research/intelligence_v1/operational.py:389 handoff",
+        "src/research/intelligence_v1/operational.py:374 _experiment",
+        "src/research/lab_v1/consumer.py:93 build",
+        "src/research/lab_v1/consumer.py:123 copied.append"
+      ],
+      "current_behaviour": "The handoff validates a full measurement plan and keeps it in a separate measurement_plans map. The consumer copies only the nine Lab experiment fields into the manifest. The map is never written to the campaign, a sidecar, or the source binding. One caller-supplied spec triple is copied to every accepted card.",
+      "evidence": "VERIFIED-CODE consumer.py:123 copies experiment fields only; no measurement_plans key. VERIFIED-RUN loop-demo inv1-handoff.json: two experiments share specs {crucible:crucible.json,temper:temper.json,whetstone:whetstone.json}; the plan exists only in the handoff. VERIFIED-RUN tests grep: the only test touching measurement_plans deletes it to check refusal.",
+      "root_cause": "The handoff was designed to satisfy the Lab experiment field set, not to carry the measurement contract into the campaign.",
+      "recommendation": "A handoff V002 carries a per-experiment measurement binding and content-hashed spec binding; the consumer copies or side-binds it and refuses unless the Whetstone predictor, Temper signal, panel fields, population and falsifier match the card. Do not trim a field silently.",
+      "alternatives": [
+        "Require an INVESTIGATION_HANDOFF_V001 per accepted card and bind its claim hash.",
+        "Keep the plan only in the handoff and accept that the Lab is not measurement-aware (rejected: defeats the design)."
+      ],
+      "references": [
+        "Si et al. 2026 ideation-execution gap (ICLR 2026)",
+        "REC-SCOUT-01 and REC-SCOUT-06"
+      ],
+      "expected_benefit": "The executed experiment is provably the measured claim.",
+      "scientific_risks": "May refuse legitimate panel claims whose evidence typing is incomplete; a visible refusal is correct.",
+      "effort": "L",
+      "dependencies": ["S04-WP01", "S12 conductor", "S05 panel schema"],
+      "verification": "test_handoff_measurement_binding_reaches_manifest fails now and passes after; test_consumer_refuses_predictor_mismatch.",
+      "disposition": "REPLACE",
+      "readiness_criteria": ["R-10", "R-12"],
+      "work_package": "S01A-WP01"
+    },
+    {
+      "id": "S01A-F02",
+      "title": "One authorisation cannot serve generation and criticism",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "operational-completeness",
+      "component": "Scout provider use",
+      "locations": [
+        "src/research/intelligence_v1/operational.py:563 run",
+        "src/research/intelligence_v1/operational.py:335 _merged_critique",
+        "src/research/intelligence_v1/operational.py:339 critic call",
+        "src/research/intelligence_v1/provider_transport.py:210 complete"
+      ],
+      "current_behaviour": "run takes one provider object and calls it with role GENERATION for both generation stages and the refinement, and role CRITIC for three critics. AuthorisedProvider refuses any role other than the single role in its authorisation record.",
+      "evidence": "VERIFIED-CODE provider_transport.py:210-213. VERIFIED-RUN: a GENERATION authorisation returned PROVIDER_ROLE_NOT_AUTHORISED:CRITIC; a CRITIC authorisation refused GENERATION. Same-role calls proceeded to the credential check.",
+      "root_cause": "The Scout contract predates role-based authorisation; the fixture provider accepts both roles, hiding the live mismatch.",
+      "recommendation": "A ProviderSet maps GENERATION, CRITIC and INTERPRETATION to separately authorised providers. run takes the set, records each role's adapter and model, and defaults the critic to a different model. A same-model critic requires an explicit SELF_CRITIQUE arm.",
+      "alternatives": [
+        "Two authorisation records for the same model and two provider objects (minimum viable).",
+        "Relax the transport role check (rejected: removes a useful boundary)."
+      ],
+      "references": ["Panickssery et al. 2024 self-preference", "Huang et al. 2024 self-correction"],
+      "expected_benefit": "A live Scout batch becomes executable and attributable.",
+      "scientific_risks": "Cross-model criticism adds provider and cost complexity; it also makes the critic less likely to share the generator's blind spot.",
+      "effort": "M",
+      "dependencies": ["S02 provider architecture"],
+      "verification": "test_single_role_provider_refused_for_full_scout; test_roles_route_to_declared_providers.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-10"],
+      "work_package": "S01A-WP02"
+    },
+    {
+      "id": "S01A-F03",
+      "title": "A stopped source passes into a READY handoff",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "Source access validation",
+      "locations": [
+        "src/research/lab_v1/scout.py:46 _measurement",
+        "src/research/intelligence_v1/operational.py:389 handoff",
+        "src/research/intelligence_v1/operational.py:488 validate_handoff"
+      ],
+      "current_behaviour": "The objective assembles a stopped-source set and the prompt says not to propose it. No code compares a card's measurement.source or source_route with the catalogue. A card naming a STOPPED source is accepted, marked measurement-ready and returned as READY_FOR_LAB_HANDOFF.",
+      "evidence": "VERIFIED-RUN: a card whose measurement.source was the STOPPED catalogue entry 'closed archive' produced READY_FOR_LAB_HANDOFF and validate_handoff VALID. VERIFIED-CODE: _measurement validates text only.",
+      "root_cause": "Feasibility is a prompt prefix, not an output contract.",
+      "recommendation": "Validate source and source_route against the objective catalogue. Refuse STOPPED; defer UNLISTED with a reason; require ACCESSIBLE or a named access check for READY. Carry the catalogue entry hash and access state in the card.",
+      "alternatives": [
+        "Let the human reviewer catch it (rejected: the handoff claims machine readiness).",
+        "Remove stopped sources from the prompt entirely (insufficient: the model may still name one)."
+      ],
+      "references": ["REC-SCOUT-04", "D-15 source states"],
+      "expected_benefit": "A recorded stop cannot be bypassed by generation.",
+      "scientific_risks": "A genuine new source not in the catalogue is deferred, not silently tested; the owner can add it.",
+      "effort": "S",
+      "dependencies": ["S03 source state vocabulary"],
+      "verification": "test_stopped_source_card_refused fails now and passes after; test_unlisted_source_deferred.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-10"],
+      "work_package": "S01A-WP03"
+    },
+    {
+      "id": "S01A-F04",
+      "title": "Stage 2 silently drops mechanisms; rejected list may be empty",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "generation-quality",
+      "component": "Two-stage FORGE_MEASURE",
+      "locations": [
+        "src/research/lab_v1/scout.py:107 ingest",
+        "src/research/lab_v1/scout.py:74 plan_prompts"
+      ],
+      "current_behaviour": "Stage 1 must return 6-8 ideas; stage 2 returns 2-4 cards and an optional rejected list. ingest checks only that rejected is a list. It does not require an entry for every un-carded idea. The loop-demo returned 6 ideas, 2 cards and rejected []; four mechanisms vanished with no record.",
+      "evidence": "VERIFIED-RUN loop-demo inv1/batch/batch.json: ideas 6, cards 2, rejected []. VERIFIED-CODE ingest accepts it. The handoff's deferred list covers cards only.",
+      "root_cause": "The reject reason was left as prompt guidance, not a validated partition.",
+      "recommendation": "Require each stage-1 idea to be either carded or in rejected with idea_index and reason. Refuse an unexplained drop. Carry the partition and counts into the batch and handoff. A reject rate of zero over many batches is a visible signal that stage 2 is not filtering.",
+      "alternatives": [
+        "Allow silent drops and measure only final cards (rejected: hides the filter's behaviour).",
+        "Ask stage 1 for 2-4 ideas only (reduces breadth; a different arm)."
+      ],
+      "references": ["REC-SCOUT-01"],
+      "expected_benefit": "The two-stage filter becomes auditable and its reject rate measurable.",
+      "scientific_risks": "Forcing a reason may produce boilerplate; the reason is a record, not proof.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "test_stage2_partition_required; test_unexplained_idea_drop_refused.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-10"],
+      "work_package": "S01A-WP04"
+    },
+    {
+      "id": "S01A-F05",
+      "title": "No external novelty check; why_unusual is discarded",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "generation-quality",
+      "component": "Novelty and prior literature",
+      "locations": [
+        "src/research/lab_v1/scout.py:64 _card",
+        "src/research/intelligence_v1/operational.py:389 handoff",
+        "src/research/lab_v1/scout.py:410 mechanism_report"
+      ],
+      "current_behaviour": "Stage 1 asks for why_unusual; the card contract has no such field, so it is dropped. Nothing queries literature, a factor zoo or any external source. The only novelty controls are an exact mechanism|predictor|outcome fingerprint and lexical Jaccard similarity. The demo cards are familiar pass-through and freight/inventory mechanisms.",
+      "evidence": "VERIFIED-CODE: CARD_FIELDS omits why_unusual; no literature client in the Scout path. VERIFIED-RUN: 6 ideas, 2 familiar cards. RECORDED: prior 17.9 vs 22.5 comparison found novelty close but feasibility weak; REPORTED: Si et al. 2026 shows pre-execution scores do not survive execution.",
+      "root_cause": "Novelty was treated as prompt rhetoric and internal duplication, not as a recorded external check.",
+      "recommendation": "Carry a novelty object: status NOT_CHECKED|CHECKED, closest_prior, factor_zoo_match, check_date, checker. The minimum V1 fix is an honest NOT_CHECKED label and preservation of why_unusual. A bounded literature check is an experimental lane, never an automatic rejection.",
+      "alternatives": [
+        "Use a model's own novelty judgment (unreliable; self-preference and hallucinated citations).",
+        "Block all familiar mechanisms (over-restrictive; replication can be valuable)."
+      ],
+      "references": [
+        "Si et al. 2025 arXiv:2409.04109",
+        "Si et al. 2026 ICLR ideation-execution gap",
+        "Chen & Zimmermann 2022 open-source factor catalogue",
+        "Hou, Xue & Zhang 2020 replicating anomalies"
+      ],
+      "expected_benefit": "A card no longer implies novelty it has not checked.",
+      "scientific_risks": "A retrieval check can concentrate on a few sources and miss adjacent literature; label it, do not gate on it.",
+      "effort": "S",
+      "dependencies": ["S01A-WP06", "S03 retrieval"],
+      "verification": "test_card_carries_novelty_status; test_why_unusual_preserved; test_not_checked_is_visible.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-10", "R-17"],
+      "work_package": "S01A-WP04"
+    },
+    {
+      "id": "S01A-F06",
+      "title": "Batch does not record the dispatched model or cutoff",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "Generation provenance",
+      "locations": [
+        "src/research/lab_v1/scout.py:129 ingest",
+        "src/research/lab_v1/scout.py:269 ingest_control",
+        "src/research/intelligence_v1/operational.py:563 run"
+      ],
+      "current_behaviour": "Every batch records model_identity as the constant SUPPLIED_BY_CALLER_NOT_VERIFIED. run never passes the provider's adapter, model or returned identity into the batch. knowledge_cutoff is a free workflow string, not the model's training cutoff.",
+      "evidence": "VERIFIED-CODE scout.py:129 and :269. VERIFIED-RUN demo batch has model_identity SUPPLIED_BY_CALLER_NOT_VERIFIED although the session usage names the fixture. REPORTED: Opus 5.5 cutoff June 2026 and GPT-6.1 Sol cutoff 2026-04-30; the field cannot express either.",
+      "root_cause": "The batch was designed for one fixture, not for model-attributed arms.",
+      "recommendation": "Record generator and critic blocks with adapter, authorised model, model_returned, authorisation hash, reasoning setting and model cutoff. Refuse or flag a returned-identity mismatch. Add the generator identity to the plan hash and the handoff.",
+      "alternatives": [
+        "Record only the requested model (weaker: server-side aliasing can change it).",
+        "Store the provider audit beside the session (necessary but not sufficient for the batch)."
+      ],
+      "references": ["S01B-F03", "S02 provider audit"],
+      "expected_benefit": "A card can be attributed to a model and an arm comparison becomes possible.",
+      "scientific_risks": "Provider-reported identity may itself be unverified; label it as reported.",
+      "effort": "M",
+      "dependencies": ["S02", "S01B-WP02"],
+      "verification": "test_batch_records_generator_and_critic; test_returned_model_mismatch_refused.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-10", "R-17"],
+      "work_package": "S01A-WP02"
+    },
+    {
+      "id": "S01A-F07",
+      "title": "Stage-2 prompt is not bound and the session records the wrong one",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "correctness",
+      "component": "Prompt provenance",
+      "locations": [
+        "src/research/intelligence_v1/operational.py:563 run",
+        "src/research/intelligence_v1/operational.py:600 stage2 call",
+        "src/research/lab_v1/scout.py:107 ingest"
+      ],
+      "current_behaviour": "After stage 1, plan2 is built with the returned ideas and used for the call, but plan2.identity is replaced with plan1.identity and plan2.plan_sha256 with plan1.plan_sha256. The session's prompts block is taken from plan1, whose stage2_prompt contains 'Ideas: []'. The exact stage-2 request is not stored or hashed.",
+      "evidence": "VERIFIED-RUN loop-demo inv1/session.json: prompts.stage2_prompt has Ideas: []; the batch has six ideas; usage has a stage2 call. VERIFIED-CODE run overwrites plan2 identity.",
+      "root_cause": "The plan hash was defined over the objective and catalogue, not over the actual per-call prompt.",
+      "recommendation": "Record a call ledger with role, prompt_sha256, reply_sha256, model and usage. Include the stage-1 output hash in the plan identity. Write the provider audit beside the session. Replay must reproduce every request hash.",
+      "alternatives": [
+        "Keep only the batch and reconstruct the prompt (possible but fragile; the template may change).",
+        "Hash the prompt template and inputs separately (weaker than the exact text)."
+      ],
+      "references": ["S02 ReplayTransport"],
+      "expected_benefit": "The session becomes a faithful replay record.",
+      "scientific_risks": "Storing prompts can retain untrusted text; mark it as data and never execute it.",
+      "effort": "S",
+      "dependencies": ["S02 replay/audit"],
+      "verification": "test_stage2_prompt_hash_matches_dispatched; test_session_replay_reproduces_all_calls.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-10", "R-13"],
+      "work_package": "S01A-WP05"
+    },
+    {
+      "id": "S01A-F08",
+      "title": "Memory brief is caller-supplied and not provenance-checked",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "FORGE_M memory boundary",
+      "locations": [
+        "src/research/intelligence_v1/operational.py:563 run",
+        "src/research/lab_v1/scout.py:154 plan_lane",
+        "src/research/lab_v1/scout.py:222 _check_brief"
+      ],
+      "current_behaviour": "run accepts any memory_brief. _check_brief verifies schema, hash, a positive count and per-record result hashes. It does not verify that records predate the batch, exclude the current batch's cards, exclude confirmation outcomes, or come from the declared index.",
+      "evidence": "VERIFIED-CODE: run signature and _check_brief. VERIFIED-RUN: the demo passes a genuine brief; nothing in the contract prevents a hand-built one.",
+      "root_cause": "The brief was treated as a hashed input, not as a query result with provenance.",
+      "recommendation": "Require briefs produced by Index.brief for the objective with as_of_batch, record_ids, record_times and index_sha256. Refuse a future record, a current-batch card, a confirmation record or an unverified record. Record the query and returned ids in the batch.",
+      "alternatives": [
+        "Let the caller construct the brief but record its provenance (weaker).",
+        "Disable FORGE_M until S11 provides a provenance-bound brief (safe but loses the arm)."
+      ],
+      "references": ["REC-SCOUT-02", "S11 memory"],
+      "expected_benefit": "Memory cannot leak the current outcome or a confirmation result into generation.",
+      "scientific_risks": "A strict time boundary may exclude useful contemporaneous records; the boundary is what makes the arm interpretable.",
+      "effort": "M",
+      "dependencies": ["S11-WP memory provenance"],
+      "verification": "test_future_record_in_brief_refused; test_current_batch_card_in_brief_refused.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-10", "R-11"],
+      "work_package": "S01A-WP05"
+    },
+    {
+      "id": "S01A-F09",
+      "title": "Scout handoff cannot express the derived tier or a claim",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "Review-tier contract",
+      "locations": [
+        "src/research/intelligence_v1/operational.py:488 validate_handoff",
+        "src/research/intelligence_v1/lifecycle.py:118 declaration",
+        "src/research/lab_v1/campaign.py:38 TIERS",
+        "src/research/lab_v1/consumer.py:93 build"
+      ],
+      "current_behaviour": "The Scout handoff and the campaign both accept only STANDARD or HIGH. The canonical derived tiers are EXPLORATORY_PANEL, DOCUMENTARY and CONFIRMATORY in study_readiness_v1. A Scout card has no claim hash, falsifier structure, M profile or investigation-handoff reference. The consumer builds a campaign without one.",
+      "evidence": "VERIFIED-CODE: operational.py:510-ish review_tier check; lifecycle.py:118; campaign.py:38. VERIFIED-RUN demo handoff review_tier STANDARD. RECORDED: S04-F01/F06.",
+      "root_cause": "Two tier vocabularies and two doors into the Lab; the Scout door predates the derived tier.",
+      "recommendation": "Handoff V002 carries a claim or investigation_handoff_sha256 and the derived tier. The consumer refuses a non-synthetic handoff without a verified INVESTIGATION_HANDOFF whose claim and specs match. A synthetic fixture may keep STANDARD with a visible SYNTHETIC label.",
+      "alternatives": [
+        "Make the investigation handoff mandatory for every Scout campaign (safe; more owner work).",
+        "Retire the derived tier for panel claims (rejected: removes the M review)."
+      ],
+      "references": ["S04-F01", "S04-F04", "S04-F06"],
+      "expected_benefit": "The reviewed claim and the executed experiment are one object.",
+      "scientific_risks": "A panel claim with incomplete evidence typing may be refused; that is the intended boundary.",
+      "effort": "L",
+      "dependencies": ["S04-WP01", "S12"],
+      "verification": "test_non_synthetic_handoff_requires_investigation_handoff; test_derived_tier_travels.",
+      "disposition": "CONSOLIDATE",
+      "readiness_criteria": ["R-10", "R-16"],
+      "work_package": "S01A-WP01"
+    },
+    {
+      "id": "S01A-F10",
+      "title": "Self-critique is the default; refinement runs on soft findings",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "generation-quality",
+      "component": "Criticism and refinement",
+      "locations": [
+        "src/research/intelligence_v1/operational.py:335 _merged_critique",
+        "src/research/intelligence_v1/operational.py:563 run",
+        "src/research/lab_v1/scout.py:287 critique_request"
+      ],
+      "current_behaviour": "The same provider object generates, criticises in three dimensions and refines. run defaults critique and refine to true and refines whenever any finding exists, including SOFT-only. The demo spent 6 calls on 2 cards.",
+      "evidence": "VERIFIED-CODE and VERIFIED-RUN usage: generation 2, critics 3, refinement 1. REPORTED: Huang et al. 2024 finds intrinsic self-correction can degrade reasoning; the 2025 self-verification study finds performance collapse with self-critique; self-preference is documented but its magnitude is contested (2026 sanity-check).",
+      "root_cause": "Criticism was implemented as a same-model review with no independence contract and no severity-based stop.",
+      "recommendation": "Default to a distinct critic model via role routing. Refine only when a HARD finding exists. Declare SELF_CRITIQUE as a control arm. Record critic identity and independence. Do not claim improvement without S01B evidence.",
+      "alternatives": [
+        "Keep same-model critique but add a second independent model as a tie-breaker.",
+        "Remove refinement and keep only criticism (cheaper; loses the revision record)."
+      ],
+      "references": [
+        "Huang et al. ICLR 2024 arXiv:2310.01798",
+        "Self-verification limitations ICLR 2025",
+        "Panickssery et al. NeurIPS 2024 self-preference"
+      ],
+      "expected_benefit": "Lower cost and a critic less likely to share the generator's blind spot.",
+      "scientific_risks": "A different model may be weaker at the domain; that is an empirical question for S01B.",
+      "effort": "S",
+      "dependencies": ["S01A-WP02"],
+      "verification": "test_self_critique_requires_declaration; test_no_refinement_for_soft_only.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-10", "R-17"],
+      "work_package": "S01A-WP02"
+    },
+    {
+      "id": "S01A-F11",
+      "title": "Exact-triple fingerprint and lexical clusters miss mechanism duplicates",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "generation-quality",
+      "component": "Diversity and duplicate control",
+      "locations": [
+        "src/research/lab_v1/memory.py:28 fingerprint",
+        "src/research/lab_v1/scout.py:410 mechanism_report",
+        "src/research/intelligence_v1/operational.py:389 handoff"
+      ],
+      "current_behaviour": "The fingerprint is a hash of lowercased mechanism|predictor|outcome. A rewording, a new proxy or a new outcome gives a new fingerprint. mechanism_report computes token Jaccard on title+mechanism+outcome and reports duplicate pairs and clusters, but only exact fingerprints and Jaccard >= 0.8 defer a card. Concentration is reported, never gated.",
+      "evidence": "VERIFIED-RUN: base, reworded, new_proxy and new_outcome all produced different fingerprints. VERIFIED-RUN demo: 2 cards, 2 clusters, largest share 0.5, still READY. RECORDED: prior comparison found a 50% family share.",
+      "root_cause": "Identity, mechanism similarity and measurement variation were collapsed into one hash.",
+      "recommendation": "Keep the fingerprint as an identity key. Add a typed mechanism record (actor, friction, channel, transmission, sign, horizon, population) and a mechanism_family id. Use semantic similarity as a review prompt, never an automatic rejection. Require an owner acknowledgement above a declared concentration threshold.",
+      "alternatives": [
+        "Embedding-only clustering (useful but not a gate).",
+        "A hard per-family quota (effective but can suppress a legitimate second measurement)."
+      ],
+      "references": ["REC-SCOUT-08", "Ueda et al. 2025 SIGDIAL"],
+      "expected_benefit": "Mechanism-level diversity becomes visible and measurable.",
+      "scientific_risks": "A semantic score can be gamed by rewording; keep the human cluster and the typed record.",
+      "effort": "M",
+      "dependencies": ["S11 memory schema", "S01B evaluation"],
+      "verification": "test_same_mechanism_new_proxy_flagged; test_concentration_over_threshold_requires_ack.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-10"],
+      "work_package": "S01A-WP04"
+    },
+    {
+      "id": "S01A-F12",
+      "title": "Refinement accepts a cosmetic edit as resolving a HARD finding",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "Refinement validation",
+      "locations": [
+        "src/research/lab_v1/scout.py:343 refine_cards",
+        "src/research/intelligence_v1/operational.py:563 run"
+      ],
+      "current_behaviour": "A CHANGED response to a HARD finding is accepted when the named field differs at all. refine_cards compares before and after strings; it does not verify that the problem is fixed. run does not re-critique the revised card. A one-character edit satisfies the contract.",
+      "evidence": "VERIFIED-CODE refine_cards: the CHANGED branch requires only before != after. VERIFIED-RUN loop-demo: one HARD falsifier finding was answered with a changed falsifier and the card was accepted; no post-refinement critique exists in the session.",
+      "root_cause": "Refinement integrity was defined as a recorded response, not as a resolved finding.",
+      "recommendation": "Re-run the same critic on the revised card and require the HARD finding's field to pass, or record a critic verdict per response. Keep the response record and the parent hash. A retained or unresolved HARD finding defers the card.",
+      "alternatives": [
+        "Require a structured resolution with old text, new text and a reason, reviewed by a human (slower).",
+        "Drop refinement and defer every card with a HARD finding (safe but loses revision)."
+      ],
+      "references": ["Huang et al. 2024", "Self-verification limitations ICLR 2025"],
+      "expected_benefit": "A HARD finding cannot be answered by a cosmetic edit.",
+      "scientific_risks": "A second critic call adds cost and can itself be wrong; the record shows both verdicts.",
+      "effort": "S",
+      "dependencies": ["S01A-WP02"],
+      "verification": "test_cosmetic_change_does_not_resolve_hard; test_refined_card_rechecked_by_critic.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-10"],
+      "work_package": "S01A-WP02"
+    }
+  ],
+  "work_packages": [
+    {
+      "id": "S01A-WP01",
+      "title": "Handoff V002 binds measurement, claim and specs",
+      "objective": "Make the executed campaign provably the reviewed measurement, not a card with a caller-supplied spec triple.",
+      "resolves": ["S01A-F01", "S01A-F09"],
+      "files": [
+        "src/research/intelligence_v1/operational.py",
+        "src/research/lab_v1/consumer.py",
+        "src/research/lab_v1/lifecycle.py"
+      ],
+      "design_summary": "SCOUT_TO_LAB_HANDOFF_V002 adds per-experiment measurement_binding {source, field, join_key, population, window, horizon, expected_n, units, falsifier, spec_sha256{crucible,whetstone,temper}} and claim_sha256 or investigation_handoff_sha256. The consumer copies the binding into LAB_CAMPAIGN_V003 or a hash-bound sidecar and refuses unless the Whetstone predictor, Temper signal, panel column, population and falsifier match. Non-synthetic handoffs require a verified INVESTIGATION_HANDOFF. V001 stays readable for historical replay.",
+      "tests": [
+        "test_handoff_measurement_binding_reaches_manifest: the manifest carries the same binding",
+        "test_consumer_refuses_predictor_mismatch: predictor differs from the Whetstone feature",
+        "test_non_synthetic_handoff_requires_investigation_handoff: no claim, no campaign",
+        "test_v001_handoff_still_loads: compatibility"
+      ],
+      "acceptance": [
+        "A campaign built from a V002 handoff re-derives the binding and the plan hash",
+        "A mismatched spec is refused before any stage run",
+        "No field is silently dropped"
+      ],
+      "non_goals": [
+        "No change to the frozen Crucible schema",
+        "No drafted investigation or human record",
+        "No campaign execution change owned by S12"
+      ],
+      "depends_on": ["S04-WP01", "S12", "S05"],
+      "effort": "L",
+      "priority": "P0"
+    },
+    {
+      "id": "S01A-WP02",
+      "title": "Role-routed providers and model provenance",
+      "objective": "Allow a live Scout batch to use separate generation and critic authorisations and record what actually ran.",
+      "resolves": ["S01A-F02", "S01A-F06", "S01A-F10", "S01A-F12"],
+      "files": [
+        "src/research/intelligence_v1/operational.py",
+        "src/research/lab_v1/scout.py"
+      ],
+      "design_summary": "A ProviderSet maps GENERATION, CRITIC and INTERPRETATION to providers, each with its own authorisation. run accepts the set; FixtureProvider remains a test double for all roles. The batch records generator and critic blocks (adapter, model, model_returned, authorisation_sha256, reasoning, cutoff). Refinement runs only on HARD findings. A same-model critic requires SELF_CRITIQUE.",
+      "tests": [
+        "test_single_role_provider_refused_for_full_scout",
+        "test_roles_route_to_declared_providers",
+        "test_batch_records_generator_and_critic",
+        "test_no_refinement_for_soft_only",
+        "test_cosmetic_change_does_not_resolve_hard",
+        "test_refined_card_rechecked_by_critic"
+      ],
+      "acceptance": [
+        "A two-authorisation fixture completes a batch and records both roles",
+        "A missing critic provider refuses before generation",
+        "The plan hash includes the generator and critic identity",
+        "A one-character change fails to resolve a HARD finding"
+      ],
+      "non_goals": [
+        "No live call",
+        "No change to the transport internals owned by S02"
+      ],
+      "depends_on": ["S02"],
+      "effort": "M",
+      "priority": "P0"
+    },
+    {
+      "id": "S01A-WP03",
+      "title": "Validate source access in every card",
+      "objective": "Prevent a stopped or unlisted source from entering a READY handoff.",
+      "resolves": ["S01A-F03"],
+      "files": [
+        "src/research/intelligence_v1/operational.py",
+        "src/research/lab_v1/scout.py"
+      ],
+      "design_summary": "The card's measurement.source and source_route are compared with the objective catalogue. STOPPED refuses; UNLISTED defers with SOURCE_NOT_IN_CATALOGUE; ACCESSIBLE passes and records the catalogue entry hash. The card carries source_access. The handoff records the catalogue hash.",
+      "tests": [
+        "test_stopped_source_card_refused",
+        "test_unlisted_source_deferred",
+        "test_accessible_source_accepted"
+      ],
+      "acceptance": [
+        "The diagnostic card that was READY becomes refused",
+        "Every accepted card names a catalogue entry and its access state"
+      ],
+      "non_goals": [
+        "No live retrieval",
+        "No change to S03's stop records"
+      ],
+      "depends_on": ["S03"],
+      "effort": "S",
+      "priority": "P0"
+    },
+    {
+      "id": "S01A-WP04",
+      "title": "Partition, novelty record and mechanism diversity",
+      "objective": "Make stage-2 filtering auditable and stop treating a new proxy as a new mechanism.",
+      "resolves": ["S01A-F04", "S01A-F05", "S01A-F11"],
+      "files": [
+        "src/research/lab_v1/scout.py",
+        "src/research/intelligence_v1/operational.py"
+      ],
+      "design_summary": "Every stage-1 idea is carded or rejected with a reason. Cards carry why_unusual and novelty {status, closest_prior, factor_zoo_match, check_date, checker}. A typed mechanism record and mechanism_family id sit beside the fingerprint. Concentration is reported; a declared threshold requires an owner acknowledgement, not an automatic reject.",
+      "tests": [
+        "test_stage2_partition_required",
+        "test_unexplained_idea_drop_refused",
+        "test_card_carries_novelty_status",
+        "test_same_mechanism_new_proxy_flagged"
+      ],
+      "acceptance": [
+        "The 6-ideas/2-cards/empty-rejected fixture is refused",
+        "A card cannot be READY without a visible novelty status",
+        "A high-concentration batch carries an acknowledgement requirement"
+      ],
+      "non_goals": [
+        "No literature retrieval in this package",
+        "No automatic semantic rejection"
+      ],
+      "depends_on": ["S11", "S01B"],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S01A-WP05",
+      "title": "Prompt and memory provenance ledger",
+      "objective": "Make a session a faithful replay record and bind memory to prior records only.",
+      "resolves": ["S01A-F07", "S01A-F08"],
+      "files": [
+        "src/research/intelligence_v1/operational.py",
+        "src/research/lab_v1/scout.py"
+      ],
+      "design_summary": "A call ledger records role, prompt_sha256, reply_sha256, model, usage and status for every call. The stage-1 output hash enters the plan identity. The session stores the exact stage-2 prompt or a content-addressed reference. A memory brief declares as_of_batch, record ids and times, index hash; future, current-batch and confirmation records are refused.",
+      "tests": [
+        "test_stage2_prompt_hash_matches_dispatched",
+        "test_session_replay_reproduces_all_calls",
+        "test_future_record_in_brief_refused",
+        "test_current_batch_card_in_brief_refused"
+      ],
+      "acceptance": [
+        "Replay from the session reproduces each request hash",
+        "A hand-built brief with a future record is refused"
+      ],
+      "non_goals": [
+        "No change to S11's index internals",
+        "No credential or prompt retention outside the session root"
+      ],
+      "depends_on": ["S11", "S02"],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S01A-WP06",
+      "title": "Bounded literature novelty experiment",
+      "objective": "Test whether a bounded external check improves novelty judgment without suppressing legitimate replication.",
+      "resolves": ["S01A-F05"],
+      "files": [
+        "src/research/intelligence_v1/",
+        "docs/"
+      ],
+      "design_summary": "An offline protocol with a fixture corpus compares NO_CHECK, LEXICAL and RETRIEVAL arms on the same cards. The retrieval arm uses OpenAlex or Crossref abstracts with query logs and source concentration; two human raters label external novelty blind. The check is a review prompt, never an automatic filter. No live retrieval until the owner authorises it.",
+      "tests": [
+        "test_protocol_hash_stable",
+        "test_no_live_call",
+        "test_arm_requires_two_human_raters"
+      ],
+      "acceptance": [
+        "A preregistered protocol with power calculation exists",
+        "The endpoint is NOT_RUN without human labels"
+      ],
+      "non_goals": [
+        "No production filter",
+        "No claim that retrieval improves research"
+      ],
+      "depends_on": ["S03", "S01B"],
+      "effort": "L",
+      "priority": "P2"
+    }
+  ],
+  "readiness": [
+    {
+      "criterion": "R-10",
+      "status": "PARTIAL",
+      "engineering": "The objective-to-handoff path, two-stage lane, critics, refinement and consumer exist. The handoff's measurement plan is not consumed, a stopped source passes, and one role authorisation blocks a live batch.",
+      "internal_math": "Hashes and kappa exist; no statistical claim. The fingerprint is exact-triple; lexical Jaccard is descriptive.",
+      "synthetic_ops": "loop-demo runs two investigations and five fixture arms; the integrated lifecycle test builds a campaign. No campaign compares the measurement binding.",
+      "external": "No live provider, human rating, real data or measurement-ready rate. S01B owns the endpoint.",
+      "internally_resolvable": "F01-F11: bind the measurement, validate sources, partition stage 2, record model and prompt provenance, route roles, record novelty.",
+      "closure_conditions": "A V002 handoff carries the measurement binding into a campaign and refuses a mismatch; a live two-role fixture batch is attributable; two independent humans rate a preregistered card set. Real-data closure remains external."
+    }
+  ],
+  "external_dependencies": [
+    "Owner authorisation and credentials for any live generation or critic model.",
+    "Two independent human raters and an adjudicator for the measurement-ready endpoint.",
+    "A licensed point-in-time panel and a named licence for real campaigns.",
+    "Owner approval of any external literature retrieval and its terms."
+  ],
+  "preserve": [
+    "Anchored critic quotes: a finding must quote the named field exactly.",
+    "Immutable batch and refinement records; a revised card is a new version.",
+    "Consumed-once fixture replies, so a redundant call cannot hide.",
+    "Explicit deferral with a reason instead of a silent drop.",
+    "Empty authorises and no provider call in the default path.",
+    "Lane separation with FORGE_CONTROL as the control.",
+    "Strict measurement fields with placeholder refusal.",
+    "Usage accounting with characters/4 labelled not an invoice."
+  ],
+  "cross_component": [
+    "S02: the transport's single-role check and the caller-supplied transport. The Scout needs a ProviderSet; S02 owns the transport.",
+    "S04: the handoff cannot express the derived tier or an investigation claim; S04-WP01/WP02 own the campaign binding.",
+    "S12: the consumer is the only Scout-to-Lab door; it copies experiments without the measurement plan. S12 owns the manifest version.",
+    "S11: the memory brief needs provenance and an as-of-batch boundary; the Scout can enforce the boundary but S11 owns the index.",
+    "S01B: the arm comparison needs model identity in the batch and a valid blinded harness; the current fixture endpoint is NOT_RUN.",
+    "S03: source access states are declared in the objective; the Scout must validate the card against them."
+  ]
+}

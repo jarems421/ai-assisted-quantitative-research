@@ -1,0 +1,573 @@
+{
+  "specialist": "S11",
+  "title": "Jev, Armoury and Graph",
+  "commit": "a9422d0b6e55dfe3fcd302d94da828923a8c18e1",
+  "summary": "The deterministic taxonomy, typed index, Jev diagnosis and advisory consumers exist, and the loop-demo shows a second investigation receiving the first outcome. But the campaign writes memory through a seven-field Armoury entry with a generic lesson, so mechanism, source and blockers are absent; it reads a different brief than Scout; and no campaign calls Jev or a consumer. A CAMPAIGN CONFIRMED record is counted as a prior failure while a single Crucible association is called a closed mechanism. The guard accepts a changed mechanism status and a false headline. One typed record and one interface are the fix.",
+  "findings": [
+    {
+      "id": "S11-F01",
+      "title": "Campaign memory cannot carry the mechanism it must remember",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "research-intelligence",
+      "component": "Armoury writer and campaign memory",
+      "locations": [
+        "src/research/lab_v1/campaign.py:360 _armoury",
+        "src/research/lab_v1/campaign.py:382 _prior",
+        "src/research/lab_v1/driver.py:297 A.Memory",
+        "src/research/armoury_v1/memory.py:82 append",
+        "src/research/intelligence_v1/knowledge.py:91 derive"
+      ],
+      "current_behaviour": "The campaign writes lesson stage plus classification, family, tags and fingerprint only. Armoury accepts no mechanism, predictor, outcome, source, dataset hash or blockers, so the typed index cannot produce them for campaign records.",
+      "evidence": "VERIFIED-CODE at the cited lines. VERIFIED-RUN: loop-demo root yields three typed records; campaign-style entries have a generic lesson and no mechanism. The brief shows prior failures without mechanism text.",
+      "root_cause": "The typed index was built as a reader over fields the writer never stores; the campaign was not migrated to lifecycle.memory_entry.",
+      "recommendation": "Add an optional bounded context object to a versioned ARMOURY_ENTRY_V002 and have the campaign write mechanism, predictor, outcome, family, source, blockers, dataset and native id. Old V001 entries load unchanged.",
+      "alternatives": [
+        "Put typed fields in tags: rejected, tags cap at 60 chars and cannot carry a mechanism",
+        "A sidecar context file keyed by entry hash: rejected, two files can diverge"
+      ],
+      "references": [
+        "REC-MEM-2",
+        "docs/intelligence_layer_v001.md section 3",
+        "docs/armoury_v001.md Entry"
+      ],
+      "expected_benefit": "The next brief states which mechanism failed, which blocker recurred and which source was blocked.",
+      "scientific_risks": "More declared fields can be wrong; keep the raw classification and result hash beside them and never let context override a result.",
+      "effort": "L",
+      "dependencies": ["S12", "S04", "S14"],
+      "verification": "A campaign entry carries the declared mechanism and a blocker; a V001 entry still verifies; the next brief contains mechanism text, not only an id.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-11"],
+      "work_package": "S11-WP01"
+    },
+    {
+      "id": "S11-F02",
+      "title": "Confirmed results are failures and one association is closed",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "knowledge success predicate",
+      "locations": [
+        "src/research/intelligence_v1/knowledge.py:91 derive",
+        "src/research/intelligence_v1/knowledge.py:312 brief",
+        "src/research/intelligence_v1/taxonomy.py:54 SUCCESS_CLASSES",
+        "src/research/armoury_v1/memory.py:142 brief"
+      ],
+      "current_behaviour": "success is classification in three stage successes, so CAMPAIGN CONFIRMED and BATTLE PROSPECTIVE_ALIGNED are false and appear in prior_failures. closed_mechanisms is every success, so one Crucible association is called closed and the prompt says not to repeat it.",
+      "evidence": "VERIFIED-RUN: CAMPAIGN CONFIRMED success=False and prior_failures includes it; BATTLE PROSPECTIVE_ALIGNED success=False; CRUCIBLE SUPPORTED_ASSOCIATION closed=['H-ASSOC'].",
+      "root_cause": "One boolean answers three questions: did the stage meet its rule, is the mechanism confirmed, and should the next batch avoid it.",
+      "recommendation": "Use a stage-aware success predicate, a separate confirmed label, and a neutral bucket for NO_FAILURE_RECORDED. Put only CAMPAIGN CONFIRMED in closed_mechanisms and other successes in supported_at_stage.",
+      "alternatives": [
+        "Add all positives to SUCCESS_CLASSES: rejected, an association is not a confirmation",
+        "Keep one boolean and rename it: rejected, three questions need three answers"
+      ],
+      "references": ["docs/intelligence_layer_v001.md section 3", "READINESS R-11"],
+      "expected_benefit": "Memory stops suppressing confirmed work and stops treating a tentative association as settled.",
+      "scientific_risks": "A confirmation is still one sample; keep the one-time confirmation rules and the confirmation-required label.",
+      "effort": "S",
+      "dependencies": ["S09", "S10"],
+      "verification": "Tests: confirmed campaign not a prior failure; aligned Battle not a failure; supported association not closed; only confirmed in closed; summary separates neutral.",
+      "disposition": "REPLACE",
+      "readiness_criteria": ["R-11", "R-04", "R-07"],
+      "work_package": "S11-WP02"
+    },
+    {
+      "id": "S11-F03",
+      "title": "No automatic campaign to Jev to Scout path",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "operational-completeness",
+      "component": "campaign conductor and consumers",
+      "locations": [
+        "src/research/lab_v1/campaign.py (no jev or consumers import)",
+        "src/research/intelligence_v1/consumers.py:251 compose",
+        "docs/intelligence_loop_v001.md:419-427"
+      ],
+      "current_behaviour": "A campaign writes a result, ledger row and Armoury entry. It never calls jev.diagnose, consumers.compose, scout_feedback or memory_proposal. The only compose caller is the comparison demo. The MEMORY_QUERY event is explicitly left to the campaign owner.",
+      "evidence": "VERIFIED-CODE: grep finds consumers only in comparison.py, consumers.py and jev.py; no lab_v1 import. The loop document states the event is the campaign owner's to write.",
+      "root_cause": "The intelligence package was forbidden to edit lab_v1, so the integration became a documented manual contract.",
+      "recommendation": "After each stage result, write a create-once interpretation, a separate memory-query journal and a feedback file. Add lab_v1 interpret and let Scout consume the feedback path. Never change a result or a trial count.",
+      "alternatives": [
+        "Keep manual function calls: rejected, routine operation must not need Python",
+        "Put Jev in the trial ledger: rejected, it mixes advice with evidence and changes the trial count"
+      ],
+      "references": ["REC-MEM-1", "docs/intelligence_loop_v001.md section 9.2"],
+      "expected_benefit": "Every run yields an advisory interpretation and a feedback file usable by the next Scout batch.",
+      "scientific_risks": "An interpretation could be mistaken for evidence; keep advisory_only, authorises empty and the guard. Feedback never rejects a card.",
+      "effort": "M",
+      "dependencies": ["S12", "S01A", "S14"],
+      "verification": "A campaign writes interpretation and feedback; the query journal is separate; the next Scout prompt contains the note; the trial count is unchanged.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-11", "R-12"],
+      "work_package": "S11-WP04"
+    },
+    {
+      "id": "S11-F04",
+      "title": "Consumer guard accepts changed mechanism status and false headline",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "consumers.guard",
+      "locations": [
+        "src/research/intelligence_v1/consumers.py:29 FORBIDDEN_KEYS",
+        "src/research/intelligence_v1/consumers.py:209 _walk",
+        "src/research/intelligence_v1/consumers.py:235 guard",
+        "src/research/intelligence_v1/consumers.py:45 campaign_report"
+      ],
+      "current_behaviour": "The guard checks forbidden keys, failure_class, confirmation, advisory flags, authority and evidence hashes. It does not check mechanism_status, stage or hypothesis_id, and the free-text headline can assert any conclusion.",
+      "evidence": "VERIFIED-RUN: a copy with mechanism_status MECHANISM_CONTRADICTED_BY_THIS_TEST passed; a headline saying the mechanism is false and the strategy void passed.",
+      "root_cause": "The guard is a structural key walk, not a value comparison; mechanism_status was omitted and the headline is unconstrained text.",
+      "recommendation": "Check mechanism_status, stage and hypothesis_id for equality. Derive the headline from enumerated fields and have the guard recompute it. Move free text to a notes field marked not a conclusion.",
+      "alternatives": [
+        "Pattern-scan prose: rejected, brittle and evadable",
+        "Human review of every consumer output: too heavy for routine runs"
+      ],
+      "references": ["docs/intelligence_loop_v001.md section 3", "docs/intelligence_layer_v001.md section 4"],
+      "expected_benefit": "A consumer cannot assert the opposite mechanism status while the guard claims the boundary holds.",
+      "scientific_risks": "None; the deterministic record remains authoritative.",
+      "effort": "S",
+      "dependencies": ["S01B", "S09", "S14"],
+      "verification": "Wrong mechanism status, wrong stage and changed headline are refused; a valid output is idempotent; notes carry no authority.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-11"],
+      "work_package": "S11-WP03"
+    },
+    {
+      "id": "S11-F05",
+      "title": "Three retrieval implementations and incomparable brief hashes",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "maintainability",
+      "component": "memory retrieval",
+      "locations": [
+        "src/research/armoury_v1/memory.py:142 brief",
+        "src/research/lab_v1/memory.py:100 brief",
+        "src/research/intelligence_v1/knowledge.py:312 brief",
+        "src/research/lab_v1/campaign.py:382 _prior"
+      ],
+      "current_behaviour": "Without a declared root the campaign uses Armoury substring brief; with a root it uses lab_v1.memory; Scout uses knowledge. The campaign's prior_brief_sha256 is a hash of a different brief schema and cannot be compared with the brief Scout or Jev saw.",
+      "evidence": "VERIFIED-CODE at the cited lines. VERIFIED-RUN: the two loaders return different record views for the same root. driver.py:297 constructs the Armoury Memory.",
+      "root_cause": "Three incremental additions with no designated live interface.",
+      "recommendation": "Make knowledge.Index the one live interface; mark the other two historical while keeping their loaders and tests; record the RESEARCH_MEMORY_BRIEF_V001 hash and returned record hashes in the campaign.",
+      "alternatives": [
+        "Keep all three with documentation: rejected, the run cannot state what memory it saw",
+        "Delete the older two: rejected, historical tests and the Armoury CLI use them"
+      ],
+      "references": ["REC-MEM-4", "docs/armoury_v001.md Rules"],
+      "expected_benefit": "One ranking, one schema, one hash; the run record and the Scout record are comparable.",
+      "scientific_risks": "Old results must stay verifiable; new runs use the new path and old files stay untouched.",
+      "effort": "M",
+      "dependencies": ["S11-F01", "S12"],
+      "verification": "Live code imports only knowledge; the campaign brief hash equals the Scout brief hash; fixed records rank identically; the historical CLI still runs.",
+      "disposition": "CONSOLIDATE",
+      "readiness_criteria": ["R-11", "R-13"],
+      "work_package": "S11-WP05"
+    },
+    {
+      "id": "S11-F06",
+      "title": "Stored lessons enter the generation prompt as instructions",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "security",
+      "component": "Scout prompt and memory brief",
+      "locations": [
+        "src/research/lab_v1/scout.py:154 plan_lane",
+        "src/research/intelligence_v1/knowledge.py:312 brief",
+        "src/research/armoury_v1/memory.py:82 append"
+      ],
+      "current_behaviour": "A lesson is free text up to 2,000 characters and is copied into the brief. plan_lane embeds the whole JSON in the prompt with no data fence or instruction to ignore content. Armoury accepts any non-placeholder text and does not reject control characters.",
+      "evidence": "VERIFIED-CODE at the cited lines. VERIFIED-RUN: the demo prompt contains Memory brief verbatim. Whether a model obeys an injected text is UNVERIFIED; the unescaped data path is confirmed.",
+      "root_cause": "The brief is treated as trusted system context although an agent writes it and external text can influence it.",
+      "recommendation": "Render memory inside a fenced data block with a data-not-instructions preamble, escape the fence token and control characters, cap prompt lessons at 500 chars, and send only typed fields in stage 1.",
+      "alternatives": [
+        "Keyword blocklist: rejected, brittle",
+        "Remove lessons from prompts: rejected, loses the useful signal"
+      ],
+      "references": ["docs/intelligence_layer_v001.md section 2", "prompt-injection data-handling guidance"],
+      "expected_benefit": "A poisoned lesson cannot escape its data block; legitimate content is still visible.",
+      "scientific_risks": "Over-sanitising could remove meaning; the cap and escape preserve it.",
+      "effort": "S",
+      "dependencies": ["S11-F01", "S01A", "S13"],
+      "verification": "An instruction-shaped lesson stays inside the fence; a fence token in a lesson is escaped; stage 1 has no free-text lesson; control characters are refused.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-11"],
+      "work_package": "S11-WP07"
+    },
+    {
+      "id": "S11-F07",
+      "title": "Duplicate detection is lexical and a paraphrase defeats it",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "research-effectiveness",
+      "component": "duplicate control",
+      "locations": [
+        "src/research/intelligence_v1/knowledge.py:380 duplicates",
+        "src/research/lab_v1/memory.py:66 fingerprint"
+      ],
+      "current_behaviour": "The exact fingerprint hashes normalised mechanism, predictor and outcome text; the near match is Jaccard over words at 0.8. A synonym or a reordered clause changes both.",
+      "evidence": "VERIFIED-RUN: exact fingerprint returned 1; the paraphrase post earnings drift among small capitalisations returned 0.",
+      "root_cause": "No semantic representation and no typed mechanism tuple.",
+      "recommendation": "Add typed mechanism fields and compare exact tuples; build a hand-labelled duplicate set and measure BM25, typed and dense recall@10 before adding an embedding. Keep the flag advisory.",
+      "alternatives": [
+        "Embeddings now: rejected without a labelled set",
+        "An LLM duplicate judge: rejected as a primary gate"
+      ],
+      "references": ["BEIR", "A-MEM", "docs/intelligence_layer_v001.md section 11"],
+      "expected_benefit": "Fewer repeats without suppressing a legitimate reformulation.",
+      "scientific_risks": "A false duplicate flag can suppress a new mechanism; never auto-reject.",
+      "effort": "M",
+      "dependencies": ["S11-F01", "S01A", "S01B"],
+      "verification": "Typed duplicate matches a reformulation; labelled recall is reported; the flag does not reject.",
+      "disposition": "EXPERIMENTALLY_COMPARE",
+      "readiness_criteria": ["R-11"],
+      "work_package": "S11-WP08"
+    },
+    {
+      "id": "S11-F08",
+      "title": "Reconsideration drops recorded periods, source and blocker",
+      "severity": "LOW",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "correctness",
+      "component": "unresolved questions",
+      "locations": [
+        "src/research/intelligence_v1/knowledge.py:91 derive",
+        "src/research/intelligence_v1/knowledge.py:427 unresolved",
+        "src/research/intelligence_v1/taxonomy.py:221 reconsideration_conditions"
+      ],
+      "current_behaviour": "derive does not carry periods. An insufficient-evidence record with periods 60 still returns state the new expected N rather than more than 60 periods. Source and blocker are not rendered as specific conditions.",
+      "evidence": "VERIFIED-RUN: the condition text had no 60; the derived record has no periods key.",
+      "root_cause": "A field used by the condition is not carried through derive.",
+      "recommendation": "Carry periods, horizon, n_eff, source route and blockers into the derived record and render a structured condition with a human string, labelled screen not power analysis.",
+      "alternatives": [
+        "Keep the generic text: rejected, it is not a condition",
+        "Require a new power declaration for every retry: too strict"
+      ],
+      "references": ["REC-MEM-2", "REC-MEM-11"],
+      "expected_benefit": "A retry decision can be checked against recorded evidence.",
+      "scientific_risks": "A crude period count is not a power calculation; label it.",
+      "effort": "S",
+      "dependencies": ["S06", "S04"],
+      "verification": "Recorded periods appear in the condition; the source condition names the route; missing periods say unknown.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-11"],
+      "work_package": "S11-WP02"
+    },
+    {
+      "id": "S11-F09",
+      "title": "Graph has no live consumer and its operators should not expand",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "maintainability",
+      "component": "graph and jev_navigation",
+      "locations": [
+        "src/research/jev_navigation_v1/navigation.py:110 P.build",
+        "src/research/graph/"
+      ],
+      "current_behaviour": "The current lifecycle never reads the graph. The historical memory task builds with ledgers empty, so it sees only the catalogue. R3 found all ten operator connections trivial; all ten confirmed connections came from reading.",
+      "evidence": "VERIFIED-CODE grep: no knowledge, jev, consumers or lab_v1 import of graph. RECORDED: R3 INCONCLUSIVE, potentially unblinded.",
+      "root_cause": "The graph was built for a Discovery pilot, not the Lab lifecycle; the catalogue outlived it.",
+      "recommendation": "Keep the cited catalogue as read-only memory; mark graph operators and pilot tooling historical; do not add same-gap or revisit operators; do not reactivate R4.",
+      "alternatives": [
+        "Extend graph to current ledgers: rejected, no evidence and a large surface",
+        "Delete the graph: rejected, historical reproducibility and catalogue value"
+      ],
+      "references": ["REC-MEM-10", "docs/strategy/graph_pilot_r3_results.md", "Graph RAG Edge et al 2024"],
+      "expected_benefit": "Less live surface while the useful cited memory remains.",
+      "scientific_risks": "None; the graph is not evidence.",
+      "effort": "S",
+      "dependencies": ["S15", "S12"],
+      "verification": "No live import of graph operators; the catalogue returns exact quotes; the docs index marks the operator layer historical.",
+      "disposition": "CONSOLIDATE",
+      "readiness_criteria": ["R-11", "R-12"],
+      "work_package": "S11-WP06"
+    },
+    {
+      "id": "S11-F10",
+      "title": "Deterministic boundaries are sound and must be preserved",
+      "severity": "INFO",
+      "confidence": "CONFIRMED",
+      "priority": "P3",
+      "category": "scientific-integrity",
+      "component": "taxonomy, Jev and Armoury",
+      "locations": [
+        "src/research/intelligence_v1/taxonomy.py:134 classify",
+        "src/research/intelligence_v1/jev.py:176 diagnose",
+        "src/research/armoury_v1/memory.py:82 append",
+        "src/research/intelligence_v1/consumers.py:235 guard"
+      ],
+      "current_behaviour": "MECHANISM_FALSIFIED requires falsifier_observed; a contradicted sign is direction_contradicted; Jev abstains without evidence; every output has authorises empty; the Armoury chain refuses a changed byte; the guard refuses a restated classification and a weakened confirmation; no model ranks an experiment.",
+      "evidence": "VERIFIED-CODE at the cited lines. VERIFIED-RUN: the loop-demo completes. RECORDED: the package declares 59 tests in docs/intelligence_layer_v001.md; the suite was not re-run here.",
+      "root_cause": "Not applicable.",
+      "recommendation": "Preserve these boundaries; extend the guard, never weaken it; no model score chooses an experiment.",
+      "alternatives": [],
+      "references": ["docs/intelligence_layer_v001.md section 4"],
+      "expected_benefit": "The advisory boundary stays intact.",
+      "scientific_risks": "None.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "Existing tests.",
+      "disposition": "KEEP",
+      "readiness_criteria": ["R-11"],
+      "work_package": ""
+    }
+  ],
+  "work_packages": [
+    {
+      "id": "S11-WP01",
+      "title": "Typed campaign memory and one brief",
+      "objective": "Every campaign record carries the declared mechanism, predictor, outcome, family, source and blockers; the same brief is used by campaign, Scout and Jev.",
+      "resolves": ["S11-F01", "S11-F08"],
+      "files": [
+        "src/research/armoury_v1/memory.py",
+        "src/research/armoury_v1/__init__.py",
+        "src/research/intelligence_v1/knowledge.py",
+        "src/research/intelligence_v1/lifecycle.py",
+        "src/research/lab_v1/campaign.py",
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/scout.py"
+      ],
+      "design_summary": "ARMOURY_ENTRY_V002 adds one bounded context object: mechanism, predictor, outcome_variable, family, source_route, blockers, dataset hash, native id, parent and design. The loader accepts V001 and V002; old hashes are unchanged and no file is rewritten. The campaign writer builds context from the frozen experiment and result; knowledge derives it. Scout stage 1 gets typed fields only; stage 2 gets the full brief in a data fence.",
+      "tests": [
+        "test_v001_entry_still_loads: old entry verifies byte for byte",
+        "test_v002_context_round_trip: all fields survive load",
+        "test_campaign_memory_carries_mechanism: campaign entry has the declared mechanism",
+        "test_brief_shows_mechanism_and_blocker: brief text includes both",
+        "test_oversized_context_refused: bounds enforced"
+      ],
+      "acceptance": [
+        "a 10-experiment synthetic campaign has one typed entry per executed stage",
+        "the next brief contains a mechanism and a blocker",
+        "old fixtures still pass and no old file changes"
+      ],
+      "non_goals": [
+        "no change to a result, trial count, confirmation dataset or frozen spec",
+        "no migration of old entries"
+      ],
+      "depends_on": ["S12", "S04"],
+      "effort": "L",
+      "priority": "P0"
+    },
+    {
+      "id": "S11-WP02",
+      "title": "Stage-aware success and evidence standing",
+      "objective": "A confirmed campaign is not a prior failure; a single association is not a closed mechanism; replication is stage-specific.",
+      "resolves": ["S11-F02", "S11-F08"],
+      "files": [
+        "src/research/intelligence_v1/knowledge.py",
+        "src/research/intelligence_v1/taxonomy.py",
+        "src/research/armoury_v1/memory.py"
+      ],
+      "design_summary": "Define stage_success and confirmation_label. prior_failures are failure classes only; NO_FAILURE_RECORDED is neutral; supported_at_stage holds stage successes; closed_mechanisms holds CAMPAIGN CONFIRMED only. summary reports successes, neutrals and failures. evidence_standing requires the same stage and two distinct datasets and results.",
+      "tests": [
+        "test_confirmed_campaign_not_prior_failure",
+        "test_battle_aligned_not_failure",
+        "test_supported_association_not_closed",
+        "test_only_confirmed_in_closed",
+        "test_replication_requires_same_stage"
+      ],
+      "acceptance": [
+        "the diagnostic labels in Appendix A.1 reverse",
+        "no result or confirmation file changes"
+      ],
+      "non_goals": ["no change to confirmation procedure or Battle scoring"],
+      "depends_on": ["S09", "S10"],
+      "effort": "S",
+      "priority": "P0"
+    },
+    {
+      "id": "S11-WP03",
+      "title": "Enumerated consumer outputs and value guard",
+      "objective": "A consumer cannot assert a different mechanism status, stage or conclusion.",
+      "resolves": ["S11-F04"],
+      "files": [
+        "src/research/intelligence_v1/consumers.py",
+        "src/research/intelligence_v1/jev.py"
+      ],
+      "design_summary": "Check mechanism_status, stage and hypothesis_id for equality. Derive the headline from enumerated fields and recompute it in guard. Free text moves to notes marked not a conclusion. The advisory remains separate and the deterministic label is copied unchanged.",
+      "tests": [
+        "test_guard_refuses_wrong_mechanism_status",
+        "test_guard_refuses_changed_headline",
+        "test_guard_refuses_wrong_stage",
+        "test_notes_cannot_carry_authority"
+      ],
+      "acceptance": [
+        "any enumerated field mutation is refused",
+        "a valid output is idempotent under guard"
+      ],
+      "non_goals": ["no semantic truth check of arbitrary prose", "no model call"],
+      "depends_on": ["S14"],
+      "effort": "S",
+      "priority": "P1"
+    },
+    {
+      "id": "S11-WP04",
+      "title": "Campaign interpretation and feedback artifact",
+      "objective": "Every run produces an advisory interpretation, a memory-query journal and a Scout feedback file without manual Python.",
+      "resolves": ["S11-F03"],
+      "files": [
+        "src/research/lab_v1/campaign.py",
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/__main__.py",
+        "src/research/intelligence_v1/consumers.py",
+        "src/research/intelligence_v1/operational.py"
+      ],
+      "design_summary": "After a stage result, build the index, diagnose, compose and write a create-once interpretation. Append a separate memory-queries journal with query, brief hash, returned hashes and ranks. Write feedback.json with scout_feedback and owner_queue. Add lab_v1 interpret and a Scout --feedback input. Nothing changes the result, ledger or trial count.",
+      "tests": [
+        "test_campaign_writes_interpretation",
+        "test_memory_query_journal_separate",
+        "test_next_scout_prompt_contains_feedback",
+        "test_feedback_does_not_change_trial_count",
+        "test_interpret_is_create_once"
+      ],
+      "acceptance": [
+        "a 10-experiment run has an interpretation for every stage",
+        "feedback.json exists and the next Scout prompt contains the note",
+        "the trial ledger is unchanged"
+      ],
+      "non_goals": ["no automatic hypothesis selection", "no card rejection", "no provider call"],
+      "depends_on": ["S12", "S01A"],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S11-WP05",
+      "title": "One live retrieval interface",
+      "objective": "Scout, Jev and the campaign use knowledge.Index; older retrieval paths are historical.",
+      "resolves": ["S11-F05"],
+      "files": [
+        "src/research/lab_v1/campaign.py",
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/memory.py",
+        "src/research/armoury_v1/__main__.py",
+        "src/research/intelligence_v1/knowledge.py"
+      ],
+      "design_summary": "campaign._prior builds a knowledge.Index over armoury plus ledger or a declared root and returns RESEARCH_MEMORY_BRIEF_V001. Armoury.brief and lab_v1.memory.brief/query leave the live path but keep their loaders and historical tests. The Armoury CLI delegates or warns. No second ranker.",
+      "tests": [
+        "test_live_code_imports_only_knowledge",
+        "test_campaign_brief_hash_equals_scout_brief_hash",
+        "test_ranking_parity_on_fixed_records",
+        "test_historical_cli_still_runs"
+      ],
+      "acceptance": [
+        "no live import of the old brief",
+        "the same records give the same ranking and hash from every caller"
+      ],
+      "non_goals": ["no vector database", "no embeddings", "no rewrite of historical records"],
+      "depends_on": ["S11-WP01", "S12"],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S11-WP06",
+      "title": "Graph catalogue kept, operators archived",
+      "objective": "Keep the cited catalogue; do not extend the unsupported operator layer.",
+      "resolves": ["S11-F09"],
+      "files": ["docs/strategy/graph_pilot_r3_results.md", "docs/INDEX.md", "src/research/jev_navigation_v1/"],
+      "design_summary": "Mark graph operators and pilot tooling historical in the index; keep the catalogue query with exact quotes and hashes; no live import; no new same-gap or revisit operator; R4 stays NOT_RUN and paused.",
+      "tests": [
+        "test_no_live_import_of_graph_operators",
+        "test_catalogue_quotes_current"
+      ],
+      "acceptance": [
+        "the docs index marks the operator layer historical",
+        "the catalogue query returns exact quotes",
+        "no live path imports graph operators"
+      ],
+      "non_goals": ["no graph deletion", "no R4 activation"],
+      "depends_on": ["S15"],
+      "effort": "S",
+      "priority": "P2"
+    },
+    {
+      "id": "S11-WP07",
+      "title": "Prompt-injection framing for memory",
+      "objective": "A stored lesson is data, not an instruction.",
+      "resolves": ["S11-F06"],
+      "files": [
+        "src/research/lab_v1/scout.py",
+        "src/research/intelligence_v1/knowledge.py",
+        "src/research/armoury_v1/memory.py"
+      ],
+      "design_summary": "Fence the memory block with a data-not-instructions preamble, escape the fence token and control characters, cap prompt lessons at 500 chars, and send only typed fields in stage 1. Armoury rejects control characters; no semantic blocklist.",
+      "tests": [
+        "test_injection_text_stays_inside_fence",
+        "test_fence_token_escaped",
+        "test_stage1_no_free_text",
+        "test_control_character_refused"
+      ],
+      "acceptance": [
+        "a crafted lesson cannot close the block or alter the instruction text",
+        "the model still sees the content"
+      ],
+      "non_goals": ["no guarantee that a model ignores an injection"],
+      "depends_on": ["S11-WP01", "S01A", "S13"],
+      "effort": "S",
+      "priority": "P1"
+    },
+    {
+      "id": "S11-WP08",
+      "title": "Memory ablation with shuffled control",
+      "objective": "Separate relevant memory from a longer prompt.",
+      "resolves": ["S11-F07"],
+      "files": ["src/research/intelligence_v1/comparison.py", "src/research/intelligence_v1/evaluation.py", "docs/"],
+      "design_summary": "Three arms: no memory, relevant brief, shuffled brief of equal length. Same token ceiling and calls, sealed arm key, two independent raters. Primary: measurement-ready rate. Secondary: duplicates, blocker recurrence, recall@10. Preregister power and MDE.",
+      "tests": [
+        "test_shuffled_arm_has_same_token_budget",
+        "test_arm_key_sealed",
+        "test_memory_hash_recorded"
+      ],
+      "acceptance": ["protocol complete", "no result before human ratings", "a null result is reportable"],
+      "non_goals": ["no model judge as primary endpoint", "no automatic winner"],
+      "depends_on": ["S01B", "S11-WP01"],
+      "effort": "M",
+      "priority": "P2"
+    }
+  ],
+  "readiness": [
+    {
+      "criterion": "R-11",
+      "status": "PARTIAL",
+      "engineering": "Index, brief, taxonomy, Jev and four consumers exist. The campaign writes thin Armoury entries, reads a different brief, and never calls Jev or a consumer; no memory-query event is written.",
+      "internal_math": "Ranking and taxonomy are deterministic; the success predicate mislabels CAMPAIGN CONFIRMED and BATTLE PROSPECTIVE_ALIGNED, and closed_mechanisms overstates a single association.",
+      "synthetic_ops": "loop-demo shows a second prompt containing the first outcome and differing from the control; it is a fixture, not a campaign, and does not exercise a confirmed record, blocker or source stop.",
+      "external": "No human retrieval labels, no two-rater memory comparison, no real campaign, no real confirmation.",
+      "internally_resolvable": "F01-F08: typed campaign records, success semantics, automatic interpretation and feedback, guard, one interface, injection framing, duplicate evaluation, reconsideration fields.",
+      "closure_conditions": "A campaign writes typed memory and the next Scout brief contains mechanism, blocker and result hash; a labelled retrieval set reports recall@10; a three-arm memory study with two raters reports the primary endpoint. PASS requires the first and a descriptive second; the third is the research claim."
+    }
+  ],
+  "external_dependencies": [
+    "Two independent human raters and an adjudicator for the memory ablation and retrieval labels; never assistant-drafted.",
+    "A real campaign with a licensed point-in-time panel; the typed path can be tested synthetically but the improvement claim cannot.",
+    "Owner approval of the Armoury V002 version bump and the memory retention rule.",
+    "Owner-authorised provider calls if a live advisory reading is evaluated; a bounded evidence bundle must come first.",
+    "Analyst work to build a labelled retrieval set from the seven catalogue items and completed experiments."
+  ],
+  "preserve": [
+    "Append-only Armoury hash chain, actor restriction and refusal of a crash lock.",
+    "Taxonomy authority and the falsifier_observed requirement; failure is not disproof.",
+    "Jev abstention, advisory_only true and authorises empty.",
+    "The consumer guard's refusal of a restated classification and weakened confirmation; extend it, never weaken it.",
+    "Deterministic ranking with score components; no model chooses an experiment.",
+    "Duplicate flags are review prompts, never automatic rejection.",
+    "Graph catalogue exact quotes and hashes; R3 negative result and R4 pause."
+  ],
+  "cross_component": [
+    "S12: campaign._prior and _armoury are the live memory path; the conductor must call interpretation/consumers and write a separate memory-query journal.",
+    "S01A: the stage-1 compact brief has ids and classes, not mechanisms; it cannot support do not repeat a closed mechanism.",
+    "S02: prepare_advisory_request sends only hashes and labels, so a live model cannot ground an advisory reading; add a bounded evidence bundle.",
+    "S04/S09: CAMPAIGN CONFIRMED must be a memory success and must agree with the confirmation record; confirmed is not true.",
+    "S10: BATTLE PROSPECTIVE_ALIGNED must not be a prior failure; deterioration is a review trigger.",
+    "S13: free-text lessons are an injection vector; memory.root needs the same filesystem review as any input.",
+    "S14: new tests need offline_inventory entries with real reasons and a negative control.",
+    "S15: graph and historical jev_navigation are live-looking surfaces with no lifecycle consumer; mark them historical."
+  ]
+}

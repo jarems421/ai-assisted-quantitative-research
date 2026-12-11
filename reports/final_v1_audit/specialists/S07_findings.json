@@ -1,0 +1,555 @@
+{
+  "specialist": "S07",
+  "title": "Whetstone and machine learning",
+  "commit": "a9422d0b6e55dfe3fcd302d94da828923a8c18e1",
+  "summary": "Whetstone's fold contract, train-only fitting, per-fold tuning and write-once result are sound and 11 tests pass, but the stage is not a usable point-in-time evaluator. ENFORCED mode retained one test date per fold (2 IC periods, UNRESOLVED) against 20 periods in RETROSPECTIVE; the label purge uses calendar days and ignores target_realised_at, so a five-trading-day target over a weekend kept a row whose label reached the test start; a negative minimum_skill still yields INCREMENTAL_SKILL_SUPPORTED; and the handoff never aligns the target horizon with the portfolio holding period. R-08 is PARTIAL.",
+  "findings": [
+    {
+      "id": "S07-F01",
+      "title": "ENFORCED collapses each test window to its first dates",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "Whetstone point-in-time",
+      "locations": [
+        "src/research/whetstone_v1/engine.py:226 evaluate",
+        "src/research/whetstone_v1/engine.py:231 available filter",
+        "src/research/whetstone_v1/tuning.py:68 _score",
+        "src/research/whetstone_v1/contract.py:206 POINT_IN_TIME"
+      ],
+      "current_behaviour": "The ENFORCED decision clock is min(fold test_start, global decision_time), and every train and test row must be available by it. A daily panel therefore keeps only the test-start dates; ten-day windows become one date and one IC period per fold.",
+      "evidence": "VERIFIED-RUN: 40-day, 30-entity synthetic panel, two ten-day folds, same-day availability: ENFORCED gave test_rows [30,30] and 2 periods (UNRESOLVED); RETROSPECTIVE gave [300,300] and 20 periods. VERIFIED-CODE: filter at engine.py:231.",
+      "root_cause": "The decision clock is fold-level, so later test rows' features are excluded and the surviving rows use stale features.",
+      "recommendation": "Add a V002 decision_clock ROW_CLOSE|FOLD_START. ROW_CLOSE decides each row at its own date, with training rows bounded by train_end; the fold decision_time is only an upper bound. Require ENFORCED for non-synthetic campaigns and carry the prediction's actual availability into the handoff.",
+      "alternatives": [
+        "Keep fold-level clock and document ENFORCED as lag-only",
+        "Use RETROSPECTIVE for every campaign",
+        "Per-row decision clock, the recommended option"
+      ],
+      "references": [
+        "Lopez de Prado 2018 ch. 7",
+        "Kaufman et al. 2012",
+        "Bergmeir and Benitez 2012"
+      ],
+      "expected_benefit": "Point-in-time evaluation uses every test date and each prediction uses information available at that date.",
+      "scientific_risks": "Wrong supplied timestamps are used; the clock remains an attestation, not certification.",
+      "effort": "M",
+      "dependencies": ["S05", "S12", "S08"],
+      "verification": "Ten-day window with same-day availability retains ten dates and at least 20 periods; a feature available after its row date is refused; handoff timestamp is strictly before the trade date.",
+      "disposition": "REPLACE",
+      "readiness_criteria": ["R-08"],
+      "work_package": "S07-WP01"
+    },
+    {
+      "id": "S07-F02",
+      "title": "Purge uses calendar days and ignores target_realised_at",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "Whetstone purge and target semantics",
+      "locations": [
+        "src/research/whetstone_v1/engine.py:234 outer purge",
+        "src/research/whetstone_v1/tuning.py:63 inner purge",
+        "src/research/whetstone_v1/contract.py:113 target_horizon_days",
+        "src/research/lab_v1/campaign.py:81 _policy",
+        "src/research/lab_v1/campaign.py:423 _confirmation_folds"
+      ],
+      "current_behaviour": "A training row is kept when row date plus target_horizon_days (default 0) is before the test start. The field is optional, no campaign policy requires it, and the panel's target_realised_at is never read. A delayed or long label can overlap the test label.",
+      "evidence": "VERIFIED-RUN: train_end 2021-02-05, test_start 2021-02-08, horizon 5; last kept row 2021-02-02, whose five business days end 2021-02-09, after the test start. VERIFIED-CODE: engine.py:237 uses calendar days; target_realised_at absent from whetstone_v1.",
+      "root_cause": "Calendar-day arithmetic approximates a label interval, and the exact clock already present in the Lab panel is not in the contract or engine.",
+      "recommendation": "Add variables.target_realised_at and validation.target_horizon_periods. Purge by realised_at when present, otherwise by distinct panel dates. Require one of them for non-synthetic fixtures, express HAC lags and block length in periods, and record the horizon source.",
+      "alternatives": [
+        "Document the calendar limitation only",
+        "Require a larger calendar horizon",
+        "Use trading periods from the panel index",
+        "Use the realisation clock when present, periods otherwise"
+      ],
+      "references": [
+        "Lopez de Prado 2018 ch. 7",
+        "Kaufman et al. 2012",
+        "docs/evidence_infrastructure_v001.md four clocks"
+      ],
+      "expected_benefit": "No training label can contain the test label; a missing declaration is refused before the run.",
+      "scientific_risks": "A wrong realisation clock looks exact; the result must label the clock source as supplied data.",
+      "effort": "M",
+      "dependencies": ["S05", "S04", "S09", "S12"],
+      "verification": "Weekend-gap five-period target purges the crossing row; a delayed realisation purges the extra row; a campaign without a horizon or realisation column is refused.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-08"],
+      "work_package": "S07-WP02"
+    },
+    {
+      "id": "S07-F03",
+      "title": "Negative minimum_skill still labels incremental skill supported",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "Whetstone classification",
+      "locations": [
+        "src/research/whetstone_v1/contract.py:179 metrics",
+        "src/research/whetstone_v1/engine.py:202 _classification",
+        "src/research/lab_v1/campaign.py:35 STAGE_SUCCESS"
+      ],
+      "current_behaviour": "minimum_skill is accepted in [-1,1]. A significant IC with skill_vs_baseline -0.20 and minimum_skill -1.0 returns INCREMENTAL_SKILL_SUPPORTED, which the campaign treats as stage success and sends to Temper.",
+      "evidence": "VERIFIED-RUN: _classification with 40 periods, mean IC 0.05, t 3.0, skill -0.20, minimum_skill -1.0 returned INCREMENTAL_SKILL_SUPPORTED.",
+      "root_cause": "The label conflates a rank association with an improvement over the baseline, and the threshold has no floor.",
+      "recommendation": "Require minimum_skill >= 0 and minimum_ic > 0 for INCREMENTAL_SKILL_SUPPORTED; add a declared minimum_effect and a power screen. Report IC separately when skill is negative.",
+      "alternatives": [
+        "Require minimum_skill >= 0 only",
+        "Rename the label PREDICTIVE_ASSOCIATION_SUPPORTED",
+        "Require a positive IC and skill with an economic floor"
+      ],
+      "references": [
+        "Gu et al. 2020",
+        "Avramov et al. 2023",
+        "Harvey et al. 2016"
+      ],
+      "expected_benefit": "A model worse than the baseline cannot pass the stage, and the label is truthful.",
+      "scientific_risks": "A positive IC with negative RMSE may still be economically interesting; it should be reported, not labelled skill.",
+      "effort": "S",
+      "dependencies": ["S09", "S06"],
+      "verification": "The negative-skill probe returns NO_INCREMENTAL_SKILL; a weak positive-skill case passes; noise at 40 periods does not pass.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-08", "R-17"],
+      "work_package": "S07-WP03"
+    },
+    {
+      "id": "S07-F04",
+      "title": "Target horizon and portfolio holding period are never aligned",
+      "severity": "HIGH",
+      "confidence": "PLAUSIBLE",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "Whetstone to Temper handoff",
+      "locations": [
+        "src/research/lab_v1/handoff.py:23 build",
+        "src/research/lab_v1/driver.py:25 _temper_block",
+        "src/research/lab_v1/driver.py:548 target_semantics",
+        "src/research/temper_v1/engine.py:304 trade-date filter"
+      ],
+      "current_behaviour": "The handoff maps a prediction to the next market date and carries it for max_signal_age_days, without reading target_horizon_days or comparing it with portfolio.rebalance_days. A model trained on a 5-day or 21-day target can be evaluated on a 1-day rebalance.",
+      "evidence": "VERIFIED-CODE: handoff.build receives only the result, panel, Temper template and age; no read of target_horizon_days in handoff.py or _temper_block. The campaign records the next-period assumption at driver.py:548 instead of checking it.",
+      "root_cause": "The handoff was designed for a next-period return and the campaign records that assumption as a label.",
+      "recommendation": "Pass the Whetstone horizon to the handoff. Require portfolio.rebalance_days or signal_holding_periods to equal the target horizon in periods, or refuse HANDOFF_HORIZON_MISMATCH; set max_signal_age_days at least the holding period and record both. Align the Battle state horizon.",
+      "alternatives": [
+        "Require every target to be next-period",
+        "Allow a mismatch with a label only",
+        "Require the holding period to equal the target horizon",
+        "Allow a declared mismatch with no supported portfolio claim"
+      ],
+      "references": [
+        "docs/research_lifecycle_v001.md",
+        "docs/battle_lab_integration_v001.md",
+        "Gu et al. 2020"
+      ],
+      "expected_benefit": "Temper evaluates the horizon the model was trained on, and the forward state uses the same horizon as the confirmation.",
+      "scientific_risks": "A long horizon has fewer independent periods; inference and sample-size limits become more severe.",
+      "effort": "M",
+      "dependencies": ["S08", "S09", "S10", "S12"],
+      "verification": "A five-period target with a one-day rebalance is refused; the matching case records both periods; the Battle horizon equals the confirmation holding.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-08", "R-12"],
+      "work_package": "S07-WP02"
+    },
+    {
+      "id": "S07-F05",
+      "title": "Top-bottom spread breaks prediction ties using the target",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "correctness",
+      "component": "Whetstone diagnostic",
+      "locations": [
+        "src/research/whetstone_v1/engine.py:109 _spread"
+      ],
+      "current_behaviour": "Points are sorted as (prediction, target), so equal predictions are ordered by the realised target. A constant model gets the highest-target quintile as its top and the lowest as its bottom.",
+      "evidence": "VERIFIED-RUN: ten rows, targets 1..10, ten constant predictions gave mean_top_bottom_quintile 8.0 and hit_rate 1.0.",
+      "root_cause": "Tuple sorting uses the target as the tie-breaker.",
+      "recommendation": "Rank by prediction only; average tied boundary members or skip dates with too few distinct predictions; report the tie fraction.",
+      "alternatives": [
+        "Sort by prediction only with arbitrary tie order",
+        "Skip dates with fewer than five distinct predictions",
+        "Average boundary quantiles over tied members"
+      ],
+      "references": ["Spearman 1904", "Grinold and Kahn 2000"],
+      "expected_benefit": "No uninformative model can show a positive spread.",
+      "scientific_risks": "Skipping tied dates reduces the diagnostic sample.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "Constant predictions give None or zero with tie fraction 1.0; a monotone signal remains positive.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-08"],
+      "work_package": "S07-WP04"
+    },
+    {
+      "id": "S07-F06",
+      "title": "No per-date cross-sectional transform; pooled scaler mixes time and cross-section",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "scientific-integrity",
+      "component": "Whetstone preprocessing",
+      "locations": [
+        "src/research/whetstone_v1/engine.py:28 _model",
+        "src/research/whetstone_v1/engine.py:270 fit",
+        "src/research/whetstone_v1/engine.py:141 _baseline"
+      ],
+      "current_behaviour": "The only transform is a StandardScaler fitted on all training rows across dates and entities; features are never ranked or standardised within a date. The model and RMSE mix time-series and cross-sectional variation.",
+      "evidence": "VERIFIED-CODE: make_pipeline(StandardScaler(), estimator) fitted on x_train; no per-date grouping in engine.py or tuning.py.",
+      "root_cause": "The stage treats a panel as tabular regression, not cross-sectional prediction.",
+      "recommendation": "Add variables.transform NONE|CROSS_SECTIONAL_RANK|CROSS_SECTIONAL_ZSCORE, applied within each date to train and test separately; apply it to every baseline and record it.",
+      "alternatives": [
+        "Keep the pooled scaler",
+        "Always rank within date",
+        "Declare the transform per spec"
+      ],
+      "references": ["Freyberger et al. 2020", "Grinold and Kahn 2000", "Gu et al. 2020"],
+      "expected_benefit": "The model compares like with like across entities and the baseline is comparable.",
+      "scientific_risks": "Ranking loses level information; the choice must be fixed across the comparison family.",
+      "effort": "M",
+      "dependencies": ["S09", "S08"],
+      "verification": "A time-varying common scale produces identical within-date ranks; a level-only signal differs under RANK; the result records the transform.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-08"],
+      "work_package": "S07-WP04"
+    },
+    {
+      "id": "S07-F07",
+      "title": "Baseline suite and economic effect floor are too weak",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "Whetstone metrics and campaign policy",
+      "locations": [
+        "src/research/whetstone_v1/contract.py:179 metrics",
+        "src/research/whetstone_v1/engine.py:141 _baseline",
+        "src/research/lab_v1/campaign.py:81 _policy"
+      ],
+      "current_behaviour": "Only TRAIN_MEAN and LINEAR baselines exist; a campaign can declare TRAIN_MEAN, minimum_skill 0 and minimum_ic 0.02. There is no one-feature sort, no feature composite, and no minimum effect or power screen.",
+      "evidence": "VERIFIED-CODE: baseline restricted to TRAIN_MEAN|LINEAR; minimum_skill may be -1; campaign checks presence but not strength.",
+      "root_cause": "The baseline is a label, not a comparator set, and the effect floor is left to the caller.",
+      "recommendation": "Add metrics.baselines from TRAIN_MEAN, LINEAR, RIDGE, ONE_FEATURE_SORT and EQUAL_WEIGHT_FEATURE_COMPOSITE; use the best baseline; add minimum_effect and a power screen; count baseline fits as trials.",
+      "alternatives": [
+        "Require LINEAR only",
+        "Add a factor-model baseline",
+        "Add one-feature and composite baselines"
+      ],
+      "references": ["Gu et al. 2020", "Avramov et al. 2023", "Harvey et al. 2016", "Chen and Zimmermann 2022"],
+      "expected_benefit": "A model must beat a meaningful comparator set, not a constant; underpowered results are labelled.",
+      "scientific_risks": "More baselines mean more trials; each must be counted and fitted per fold.",
+      "effort": "M",
+      "dependencies": ["S09", "S06", "S12"],
+      "verification": "Noise does not pass against the best baseline; a model beating only train mean is not supported; the best baseline is recorded.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-08", "R-17"],
+      "work_package": "S07-WP03"
+    },
+    {
+      "id": "S07-F08",
+      "title": "No regression test covers the point-in-time, purge, tie or label failures",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "maintainability",
+      "component": "Whetstone tests",
+      "locations": [
+        "tests/test_whetstone_v1.py:1",
+        "tests/offline_inventory.json"
+      ],
+      "current_behaviour": "Eleven tests cover the happy path and one purge count. None covers ENFORCED, a weekend horizon, a delayed realisation, a negative-skill label, the tie artefact, tuning isolation or a confirmation boundary.",
+      "evidence": "VERIFIED-RUN: 11 tests OK in 10.791 s. VERIFIED-RUN: changing only the last fold's outer-test targets left every chosen alpha unchanged, and no test asserts it.",
+      "root_cause": "Tests were written for the happy path; the new point-in-time and selection semantics arrived without negative controls.",
+      "recommendation": "Add tests/test_whetstone_leakage_v1.py with the named probes, update tests/offline_inventory.json with a real review reason, and require each test to fail before its fix and pass after.",
+      "alternatives": [
+        "Add tests only for the fixes",
+        "Add one end-to-end campaign test",
+        "Named unit tests for each failure"
+      ],
+      "references": ["Kaufman et al. 2012", "Lopez de Prado 2018"],
+      "expected_benefit": "The defects cannot return silently.",
+      "scientific_risks": "None; synthetic fixtures only.",
+      "effort": "S",
+      "dependencies": ["S14"],
+      "verification": "The new module fails on a9422d0 for the defective cases and passes after WP01-WP04; the inventory equals the test code.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-08", "R-13"],
+      "work_package": "S07-WP05"
+    },
+    {
+      "id": "S07-F09",
+      "title": "Period floor and stated calibration do not match the code",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "correctness",
+      "component": "Whetstone documentation and result text",
+      "locations": [
+        "src/research/whetstone_v1/engine.py:199 MINIMUM_IC_PERIODS",
+        "src/research/whetstone_v1/runner.py:114 _limitations",
+        "docs/whetstone_v001.md:59"
+      ],
+      "current_behaviour": "The code floor is 24 periods, the documentation says ten, and _limitations says 'Fewer than ten test periods' whenever the count is below 24. The comment says HAC size is about 7% at 250; S06 measures 9.6%.",
+      "evidence": "VERIFIED-RUN: MINIMUM_IC_PERIODS=24; a 12-period result is UNRESOLVED and says 'Fewer than ten'; a 24-period result is SUPPORTED at the probe thresholds.",
+      "root_cause": "The floor was raised from ten to 24 without updating the text or comment.",
+      "recommendation": "Use one constant in code, result and documentation; say fewer than 24; replace the stale 7% claim with the S06 measurement and method. Derive the floor from the inference method when S06 finalises it.",
+      "alternatives": [
+        "Change the text to 24 only",
+        "Make the floor a spec field",
+        "Derive the floor from the inference method"
+      ],
+      "references": ["S06_findings.json", "docs/whetstone_v001.md"],
+      "expected_benefit": "A reader is not misled about why a result is unresolved.",
+      "scientific_risks": "None.",
+      "effort": "S",
+      "dependencies": ["S06"],
+      "verification": "A 12-period result says 24; a 23-period result says 24; docs and code agree.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-08"],
+      "work_package": "S07-WP04"
+    },
+    {
+      "id": "S07-F10",
+      "title": "Model fit diagnostics missing and GradientBoosting is a different estimator",
+      "severity": "LOW",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "maintainability",
+      "component": "Whetstone model layer",
+      "locations": [
+        "src/research/whetstone_v1/engine.py:28 _model",
+        "src/research/whetstone_v1/runner.py:126 tree caveat"
+      ],
+      "current_behaviour": "GRADIENT_BOOSTING is HistGradientBoostingRegressor with early stopping; the result records neither the actual iteration count nor convergence. ElasticNet convergence is not checked. EXTRA_TREES lacks the tree-importance caveat.",
+      "evidence": "VERIFIED-CODE at the cited lines; the specification name and the estimator class differ.",
+      "root_cause": "The registry name was kept while the estimator was changed, and fit diagnostics were not in the result contract.",
+      "recommendation": "Record estimator_class, n_iter, early_stopping and converged; rename or document HIST_GRADIENT_BOOSTING; add EXTRA_TREES to the caveat; refuse non-converged fits.",
+      "alternatives": [
+        "Switch to GradientBoostingRegressor",
+        "Keep HistGB and rename the entry",
+        "Report fit diagnostics either way"
+      ],
+      "references": ["Friedman 2001", "Molnar 2022"],
+      "expected_benefit": "A reader can tell which estimator ran and whether it converged.",
+      "scientific_risks": "Refusing non-converged fits may fail some configurations; that is honest.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "The result records class and iteration count; a tiny max_iter ElasticNet is refused or flagged; EXTRA_TREES gets the caveat.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-08"],
+      "work_package": "S07-WP04"
+    }
+  ],
+  "work_packages": [
+    {
+      "id": "S07-WP01",
+      "title": "Point-in-time decision semantics V002",
+      "objective": "Make ENFORCED usable and exact on a daily panel: every test row is predicted from information available at its own decision time, with no window collapse.",
+      "resolves": ["S07-F01"],
+      "files": [
+        "src/research/whetstone_v1/contract.py",
+        "src/research/whetstone_v1/engine.py",
+        "src/research/whetstone_v1/tuning.py",
+        "src/research/lab_v1/handoff.py",
+        "src/research/lab_v1/campaign.py",
+        "docs/whetstone_v001.md",
+        "tests/test_whetstone_leakage_v1.py"
+      ],
+      "design_summary": "WHETSTONE_EVALUATION_SPEC_V002 adds point_in_time.decision_clock ROW_CLOSE|FOLD_START and decision_lag_periods. ROW_CLOSE decides each row at its own date; training rows are bounded by train_end; the fold decision_time is a global upper bound. FOLD_START preserves V001 for replay and is refused by a campaign. The handoff carries the prediction's actual availability. Temper keeps available.date() < trade_date.",
+      "tests": [
+        "test_enforced_retains_every_test_date: 10-day window keeps 10 dates and >=20 periods",
+        "test_row_available_after_decision_is_refused: future availability refused",
+        "test_row_available_before_decision_is_used: past availability used",
+        "test_fold_start_compatibility: V001 replay unchanged",
+        "test_handoff_carries_actual_availability: handoff timestamp equals source availability"
+      ],
+      "acceptance": [
+        "Two-fold ten-day ENFORCED panel retains 300 test rows and 20 periods, not 30 and 2",
+        "Result replays byte for byte",
+        "A campaign with ENFORCED completes and the handoff signal is strictly before the trade date"
+      ],
+      "non_goals": [
+        "No intraday timestamp",
+        "No vendor certification",
+        "No change to the six-model registry"
+      ],
+      "depends_on": ["S05", "S12", "S08"],
+      "effort": "M",
+      "priority": "P0"
+    },
+    {
+      "id": "S07-WP02",
+      "title": "Realisation-clock purge and horizon alignment",
+      "objective": "Purge every training label that reaches the test start, using target_realised_at where available and trading periods otherwise, and require the portfolio holding period to equal the target horizon.",
+      "resolves": ["S07-F02", "S07-F04"],
+      "files": [
+        "src/research/whetstone_v1/contract.py",
+        "src/research/whetstone_v1/engine.py",
+        "src/research/whetstone_v1/tuning.py",
+        "src/research/lab_v1/campaign.py",
+        "src/research/lab_v1/handoff.py",
+        "docs/whetstone_v001.md",
+        "tests/test_whetstone_leakage_v1.py"
+      ],
+      "design_summary": "variables.target_realised_at and validation.target_horizon_periods are added. A training row is kept only if realised_at < test_start, or, without the column, if its period horizon ends before test_start on the panel's distinct dates. Non-synthetic fixtures require one of the two. HAC lags and block length use periods. The handoff requires portfolio.rebalance_days or signal_holding_periods to equal the horizon and sets max_signal_age_days at least the holding period.",
+      "tests": [
+        "test_weekend_horizon_purges_crossing_label: 2021-02-02 row with five business days to 2021-02-09 is purged",
+        "test_target_realised_at_purges_delayed_label: one-day delay purges the row",
+        "test_non_synthetic_requires_horizon: missing declaration refused",
+        "test_handoff_horizon_must_match_holding: mismatch refused",
+        "test_hac_lag_uses_periods: lag rule is in periods"
+      ],
+      "acceptance": [
+        "The probe case purges the crossing row",
+        "A delayed realisation purges the extra row",
+        "A five-period target with a one-day rebalance is refused"
+      ],
+      "non_goals": [
+        "No vendor restatement model",
+        "No new data source",
+        "No change to Crucible"
+      ],
+      "depends_on": ["S05", "S04", "S09", "S12", "S10"],
+      "effort": "M",
+      "priority": "P0"
+    },
+    {
+      "id": "S07-WP03",
+      "title": "Baseline suite, effect floor and label integrity",
+      "objective": "A supported label means the model beats the best declared baseline by a declared minimum, not merely a train mean.",
+      "resolves": ["S07-F03", "S07-F07"],
+      "files": [
+        "src/research/whetstone_v1/contract.py",
+        "src/research/whetstone_v1/engine.py",
+        "src/research/lab_v1/campaign.py",
+        "docs/whetstone_v001.md",
+        "tests/test_whetstone_leakage_v1.py"
+      ],
+      "design_summary": "metrics.baselines is a list from TRAIN_MEAN, LINEAR, RIDGE, ONE_FEATURE_SORT and EQUAL_WEIGHT_FEATURE_COMPOSITE. Every baseline is fitted on training rows with the declared transform. The result reports each baseline, best_baseline and skill_vs_best_baseline. minimum_skill >= 0, minimum_ic > 0 and minimum_effect are required; a power screen labels UNRESOLVED_UNDERPOWERED. Baseline fits are counted as trials.",
+      "tests": [
+        "test_negative_skill_never_supported: -0.20 skill is refused",
+        "test_noise_does_not_beat_best_baseline: noise fails",
+        "test_one_feature_sort_is_train_only: no test fit",
+        "test_best_baseline_recorded: result names the best",
+        "test_underpowered_is_unresolved: low-power case labelled"
+      ],
+      "acceptance": [
+        "The negative-skill probe returns NO_INCREMENTAL_SKILL",
+        "Every supported result names the best baseline and margin",
+        "A noise panel at 40 periods does not pass"
+      ],
+      "non_goals": [
+        "No neural network",
+        "No factor library",
+        "No new data"
+      ],
+      "depends_on": ["S09", "S06", "S12"],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S07-WP04",
+      "title": "Diagnostics, transforms and reporting",
+      "objective": "Remove the tie artefact, add a declared per-date transform, report fit diagnostics and make the period-floor text truthful.",
+      "resolves": ["S07-F05", "S07-F06", "S07-F09", "S07-F10"],
+      "files": [
+        "src/research/whetstone_v1/engine.py",
+        "src/research/whetstone_v1/runner.py",
+        "src/research/whetstone_v1/contract.py",
+        "docs/whetstone_v001.md",
+        "tests/test_whetstone_leakage_v1.py"
+      ],
+      "design_summary": "_spread ranks by prediction only and handles ties. variables.transform adds NONE|CROSS_SECTIONAL_RANK|CROSS_SECTIONAL_ZSCORE within each date. The result records tie_fraction, transform, estimator_class, n_iter, converged and early_stopping. _limitations uses the 24-period constant and the S06 measurement; EXTRA_TREES gets the tree caveat.",
+      "tests": [
+        "test_constant_predictions_have_no_spread: constant model gives no positive spread",
+        "test_per_date_rank_is_within_date: no other date used",
+        "test_limitation_text_uses_24: text equals the constant",
+        "test_extra_trees_caveat: caveat present",
+        "test_non_converged_elastic_net_refused: convergence enforced"
+      ],
+      "acceptance": [
+        "Constant predictions give no positive spread",
+        "A per-date transform uses only the same date",
+        "A 12-period result says 24",
+        "A non-converged fit is refused or flagged"
+      ],
+      "non_goals": [
+        "No model-family expansion",
+        "No causal interpretation of importance"
+      ],
+      "depends_on": ["S06", "S09"],
+      "effort": "S",
+      "priority": "P2"
+    },
+    {
+      "id": "S07-WP05",
+      "title": "Leakage regression suite",
+      "objective": "Make every audit probe a named, reviewed regression test and bind it to the offline inventory.",
+      "resolves": ["S07-F08"],
+      "files": [
+        "tests/test_whetstone_leakage_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "Synthetic panels and a temporary root; one test per failure. Each test must fail on a9422d0 for the defective behaviour and pass after WP01-WP04. The inventory entry carries a real review reason. No production change.",
+      "tests": [
+        "test_enforced_retains_every_test_date",
+        "test_weekend_horizon_purges_crossing_label",
+        "test_target_realised_at_purges_delayed_label",
+        "test_negative_skill_never_supported",
+        "test_constant_predictions_have_no_spread",
+        "test_tuning_ignores_outer_test_labels",
+        "test_handoff_horizon_must_match_holding",
+        "test_confirmation_folds_use_no_selection_labels"
+      ],
+      "acceptance": [
+        "Each named test fails before its fix and passes after",
+        "The guarded module runs in the standard shard",
+        "The inventory equals the test code"
+      ],
+      "non_goals": [
+        "No full-suite run in the audit",
+        "No production change in this workstream"
+      ],
+      "depends_on": ["S07-WP01", "S07-WP02", "S07-WP03", "S07-WP04", "S14"],
+      "effort": "S",
+      "priority": "P1"
+    }
+  ],
+  "readiness": [
+    {
+      "criterion": "R-08",
+      "status": "PARTIAL",
+      "engineering": "target_horizon_days, outer and inner purge, and confirmation gaps exist. The field is optional, the campaign does not require it, and ENFORCED collapses the test window.",
+      "internal_math": "Purge uses calendar days, ignores target_realised_at, and under-purges a five-trading-day target over a weekend. A negative minimum_skill still labels skill supported.",
+      "synthetic_ops": "11 tests pass, but no test or campaign rehearsal uses ENFORCED; the 100-experiment evidence uses RETROSPECTIVE.",
+      "external": "No licensed point-in-time panel, no vendor timestamps, no real target realisation clock.",
+      "internally_resolvable": "F01-F10, except the external data dependency: per-row decision clock, realisation-clock purge, horizon alignment, baseline suite, diagnostics and regression tests.",
+      "closure_conditions": "V002 ENFORCED campaign retains every test date; weekend and delayed-realisation purges match an independent reference; negative skill is refused; horizon mismatch is refused; new tests fail before and pass after; inventory updated."
+    }
+  ],
+  "external_dependencies": [
+    "A licensed point-in-time panel with feature publication timestamps and a target realisation clock.",
+    "A declared trading calendar, or permission to derive it from the panel's distinct dates.",
+    "A named human decision on the minimum economic effect for the pilot."
+  ],
+  "preserve": [
+    "Ordered, non-overlapping test windows, a strict embargo, and refusal instead of a dropped fold.",
+    "Train-only scaler and estimator; deterministic seeds and n_jobs=1.",
+    "Per-outer-fold tuning on a train-only inner split with the embargo+horizon+1 gap and the 32-candidate cap.",
+    "Write-once results, plan/dataset hash checks, verify --rerun, and authorises: [].",
+    "The causal next-date handoff and Temper's available_at < trade_date rule.",
+    "The six-model registry and the no-neural-network decision (D-26)."
+  ],
+  "cross_component": [
+    "S06: Whetstone's pass label inherits HAC/block size of 14.3%/9.6% at 60/250 and 15.5% for the block bootstrap; adopt EWC and the persistence gate.",
+    "S09: the Whetstone gate is a selection event; stopped hypotheses and baseline fits must enter the trial count.",
+    "S05: the panel carries target_realised_at; Whetstone ignores it. Make the clock mandatory and consume it.",
+    "S04: the falsifier and minimum effect must use the same horizon and threshold as the Whetstone spec.",
+    "S12: the 100-experiment rehearsal uses RETROSPECTIVE; add an ENFORCED path to the integrated rehearsal.",
+    "S10: battle_bridge takes the Whetstone horizon while confirmation Temper may rebalance at a different period; align them.",
+    "S08: the handoff's 23:59 timestamp is consistent with the next-date trade; keep the strict inequality if actual availability is carried."
+  ]
+}

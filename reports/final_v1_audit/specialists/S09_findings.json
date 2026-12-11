@@ -1,0 +1,728 @@
+{
+  "specialist": "S09",
+  "title": "Selection, deflated Sharpe, PBO and confirmation",
+  "commit": "a9422d0b6e55dfe3fcd302d94da828923a8c18e1",
+  "summary": "The DSR and CSCV functions are sound and tested, but the campaign applies the accounting incorrectly at two boundaries. Candidate discovery uses an order-dependent ledger count (base N 6, 11, 16 vs final N 3), and the confirmation uses the ledger count with the null-estimator approximation while selection requires the declared dispersion; the demo confirmed a candidate at N=23 with NULL_ESTIMATOR_APPROXIMATION. There is no programme registry: the same selection and confirmation panels can be confirmed twice, and the reuse was reproduced. PBO uses 6 blocks and 20 splits with a 0.5 gate, where the split-level SE is about 0.11. R-04, R-05, R-06 and R-07 are PARTIAL.",
+  "findings": [
+    {
+      "id": "S09-F01",
+      "title": "Confirmation uses ledger count and null approximation, not selection accounting",
+      "severity": "CRITICAL",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "confirmation / DSR",
+      "locations": [
+        "src/research/lab_v1/driver.py:237 _confirmation",
+        "src/research/lab_v1/driver.py:250 _confirmation status",
+        "src/research/temper_v1/engine.py:187 deflated_sharpe_from_moments",
+        "src/research/temper_v1/engine.py:356 classification",
+        "src/research/lab_v1/campaign.py:856 status confirmation"
+      ],
+      "current_behaviour": "The confirmation Temper spec uses trials = max(template, ledger configurations + 1) and sets no trial_sharpe_sd. The DSR falls back to NULL_ESTIMATOR_APPROXIMATION. The Temper classification and the confirmation status do not check the deflation basis or the trial count. The confirmation record omits the basis and DSR.",
+      "evidence": "VERIFIED-RUN: demo confirmed EXP-A with N=23, basis NULL_ESTIMATOR_APPROXIMATION, sigma None, DSR 0.9986. The selection final used N=3, DECLARED_TRIAL_DISPERSION, DSR 0.9949. status returns VERIFIED. The confirmation DSR is higher, so the path is anti-conservative in this run.",
+      "root_cause": "The accounting object is not passed into _confirmation; the confirmation reuses the pre-fix ledger count. The basis check exists only in the final candidate path.",
+      "recommendation": "Pass the accounting into _confirmation; set trials to the selection count and trial_sharpe_sd to the dispersion; reject without a measured dispersion; require the declared basis and the trial count; add an evaluation block to confirmation.json; have status re-derive it.",
+      "alternatives": [
+        "Recompute the confirmation DSR from the result returns with the selection count and dispersion",
+        "Use a pre-registered persistence t-test with an MDE",
+        "Rename the status CONFIRMED_APPROXIMATION; this hides the defect"
+      ],
+      "references": [
+        "Bailey and Lopez de Prado 2014",
+        "docs/lab_v1.md:155-157",
+        "SCIENTIFIC_COMPLETION_V001.md"
+      ],
+      "expected_benefit": "A CONFIRMED label means the selection-adjusted standard was actually applied; the anti-conservative path is closed.",
+      "scientific_risks": "A strict gate rejects more candidates; the power issue is handled by S09-WP08.",
+      "effort": "M",
+      "dependencies": [],
+      "verification": "test_confirmation_uses_selection_accounting; test_confirmation_without_dispersion_is_rejected; test_status_refuses_changed_confirmation_basis.",
+      "disposition": "REPLACE",
+      "readiness_criteria": ["R-04", "R-07"],
+      "work_package": "S09-WP01"
+    },
+    {
+      "id": "S09-F02",
+      "title": "No programme registry; selection and confirmation panels can be reused",
+      "severity": "CRITICAL",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "scientific-integrity",
+      "component": "programme accounting",
+      "locations": [
+        "src/research/lab_v1/campaign.py:206 confirmation range check",
+        "src/research/lab_v1/ledger.py:1 ledger",
+        "src/research/lab_v1/driver.py:283 run",
+        "src/research/lab_v1/ops.py index"
+      ],
+      "current_behaviour": "A campaign binds one selection panel and one confirmation manifest. Nothing records that either panel has been used by another campaign. A new campaign id with a new output directory passes check, runs, and writes a second CONFIRMED record on the same data.",
+      "evidence": "VERIFIED-RUN: copied the demo, changed only campaign_id to REUSE-002, check READY (plan 753897da...), run exit 0, summary CONFIRMED EXP-A, status VERIFIED/CONFIRMED. Selection range and confirmation manifest identical; ledger 24 configurations in both.",
+      "root_cause": "Selection accounting is campaign-scoped. run is create-once per output directory, not per programme or dataset.",
+      "recommendation": "Add LAB_PROGRAMME_REGISTRY_V001: an append-only hash-chained record of selection dataset, range, measured strategies and Sharpes, families, confirmation panel and status. Refuse an overlapping selection range without CUMULATIVE; refuse a used confirmation panel or range. Store per-strategy Sharpes to pool the dispersion. check reads, run appends, status re-derives.",
+      "alternatives": [
+        "A used flag on the dataset custody record; custody is about licensing, not selection",
+        "A manual owner log; not enforceable",
+        "A single global ledger; harder to back up and over-coupled"
+      ],
+      "references": [
+        "docs/pilot_10_experiment_v001.md",
+        "Harvey-Liu-Zhu 2016",
+        "Bailey et al. 2017"
+      ],
+      "expected_benefit": "Repeated campaigns cannot reset the trial count or reuse the confirmation; a programme-level FDR claim becomes possible.",
+      "scientific_risks": "An overlapping campaign must declare cumulative N, which raises the hurdle; that is the correct direction.",
+      "effort": "L",
+      "dependencies": ["S09-WP01"],
+      "verification": "test_programme_refuses_reused_confirmation; test_programme_cumulative_trials; test_programme_disjoint_sample_allowed; test_programme_record_hash_chain.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-06", "R-07"],
+      "work_package": "S09-WP02"
+    },
+    {
+      "id": "S09-F03",
+      "title": "Base Temper candidate discovery uses an order-dependent ledger count",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P0",
+      "category": "correctness",
+      "component": "base Temper stage",
+      "locations": [
+        "src/research/lab_v1/driver.py:55 _temper_block",
+        "src/research/lab_v1/driver.py:476 candidate collection",
+        "src/research/lab_v1/driver.py:106 _final_evaluate",
+        "src/research/lab_v1/ledger.py:count"
+      ],
+      "current_behaviour": "Each base and cost-stress Temper spec uses trials = max(spec, ledger configurations + 1). The base classification at that count decides base_pass; only a base_pass experiment becomes a candidate and gets the final rerun at the selection count. A strategy that fails at the inflated count is never rerun.",
+      "evidence": "VERIFIED-RUN: demo base N=6, 11, 16; final N=3. The count grows with prior stage runs, so the same experiment in a different order has a different gate. EXP-C was not suppressed at this seed (0.316 at N=11, 0.0044 at N=3), but the boundary exists for a marginal series.",
+      "root_cause": "The base stage predates the accounting object; docs/lab_v1.md:155 acknowledges the order-dependent count but relies on the final rerun for candidates only.",
+      "recommendation": "Set the base and cost-stress specs to trials=1; use total_return > 0 and sharpe > 0 as a screen; after the accounting, run the final evaluation for every positive-net experiment; build candidates from the final results; record the screen and final separately; have status re-derive.",
+      "alternatives": [
+        "Recompute the DSR from the base daily returns without rerunning Temper",
+        "Use a declared provisional count; still arbitrary",
+        "Run all final evaluations before PBO; PBO needs only the base returns"
+      ],
+      "references": ["docs/lab_v1.md:146-157", "SCIENTIFIC_COMPLETION_V001.md"],
+      "expected_benefit": "The candidate set is independent of execution order and the same gate applies to every experiment.",
+      "scientific_risks": "More final runs (reserved); the demo candidate set may change, which is the point.",
+      "effort": "M",
+      "dependencies": ["S09-WP01"],
+      "verification": "test_base_stage_uses_single_trial; test_final_evaluation_for_every_positive_experiment; test_reordered_campaign_has_same_candidates; test_marginal_candidate_not_suppressed.",
+      "disposition": "REPLACE",
+      "readiness_criteria": ["R-04", "R-06"],
+      "work_package": "S09-WP03"
+    },
+    {
+      "id": "S09-F04",
+      "title": "PBO uses six blocks and a permissive 0.5 gate",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "grouped PBO",
+      "locations": [
+        "src/research/lab_v1/campaign.py:481 PBO_BLOCKS",
+        "src/research/lab_v1/campaign.py:482 MIN_DATES_PER_BLOCK",
+        "src/research/lab_v1/campaign.py:513 PBO matrix",
+        "src/research/temper_v1/pbo.py:64 compute"
+      ],
+      "current_behaviour": "The campaign fixes 6 blocks and a 30-common-date minimum. A 30-date group has 5 periods per block and 20 splits. A group passes if PBO <= maximum, default 0.5. No split-level standard error is reported.",
+      "evidence": "VERIFIED-RUN: demo group has 2 strategies, 48 common dates, 20 splits, PBO 0.4, PASS. The binomial SE at 20 splits is 0.110, so 0.4 is not distinguishable from 0.5. The paper's default is S=16 and 12,870 splits with error below 0.0045. The code's split limit 20,000 allows S=16.",
+      "root_cause": "A fixed six-block constant and a five-period floor chosen for small synthetic groups; the screen was set at the coin-toss value.",
+      "recommendation": "Choose the largest even S in [8,16] with at least 20 periods per block; require at least 160 common dates; report blocks, splits, block length and pbo_se; require PBO <= 0.2 for confirmation; bound maximum_pbo to 0.5.",
+      "alternatives": [
+        "Fix S=12 for all groups; 924 splits, 20.8 periods per block at 250 days",
+        "A bootstrap interval on PBO; approximate because the splits are dependent",
+        "CPCV; deferred"
+      ],
+      "references": ["Bailey, Borwein, Lopez de Prado and Zhu 2017", "docs/pbo_v001.md"],
+      "expected_benefit": "The PBO screen can distinguish selection from noise and its precision is visible.",
+      "scientific_risks": "A higher S shortens the out-of-sample blocks; 20 periods is a floor, not a guarantee.",
+      "effort": "M",
+      "dependencies": [],
+      "verification": "test_dynamic_blocks; test_pbo_se; test_short_sample_refused; test_pbo_confirmation_gate; split-by-split reference at S=16.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-05"],
+      "work_package": "S09-WP04"
+    },
+    {
+      "id": "S09-F05",
+      "title": "No minimum selection or PBO group size; 2-3 strategies can confirm",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "eligibility",
+      "locations": [
+        "src/research/lab_v1/campaign.py:498 two-strategy group",
+        "src/research/lab_v1/driver.py:489 eligible",
+        "src/research/lab_v1/accounting.py:83 dispersion needs two"
+      ],
+      "current_behaviour": "A two-strategy group computes PBO; a selection family with two or three measured strategies produces a DSR. The demo confirms at N=3 with a PBO group of 2.",
+      "evidence": "VERIFIED-RUN: selection family 3, PBO group 2, PBO 0.4, CONFIRMED. The expected-max approximation is unstable at N<10; a two-column PBO is a rank, not a probability. The paper says N must be much larger than 10.",
+      "root_cause": "The mathematical minimum of two was used as a scientific minimum.",
+      "recommendation": "Require at least 10 measured strategies and 5 per candidate PBO group for CONFIRMED. Below that, label EXPLORATORY_ONLY with a reason. Label the 10-experiment pilot EXPLORATORY_CONFIRMED; only the 100-experiment campaign can confirm for promotion.",
+      "alternatives": [
+        "A Bayesian small-sample correction; not justified at this scale",
+        "Report only, no gate; leaves the claim unsupported"
+      ],
+      "references": ["Bailey et al. 2017", "Bailey and Lopez de Prado 2014"],
+      "expected_benefit": "A CONFIRMED label requires enough strategies for the DSR and PBO to mean something.",
+      "scientific_risks": "A small pilot cannot confirm; that is the honest consequence.",
+      "effort": "S",
+      "dependencies": ["S09-WP02", "S09-WP04"],
+      "verification": "test_small_selection_is_not_eligible; test_ten_strategy_selection_can_confirm; test_pilot_is_exploratory_label.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-04", "R-05", "R-07"],
+      "work_package": "S09-WP05"
+    },
+    {
+      "id": "S09-F06",
+      "title": "Declared-count and tuning sensitivities are recorded but not gating",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "eligibility / sensitivity",
+      "locations": [
+        "src/research/lab_v1/driver.py:136 sensitivity",
+        "src/research/lab_v1/driver.py:489 eligible",
+        "src/research/lab_v1/accounting.py:144 selection_family",
+        "src/research/lab_v1/campaign.py:785 final checks"
+      ],
+      "current_behaviour": "The final evaluation records dsr_at_declared_experiments and dsr_with_tuning_candidates. Eligibility uses only the primary DSR. A candidate can be confirmed while the conservative count fails.",
+      "evidence": "VERIFIED-CODE: the eligible expression does not read sensitivity. The 100-run example has 0.952 vs 0.963 and both pass, but the code does not require it. Stage-stopped hypotheses and tuning are data-dependent selection events.",
+      "root_cause": "The primary convention was chosen and the sensitivity was added as a report, not a gate.",
+      "recommendation": "Declare trial_count_convention in the plan: SELECTION_FAMILY, SELECTION_FAMILY_AND_DECLARED (default for confirmation) or ALL_INSPECTED. Require the chosen DSRs to clear 0.95; record the basis; keep the tuning sensitivity in all modes.",
+      "alternatives": [
+        "Make the primary N equal the declared count; conservative but penalises an unmeasured strategy",
+        "Impute a zero Sharpe for unmeasured strategies; not a Sharpe",
+        "Keep it informational and label the candidate EXPLORATORY"
+      ],
+      "references": ["Harvey-Liu-Zhu 2016", "SCIENTIFIC_COMPLETION_V001.md section 1"],
+      "expected_benefit": "The cheaper convention cannot be chosen after seeing the result.",
+      "scientific_risks": "Fewer confirmations; the default is the conservative direction.",
+      "effort": "S",
+      "dependencies": ["S09-WP03"],
+      "verification": "test_sensitivity_gates_confirmation; test_trial_count_convention_in_plan_hash; test_sensitivity_recorded_in_all_modes.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-04", "R-06"],
+      "work_package": "S09-WP05"
+    },
+    {
+      "id": "S09-F07",
+      "title": "maximum_pbo can be 1.0, which disables the gate",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "PBO gate",
+      "locations": [
+        "src/research/lab_v1/campaign.py:202 maximum_pbo validation",
+        "src/research/lab_v1/campaign.py:530 PBO screen",
+        "docs/pilot_10_experiment_v001.md:29"
+      ],
+      "current_behaviour": "The validation accepts any number in [0,1]. An owner can declare 1.0; every PBO passes. The plan hash records it, but there is no refusal or warning.",
+      "evidence": "VERIFIED-CODE. A PBO of 0.9 passes a 1.0 maximum; a PBO of 0.5 passes a 0.5 maximum. Both are vacuous screens.",
+      "root_cause": "The field was treated as an owner preference, not as a scientific gate with a defensible range.",
+      "recommendation": "Bound maximum_pbo to [0,0.5]; a confirmation requires <=0.2; a value above 0.5 is PBO_GATE_TOO_WEAK; a legacy 0.5 plan is labelled EXPLORATORY_PBO_GATE.",
+      "alternatives": [
+        "Require a written reason for >0.2; not a scientific test",
+        "Keep it and report the gate; the PASS label remains misleading"
+      ],
+      "references": ["Bailey et al. 2017", "docs/pbo_v001.md"],
+      "expected_benefit": "The PBO gate cannot be made vacuous silently.",
+      "scientific_risks": "Some 0.5 plans become exploratory; historical artifacts remain replayable under their recorded gate.",
+      "effort": "S",
+      "dependencies": ["S09-WP04"],
+      "verification": "test_pbo_maximum_above_half_refused; test_confirmation_requires_pbo_0_2; test_legacy_gate_labelled.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-05"],
+      "work_package": "S09-WP04"
+    },
+    {
+      "id": "S09-F08",
+      "title": "Accounting hash includes static prose and a BLAS-dependent descriptive value",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "correctness",
+      "component": "reproducibility",
+      "locations": [
+        "src/research/lab_v1/accounting.py:49 RATIONALE",
+        "src/research/lab_v1/accounting.py:180 hash",
+        "src/research/lab_v1/campaign.py:717 accounting comparison"
+      ],
+      "current_behaviour": "selection_family hashes a body that includes the static rationale and the effective_trials participation ratio. status recomputes the body and compares the hash. A prose edit or a BLAS difference in the ratio changes a valid old run's hash and status reports TRIAL_ACCOUNTING_CHANGED.",
+      "evidence": "VERIFIED-CODE: body sha256 includes rationale and effective_trials; effective_trials is computed by numpy eigvalsh/corrcoef and rounded to six places. The rationale is prose.",
+      "root_cause": "The hash was used for both scientific identity and a document-like record without a versioned data subset.",
+      "recommendation": "Add LAB_TRIAL_ACCOUNTING_V002 with data_sha256 over the scientific fields; keep rationale and effective_trials as unhashed descriptive fields; dispatch on schema; keep V001 for historical records; use a tolerance or report-only for effective_trials.",
+      "alternatives": [
+        "Freeze the module and never edit the rationale; brittle",
+        "Store the full accounting in the summary and compare only the scientific fields"
+      ],
+      "references": ["docs/operational_completion_v001.md", "READINESS R-13"],
+      "expected_benefit": "A pilot run remains status-verifiable after a documentation edit; a substantive change still fails.",
+      "scientific_risks": "Excluding the rationale is safe if the run records the code commit.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "test_accounting_hash_ignores_prose; test_accounting_hash_changes_with_a_member; test_legacy_accounting_replays.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-13"],
+      "work_package": "S09-WP06"
+    },
+    {
+      "id": "S09-F09",
+      "title": "status does not re-derive the PBO matrix from the verified base results",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "correctness",
+      "component": "PBO integrity",
+      "locations": [
+        "src/research/lab_v1/campaign.py:738 status PBO",
+        "src/research/lab_v1/campaign.py:492 _build_pbo",
+        "src/research/temper_v1/pbo.py"
+      ],
+      "current_behaviour": "status checks the matrix file hash, the result file hash and the result body fields. It does not rebuild the matrix from the base Temper results or recompute PBO. A consistent edit of the matrix, result and summary fields passes.",
+      "evidence": "VERIFIED-CODE: the status loop compares hashes and fields; there is no call to _build_pbo or P.compute. The base results are hash-verified; the matrix is a separate artifact.",
+      "root_cause": "The matrix is treated as an input artifact, not as a derived one.",
+      "recommendation": "Extract a shared _pbo_matrix(base_variants) helper; status rebuilds the matrix from the verified base returns, compares the matrix hash, and recomputes P.compute with the recorded blocks; compares PBO, splits, dates, experiments and screen. Add a consistent tamper test.",
+      "alternatives": [
+        "Store the matrix bytes in the immutable base result; duplicates data",
+        "Bind the matrix hash to the accounting hash; does not prove the right matrix"
+      ],
+      "references": ["docs/operational_completion_v001.md", "READINESS R-13"],
+      "expected_benefit": "The PBO cannot be edited consistently with the summary.",
+      "scientific_risks": "Recomputation is deterministic and fast at this scale.",
+      "effort": "S",
+      "dependencies": ["S09-WP04"],
+      "verification": "test_status_recomputes_pbo_matrix; an edited matrix/result pair returns ARTIFACT_CHANGED; an unchanged run is VERIFIED.",
+      "disposition": "OPTIMISE",
+      "readiness_criteria": ["R-05", "R-13"],
+      "work_package": "S09-WP06"
+    },
+    {
+      "id": "S09-F10",
+      "title": "Confirmation is underpowered at 250 days; protocol has no MDE",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "priority": "P1",
+      "category": "scientific-integrity",
+      "component": "confirmation design",
+      "locations": [
+        "docs/pilot_10_experiment_v001.md:29 confirmation length",
+        "docs/pilot_10_experiment_v001.md:63 acceptance",
+        "src/research/temper_v1/engine.py:356 DSR gate",
+        "src/research/lab_v1/driver.py:250 confirmation status"
+      ],
+      "current_behaviour": "The protocol requires at least 250 confirmation days. At sigma_ann=0.5 and N=10, the DSR gate needs about a 2.45 annualised SR for 80% power at 250 days, 1.96 at 500 and 1.61 at 1000. A true 1.0-1.5 effect is usually rejected. The protocol has no power or MDE.",
+      "evidence": "SYNTHETIC: exact root solve of the repository's DSR at 0.95 with normal moments; table in section 3.6. The 100-run's synthetic signals are very strong, so they pass; the table is about realistic effects.",
+      "root_cause": "The 250-day minimum was chosen for data availability and a one-year window, not from a power calculation.",
+      "recommendation": "Add minimum_detectable_effect(trials, sigma_ann_prior, periods, alpha, power); print it in check; the protocol V002 states the MDE for 250/500/1000 days; a confirmation below the MDE is UNDERPOWERED. The 10-pilot is exploratory; the 100-campaign uses the measured sigma.",
+      "alternatives": [
+        "Use a longer confirmation; delays the programme",
+        "Use a persistence t-test with an MDE; more powerful but a different gate",
+        "Lower the DSR gate; not recommended"
+      ],
+      "references": ["Bailey and Lopez de Prado 2014", "Harvey-Liu-Zhu 2016"],
+      "expected_benefit": "The confirmation is powered and the owner sees the cost of a short window.",
+      "scientific_risks": "A longer confirmation delays and may overlap a regime; the choice is pre-registered.",
+      "effort": "M",
+      "dependencies": ["S09-WP01", "S09-WP08"],
+      "verification": "test_mde_formula; test_protocol_contains_power_table; a 250-day plan with an MDE above the declared effect is UNDERPOWERED.",
+      "disposition": "EXTEND",
+      "readiness_criteria": ["R-04", "R-07"],
+      "work_package": "S09-WP07"
+    },
+    {
+      "id": "S09-F11",
+      "title": "AGENTS.md states the wrong dispersion source",
+      "severity": "LOW",
+      "confidence": "CONFIRMED",
+      "priority": "P2",
+      "category": "maintainability",
+      "component": "documentation / accounting",
+      "locations": [
+        "AGENTS.md:71 dispersion statement",
+        "docs/lab_v1.md:155-157",
+        "src/research/lab_v1/accounting.py:144 selection_family",
+        "src/research/lab_v1/driver.py:476 final accounting"
+      ],
+      "current_behaviour": "AGENTS.md says the final DSR uses the candidate's comparable PBO-family dispersion. The code uses the campaign-wide selection family. The code is correct: the N is campaign-wide, so the dispersion must be from the same set. A family-specific dispersion with a campaign-wide N is the incoherence the scientific completion fixed.",
+      "evidence": "VERIFIED-CODE: selection_family uses all base variants; _final_evaluate reads accounting dispersion. The PBO group's group_trial_sharpe_sd is informational and is not used by the final DSR.",
+      "root_cause": "The AGENTS section was written from an earlier design and not updated when the campaign-wide accounting was introduced.",
+      "recommendation": "Correct the sentence to the campaign-wide selection family and the same measured strategies; add a documentation test that greps the phrase and the code symbol. Do not change the code to match the false text.",
+      "alternatives": [
+        "Change the code to the family dispersion; wrong because the N is global",
+        "Remove the sentence; loses the explanation"
+      ],
+      "references": ["SCIENTIFIC_COMPLETION_V001.md section 1", "docs/lab_v1.md"],
+      "expected_benefit": "An implementation agent will not fix the code to a less coherent convention.",
+      "scientific_risks": "None.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "test_agents_dispersion_statement_matches_code.",
+      "disposition": "CONSOLIDATE",
+      "readiness_criteria": ["R-04"],
+      "work_package": "S09-WP07"
+    },
+    {
+      "id": "S09-F12",
+      "title": "Sound core: DSR, CSCV, ledger and status re-derivation must be preserved",
+      "severity": "INFO",
+      "confidence": "CONFIRMED",
+      "priority": "P3",
+      "category": "correctness",
+      "component": "DSR / PBO / ledger",
+      "locations": [
+        "src/research/temper_v1/engine.py:167 deflated_sharpe_from_moments",
+        "src/research/temper_v1/pbo.py:64 compute",
+        "src/research/lab_v1/ledger.py",
+        "src/research/lab_v1/campaign.py:180 family policy",
+        "src/research/lab_v1/campaign.py:717 accounting re-derivation"
+      ],
+      "current_behaviour": "The DSR reproduces the paper example; CSCV matches a split-by-split reference; the ledger is hash-chained and the confirmation is create-once; a mixed family is refused; status re-derives the accounting and the candidate eligibility; the first-eligible rule is declared and bound.",
+      "evidence": "VERIFIED-RUN: tests.test_lab_v1.DeflatedSharpeTests and test_pbo_v1 -> 8 tests, OK, 3.6 s. Demo status VERIFIED. PBO reference test passes.",
+      "root_cause": "n/a",
+      "recommendation": "Keep. Do not replace the DSR with a simple t-test, the CSCV with a random split, or the raw N with the effective N for the gate. Do not remove the hash chain or the create-once confirmation.",
+      "alternatives": [
+        "A simpler t-test; loses the multiple-testing adjustment",
+        "A random split PBO; loses the symmetric design"
+      ],
+      "references": ["Bailey and Lopez de Prado 2014", "Bailey et al. 2017"],
+      "expected_benefit": "The audit does not reward a rewrite of the sound parts.",
+      "scientific_risks": "None.",
+      "effort": "S",
+      "dependencies": [],
+      "verification": "Existing tests and the new boundary tests.",
+      "disposition": "KEEP",
+      "readiness_criteria": ["R-04", "R-05", "R-06"],
+      "work_package": ""
+    }
+  ],
+  "work_packages": [
+    {
+      "id": "S09-WP01",
+      "title": "Confirmation uses the selection accounting",
+      "objective": "Make the confirmation DSR the same selection-adjusted test as the final candidate evaluation and record its basis.",
+      "resolves": ["S09-F01"],
+      "files": [
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/campaign.py",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "Pass the accounting into _confirmation; set trials and trial_sharpe_sd from it; reject without a measured dispersion; require the declared basis and the trial count; add an evaluation block to confirmation.json; status re-derives the block. The confirmation record becomes LAB_CONFIRMATION_V002; V001 records are historical.",
+      "tests": [
+        "test_confirmation_uses_selection_accounting: N and sigma equal the accounting",
+        "test_confirmation_without_dispersion_is_rejected: no approximation confirmation",
+        "test_confirmation_record_carries_basis: basis, N, DSR recorded",
+        "test_status_refuses_changed_confirmation_basis: tamper is refused"
+      ],
+      "acceptance": [
+        "demo confirmation N equals selection_family_trials and sigma equals the accounting sigma",
+        "basis is DECLARED_TRIAL_DISPERSION and status is VERIFIED",
+        "a no-dispersion campaign is REJECTED, not CONFIRMED"
+      ],
+      "non_goals": [
+        "no change to the DSR formula",
+        "no new runtime dependency",
+        "no live provider",
+        "no confirmation-reuse registry (WP02)"
+      ],
+      "depends_on": [],
+      "effort": "M",
+      "priority": "P0"
+    },
+    {
+      "id": "S09-WP02",
+      "title": "Programme registry and cumulative trials",
+      "objective": "Make the selection count and the confirmation one-use properties true across campaigns.",
+      "resolves": ["S09-F02", "S09-F05", "S09-F06"],
+      "files": [
+        "src/research/lab_v1/programme.py",
+        "src/research/lab_v1/campaign.py",
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/__main__.py",
+        "docs/lab_v1.md",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "An append-only hash-chained registry keyed by programme id. A manifest declares programme id, registry path and mode. check refuses an overlapping selection range without CUMULATIVE, and a used confirmation panel or range. CUMULATIVE pools the prior and current per-strategy Sharpes. run appends after confirmation.json; status re-derives. programme init creates the registry.",
+      "tests": [
+        "test_programme_refuses_reused_confirmation: second use refused",
+        "test_programme_cumulative_trials: prior plus current N and pooled sigma",
+        "test_programme_disjoint_sample_allowed: new panel and disjoint range pass",
+        "test_programme_record_hash_chain: edit breaks the chain"
+      ],
+      "acceptance": [
+        "the reuse scenario fails at check with CONFIRMATION_PANEL_ALREADY_USED",
+        "an overlapping range requires CUMULATIVE and the pooled N",
+        "a disjoint new panel passes; the chain verifies"
+      ],
+      "non_goals": [
+        "no second conductor",
+        "no scheduler",
+        "no network",
+        "no owner scientific record"
+      ],
+      "depends_on": ["S09-WP01"],
+      "effort": "L",
+      "priority": "P0"
+    },
+    {
+      "id": "S09-WP03",
+      "title": "Base-stage order independence",
+      "objective": "Remove the live ledger count from candidate discovery and evaluate every positive-net experiment at the final count.",
+      "resolves": ["S09-F03", "S09-F06"],
+      "files": [
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/campaign.py",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "Base and cost-stress Temper specs use trials=1; the base screen is total_return>0 and sharpe>0; after the accounting, run the final evaluation for every positive-net experiment (the reservation covers it); build candidates from the final results; record the screen and final; status re-derives.",
+      "tests": [
+        "test_base_stage_uses_single_trial: N=1",
+        "test_final_evaluation_for_every_positive_experiment: all positive-net",
+        "test_reordered_campaign_has_same_candidates: order invariance",
+        "test_marginal_candidate_not_suppressed: boundary series included"
+      ],
+      "acceptance": [
+        "reversed order gives the same candidate set and final DSRs",
+        "a marginal series that failed the old base count becomes a candidate"
+      ],
+      "non_goals": [
+        "no stage-engine change",
+        "no accounting-formula change",
+        "no PBO-group change"
+      ],
+      "depends_on": ["S09-WP01"],
+      "effort": "M",
+      "priority": "P0"
+    },
+    {
+      "id": "S09-WP04",
+      "title": "PBO block rule, precision and gate",
+      "objective": "Make the PBO estimate precise enough to screen and the gate protective.",
+      "resolves": ["S09-F04", "S09-F07"],
+      "files": [
+        "src/research/temper_v1/pbo.py",
+        "src/research/lab_v1/campaign.py",
+        "tests/test_pbo_v1.py",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "Choose the largest even S in [8,16] with at least 20 periods per block; require 160 common dates; report blocks, splits, block length and pbo_se; require PBO<=0.2 for confirmation; bound maximum_pbo to 0.5. Existing results replay under their recorded blocks.",
+      "tests": [
+        "test_dynamic_blocks: 1000->16, 250->8, 159->NOT_COMPUTED",
+        "test_pbo_se: binomial formula",
+        "test_pbo_confirmation_gate: 0.4 fails 0.2",
+        "test_pbo_gate_rejects_vacuous_maximum: 1.0 refused"
+      ],
+      "acceptance": [
+        "S=16 and 12,870 splits at 1,000 days; S=8 and 70 at 250",
+        "a 0.5 PBO does not pass a 0.2 confirmation gate"
+      ],
+      "non_goals": ["no CPCV", "no bootstrap over correlated splits", "no CSCV definition change"],
+      "depends_on": [],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S09-WP05",
+      "title": "Minimum selection size and sensitivity gate",
+      "objective": "Require enough strategies and the conservative count for a CONFIRMED label.",
+      "resolves": ["S09-F05", "S09-F06"],
+      "files": [
+        "src/research/lab_v1/campaign.py",
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/accounting.py",
+        "docs/lab_v1.md",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "Require at least 10 measured strategies and 5 per candidate PBO group; below that, EXPLORATORY_ONLY with a reason. Declare trial_count_convention; default SELECTION_FAMILY_AND_DECLARED. The 10-pilot is EXPLORATORY_CONFIRMED; the 100-campaign is CONFIRMED.",
+      "tests": [
+        "test_small_selection_is_not_eligible: 3 strategies fail",
+        "test_ten_strategy_selection_can_confirm: 10 with 5-member groups pass",
+        "test_sensitivity_gates_confirmation: primary pass, declared fail is ineligible",
+        "test_trial_count_convention_in_plan_hash"
+      ],
+      "acceptance": [
+        "3-strategy campaign is not eligible",
+        "primary-pass/sensitivity-fail candidate is not eligible",
+        "pilot label is exploratory"
+      ],
+      "non_goals": [
+        "no Bayesian small-sample correction",
+        "no DSR change",
+        "no minimum on declared hypotheses"
+      ],
+      "depends_on": ["S09-WP02", "S09-WP04"],
+      "effort": "S",
+      "priority": "P1"
+    },
+    {
+      "id": "S09-WP06",
+      "title": "Accounting hash and PBO re-derivation",
+      "objective": "Keep valid old runs verifiable after prose edits and detect a consistent PBO tamper.",
+      "resolves": ["S09-F08", "S09-F09"],
+      "files": [
+        "src/research/lab_v1/accounting.py",
+        "src/research/lab_v1/campaign.py",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "Add LAB_TRIAL_ACCOUNTING_V002 with data_sha256 over scientific fields; rationale and effective_trials are unhashed descriptive fields; dispatch on schema. Extract _pbo_matrix and have status rebuild the matrix and recompute PBO with the recorded blocks.",
+      "tests": [
+        "test_accounting_hash_ignores_prose: status stays VERIFIED",
+        "test_accounting_hash_changes_with_a_member: substantive change fails",
+        "test_status_recomputes_pbo_matrix: consistent tamper fails",
+        "test_legacy_accounting_replays: V001 still reads"
+      ],
+      "acceptance": [
+        "edited rationale does not change status",
+        "edited member return does",
+        "edited matrix/result pair returns ARTIFACT_CHANGED"
+      ],
+      "non_goals": ["no signature", "no external anchor", "no accounting-method change"],
+      "depends_on": ["S09-WP04"],
+      "effort": "S",
+      "priority": "P2"
+    },
+    {
+      "id": "S09-WP07",
+      "title": "Power, MDE and the Objective A protocol",
+      "objective": "Declare the detectable effect and report the FDR sensitivity; correct the AGENTS statement.",
+      "resolves": ["S09-F10", "S09-F11"],
+      "files": [
+        "src/research/lab_v1/accounting.py",
+        "src/research/lab_v1/__main__.py",
+        "docs/pilot_10_experiment_v001.md",
+        "docs/lab_v1.md",
+        "AGENTS.md",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "minimum_detectable_effect(trials, sigma_ann, periods, alpha, power) solves the DSR equation; check prints it from the plan prior and confirmation length; protocol V002 has the 10/100 tables, FDR sensitivity, null campaign, preregistration and EXPLORATORY_CONFIRMED. Correct the AGENTS dispersion sentence.",
+      "tests": [
+        "test_mde_formula: matches the table",
+        "test_protocol_contains_power_table",
+        "test_agents_dispersion_statement_matches_code"
+      ],
+      "acceptance": [
+        "check prints the MDE for N, sigma prior and confirmation length",
+        "protocol tables match the function",
+        "AGENTS sentence matches the code"
+      ],
+      "non_goals": ["no market effect-size claim", "no fabricated dispersion"],
+      "depends_on": ["S09-WP01", "S09-WP08"],
+      "effort": "M",
+      "priority": "P1"
+    },
+    {
+      "id": "S09-WP08",
+      "title": "Confirmation gate: selection DSR or persistence t",
+      "objective": "Pre-register a powered confirmation gate with the selection-adjusted DSR as the conservative default.",
+      "resolves": ["S09-F10"],
+      "files": [
+        "src/research/lab_v1/driver.py",
+        "src/research/lab_v1/campaign.py",
+        "src/research/temper_v1/engine.py",
+        "docs/lab_v1.md",
+        "tests/test_lab_v1.py",
+        "tests/offline_inventory.json"
+      ],
+      "design_summary": "rules.confirmation.gate is SELECTION_ADJUSTED_DSR or PERSISTENCE_T. The persistence gate uses a one-sided t-test of the confirmation net daily returns with a declared alpha, minimum days and MDE; the selection DSR is a secondary diagnostic. The confirmation record stores gate, alpha, t, p, mde, secondary DSR and basis. status re-derives. The pilot calibration compares null size and power.",
+      "tests": [
+        "test_persistence_t_confirmation: status matches the t-test",
+        "test_confirmation_gate_in_plan_hash",
+        "test_selection_adjusted_default",
+        "test_confirmation_t_statistic_recomputed"
+      ],
+      "acceptance": [
+        "two gates produce the recorded status",
+        "default is selection-adjusted DSR",
+        "a persistence plan with an MDE and 500 days passes the power check"
+      ],
+      "non_goals": [
+        "no universal winner before calibration",
+        "no DSR-function change",
+        "no model call"
+      ],
+      "depends_on": ["S09-WP01", "S09-WP07"],
+      "effort": "M",
+      "priority": "P1"
+    }
+  ],
+  "readiness": [
+    {
+      "criterion": "R-04",
+      "status": "PARTIAL",
+      "engineering": "The DSR function and golden test exist. The base and confirmation paths use the wrong count/basis.",
+      "internal_math": "The paper example reproduces 0.1132/0.9004; units and raw kurtosis are correct. The application is incoherent at the boundaries.",
+      "synthetic_ops": "The demo confirms on the approximation with N=23 while the selection uses N=3.",
+      "external": "None.",
+      "internally_resolvable": "F01 and F03 via WP01 and WP03; the confirmation evaluation and the base screen.",
+      "closure_conditions": "A demo confirmation carries DECLARED_TRIAL_DISPERSION with the selection N/sigma; a no-dispersion campaign is REJECTED; reordered campaigns have the same candidates."
+    },
+    {
+      "criterion": "R-05",
+      "status": "PARTIAL",
+      "engineering": "Grouped PBO by declared family and policy; failed members included; split-by-split test. The gate is 6 blocks/20 splits and 0.5.",
+      "internal_math": "CSCV is correct. The block count is too coarse (SE about 0.11) and a 0.5 PBO passes.",
+      "synthetic_ops": "The demo's 2-strategy group with 48 dates and PBO 0.4 passes.",
+      "external": "None.",
+      "internally_resolvable": "F04 and F07 via WP04; F05 via WP05; F09 via WP06.",
+      "closure_conditions": "Dynamic S, reported SE, PBO<=0.2 for confirmation, a 5-member group minimum, and status re-derives the matrix."
+    },
+    {
+      "criterion": "R-06",
+      "status": "PARTIAL",
+      "engineering": "The ledger is complete per campaign and hash-chained. There is no programme-level registry or cumulative count.",
+      "internal_math": "The count is the sum of trials; the accounting re-derives the selection family; the two are intentionally different.",
+      "synthetic_ops": "The reuse run created a second campaign on the same data; the ledger did not record the first use.",
+      "external": "None.",
+      "internally_resolvable": "F02 via WP02; F06 via WP05.",
+      "closure_conditions": "A create-once registry record per campaign; an overlapping range requires CUMULATIVE; a used panel is refused."
+    },
+    {
+      "criterion": "R-07",
+      "status": "PARTIAL",
+      "engineering": "The confirmation range must start after selection and is create-once per output. Reuse across campaigns is not prevented; the statistical basis is wrong.",
+      "internal_math": "The range check is correct; the confirmation DSR is not the selection-adjusted test.",
+      "synthetic_ops": "The same confirmation panel was used twice; both runs returned CONFIRMED/VERIFIED.",
+      "external": "None.",
+      "internally_resolvable": "F01, F02 and F05 via WP01, WP02 and WP05.",
+      "closure_conditions": "A reused panel is refused at check; the confirmation record carries the selection accounting; CONFIRMED requires the minimum sizes or is EXPLORATORY_CONFIRMED."
+    }
+  ],
+  "external_dependencies": [
+    "A licensed point-in-time selection panel and a later disjoint confirmation panel (R-01, R-03).",
+    "A named owner who approves the plan hash, programme registry, trial-count convention and confirmation gate; the owner writes the scientific preregistration fields.",
+    "A real measured sigma_SR and stage pass rate for the power table; the prior is declared and revised after the pilot.",
+    "A forward panel and elapsed time for Battle; S09 does not provide them.",
+    "No model provider or credential is needed for S09."
+  ],
+  "preserve": [
+    "The DSR formula, per-period units, raw kurtosis and golden test.",
+    "The CSCV split-by-split implementation and its independent reference test.",
+    "The hash-chained ledger, create-once confirmation, family policy refusal and status accounting re-derivation.",
+    "The NULL_ESTIMATOR_APPROXIMATION label as a diagnostic, not a gate.",
+    "The raw measured count as the primary N; the effective-trial ratio as descriptive only.",
+    "FIRST_ELIGIBLE_IN_DECLARED_ORDER and one confirmation per campaign.",
+    "authorises empty and no edge, forecast or order claim."
+  ],
+  "cross_component": [
+    "S08: cost stress is not a gate; a candidate profitable only at 1x can confirm. Agree a COST_SENSITIVE label and a confirmation stress requirement.",
+    "S07: per-fold tuning is excluded from the primary DSR; the tuning sensitivity is not gating. Agree the trial-count convention.",
+    "S06: the DSR cannot repair a biased or dependent return series; the HAC IC gate is separate.",
+    "S12: ADAPTIVE_UCB1 reorders only; WP03 makes the candidate set order-independent. The registry is not a second conductor.",
+    "S04: the claim hash and review tier should travel into the DSR result and the confirmation record.",
+    "S10: a 10-pilot candidate is EXPLORATORY_CONFIRMED and must not be promoted to a live Battle state without a 100-campaign confirmation or replication.",
+    "S14: the accounting hash and PBO re-derivation belong in the clean-checkout reproduction test; the registry must be backed up.",
+    "S13: the registry is append-only but not signed; deletion is undetectable without a backup. A missing registry is UNREGISTERED, not no prior campaigns."
+  ]
+}

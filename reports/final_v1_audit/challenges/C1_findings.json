@@ -1,0 +1,170 @@
+{
+  "challenger": "C1",
+  "targets": ["S01A", "S01B", "S02", "S04", "S12", "S13"],
+  "summary": "The specialist findings are largely correct: every tested specialist claim reproduced, one needs a narrower wording (a cosmetic refinement must be a non-whitespace change), two need narrower scope (the unkeyed-hash severity depends on the threat model; the Jev two-path claim was read but not run end to end), and two official-record claims are refuted. The largest missed fact is operational: the default authorisation cannot run one Opus 5.5 call ($2.56 against $1.00), a six-call batch reserves $15.36, and without reported usage the default token ceiling fails on call two. The recommended three-stage PROBE and a new handoff V002 are larger than the evidence supports: the measurement plan is already in the handoff and the consumer drops it, and the stopped-source defect is a deterministic catalogue check. Per-role model allocation is speculation; only role separation is justified. Gemini 4 Argon is deprecated for the AI Studio API from 2026-12-15 in favour of Carbon; the registry cites the Vertex page, which still lists Argon GA. The citations checked are real (Si et al. ICLR 2026; Ueda et al. SIGDIAL 2025; Stechly et al. ICLR 2025), but some claims from them are overreach.",
+  "verdicts": [
+    {
+      "claim": "S01A-F01: the measurement plan is discarded before the campaign",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/lab_v1/consumer.py:93-140 copies only EXPERIMENT_FIELDS; measurement_plans is never read. Probe P6: campaign.json has no measurement_plans; both experiments carry the caller's spec paths. The demo's two cards have different predictors and measurement fields but one spec triple.",
+      "consequence": "The plan the owner approves does not contain the reviewed measurement. A campaign can test a different predictor from the reviewed card without the plan hash changing."
+    },
+    {
+      "claim": "S01A-F02: one provider cannot serve generation and criticism",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/intelligence_v1/provider_transport.py:210-213 enforces one role. Probe P2: PROVIDER_ROLE_NOT_AUTHORISED:CRITIC, zero transport calls. src/research/intelligence_v1/operational.py:335-339,563 uses one provider for both roles.",
+      "consequence": "A live Scout batch aborts after generation has been paid for. Two role authorisations or a ProviderSet are required."
+    },
+    {
+      "claim": "S01A-F03: a STOPPED source reaches a READY handoff",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/intelligence_v1/operational.py:201-209 records the stop; src/research/lab_v1/scout.py:46-66 validates text only; operational.py:488 checks presence. Probe P5: READY_FOR_LAB_HANDOFF and VALID with source 'closed archive'.",
+      "consequence": "A recorded source stop can be bypassed by generation. A deterministic catalogue check is sufficient; a model PROBE would not guarantee it."
+    },
+    {
+      "claim": "S01A-F04: stage 2 silently drops mechanisms",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/lab_v1/scout.py:107-145 requires only that rejected is a list. The loop-demo batch has 6 ideas, 2 cards and rejected [].",
+      "consequence": "The stage-2 filter is not auditable; a reject rate cannot be measured."
+    },
+    {
+      "claim": "S01A-F06/F07: model and prompt provenance are not recorded",
+      "verdict": "CONFIRMED",
+      "evidence": "scout.py:129,269 writes the constant SUPPLIED_BY_CALLER_NOT_VERIFIED; operational.py:600 overwrites plan2 identity; the demo session stores 'Ideas: []' in the stage-2 prompt.",
+      "consequence": "A batch cannot be attributed to a model or exactly replayed."
+    },
+    {
+      "claim": "S01A-F09: the handoff cannot express the derived tier or a claim",
+      "verdict": "CONFIRMED",
+      "evidence": "operational.py:510 accepts only STANDARD/HIGH; src/research/lab_v1/campaign.py:38 TIERS; consumer.build never sets an investigation handoff. The canonical tiers are EXPLORATORY_PANEL, DOCUMENTARY and CONFIRMATORY.",
+      "consequence": "A Scout campaign cannot carry the M review or the derived tier; the two doors into the Lab remain."
+    },
+    {
+      "claim": "S01A-F12: a HARD finding is resolved by a cosmetic edit",
+      "verdict": "CONFIRMED_WITH_CORRECTION",
+      "evidence": "scout.py:380-390 requires only before != after. Probe P4b: appending 'X' was accepted; appending a space was refused because _text strips. The claim 'any change' should read 'any non-whitespace change'. No post-refinement critic runs.",
+      "consequence": "A one-character non-space edit satisfies a HARD finding. Re-critique or a structured resolution is required."
+    },
+    {
+      "claim": "S01B-F01: the blinded sheet publishes the shuffle seed",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/intelligence_v1/evaluation.py:blind returns seed; key_for uses the same seed and order. Probe P1 recovered all four arms from eight items using sheet['seed'].",
+      "consequence": "The first human study would not be blinded; every arm is recoverable."
+    },
+    {
+      "claim": "S01B-F02: failed arms are dropped from scoring",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/intelligence_v1/comparison.py:133-190 records ARM_FAILED; score:244 passes only items; evaluate skips a batch missing on either side.",
+      "consequence": "A failing arm loses its worst batches from the paired contrast; the code comment and AGENTS.md claim ITT is not implemented."
+    },
+    {
+      "claim": "S01B-F03/F04: arms lack model identity; no rating I/O",
+      "verdict": "CONFIRMED",
+      "evidence": "evaluation.py:_key_rows stores arm, batch and card hash only; src/research/intelligence_v1/__main__.py:38-61 has no rating sheet, ingest, evaluate or report command.",
+      "consequence": "The model-stack question cannot be asked, and a human cannot rate without writing Python."
+    },
+    {
+      "claim": "S02-F01: the registry is stale and Gemini 4 Argon is deprecated",
+      "verdict": "CONFIRMED_WITH_SURFACE_CONFLICT",
+      "evidence": "src/research/intelligence_v1/providers.py:48-81; official pages confirm GPT-6.2 Astra/Sol and Fable 5.2. AI Studio deprecations say Argon reroutes to Carbon on 2026-12-15 at $4/$20; the Vertex page cited by the registry says GA until 2027-10-13.",
+      "consequence": "The registry must record api_surface, status, deprecated_on, routes_to and source_url per model; a single verified_at for three surfaces is not enough."
+    },
+    {
+      "claim": "S02-F02: no production vendor transport exists in the shared layer",
+      "verdict": "CONFIRMED",
+      "evidence": "provider_transport.py:144-229 takes a caller callable; ADAPTERS names CLAUDE_CLI, CODEX_CLI and GEMINI_API, but no implementation exists in this package. The existing adapters are in opportunity_scout/automation_v001 and exploratory_v001, bound to different contracts.",
+      "consequence": "Registration and a credential variable are not enough for a live call; the shared layer needs a transport."
+    },
+    {
+      "claim": "S02-F03/S13-F04: the returned model is not checked; role=None bypasses",
+      "verdict": "CONFIRMED",
+      "evidence": "Probe P2: a reply labelled claude-fable-5-2 was accepted, the audit recorded claude-opus-5-5, and role=None succeeded. provider_transport.py:270-277 records the authorised model only.",
+      "consequence": "Model substitution or server-side aliasing cannot be detected; a caller can skip the role check."
+    },
+    {
+      "claim": "S13-F03: the retry loop reserves one call but can dispatch three",
+      "verdict": "CONFIRMED",
+      "evidence": "Probe P3: max_retries=2, max_calls=1; 3 transport dispatches, usage.calls=1, reserved_usd=2.560008 for a one-call worst case of $2.56.",
+      "consequence": "The money ceiling can be exceeded by 1+max_retries. Reserve the multiplied worst case or forbid retries in money-bound runs."
+    },
+    {
+      "claim": "S13-F01: research hashes are unkeyed and can be rewritten",
+      "verdict": "CONFIRMED_SEVERITY_CONTESTED",
+      "evidence": "All records are SHA-256 chains with no signature; a writer can rewrite a result and recompute every hash. This is CRITICAL under the brief if any agent process can write; HIGH if the threat model is one trusted local owner.",
+      "consequence": "The owner must decide the threat model and enrol a signing key outside the checkout if an untrusted process can write."
+    },
+    {
+      "claim": "S04-F01/S12-F01: the Scout handoff is outside the campaign plan",
+      "verdict": "CONFIRMED",
+      "evidence": "src/research/lab_v1/campaign.py:121-137 verifies an optional investigation handoff and _plan_value:238-315 hashes it; consumer.build never sets it, and source_binding.json is not read by campaign.check. Probe P6: no handoff or measurement plan in campaign.json.",
+      "consequence": "A Scout-built campaign can run experiments unrelated to the reviewed handoff; the binding is a sidecar, not a gate."
+    },
+    {
+      "claim": "S02-F12: Jev has two unrelated live paths",
+      "verdict": "PARTLY_TRUE",
+      "evidence": "src/research/intelligence_v1/jev.py:348-384 prepares and imports advice with no dispatcher; src/research/jev_navigation_integration_v1/workspace.py:110-148 has a TypeSafe TYPESAFE_API_KEY path. Both read; the full path was not run.",
+      "consequence": "Jev still has no single operational advisory pathway; the shared provider layer should own dispatch."
+    },
+    {
+      "claim": "READINESS R-10 / HANDOVER: provider activation is one authorisation record plus one environment variable",
+      "verdict": "REFUTED",
+      "evidence": "No transport exists (S02-F02); one role cannot serve the Scout (P2); the default max_usd=1.00 refuses one Opus call at $2.56 (P4); a six-call batch reserves $15.36 and needs max_calls>=6; AGENTS.md's 'provider_transport.py is the only place a credential is read' is false (jev_navigation_integration_v1/workspace.py:144, opportunity_scout/providers.py:86, cli.py:122).",
+      "consequence": "The provider activation plan must state the transport, two role authorisations and non-default ceilings; the official readiness statement must be corrected."
+    }
+  ],
+  "recommendation_changes": [
+    {
+      "target": "S01A-WP01",
+      "change": "Bind the existing handoff rather than create SCOUT_TO_LAB_HANDOFF_V002 first: copy measurement_plans, objective_sha256 and per-experiment card_sha256 into the campaign or a hash-bound sidecar; include the Scout handoff hash and the plans in campaign._plan_value; hash the three spec files; require a verified INVESTIGATION_HANDOFF_V001 for non-synthetic fixtures.",
+      "reason": "The plan is already carried in the handoff and dropped by the consumer; a V002 schema duplicates S04's investigation handoff and adds a second claim representation."
+    },
+    {
+      "target": "S01A-WP02",
+      "change": "Keep the single-role check and add a ProviderSet with separate GENERATION, CRITIC and INTERPRETATION authorisations. Make role required. Record model_returned and an UNVERIFIED label when absent. Add a SELF_CRITIQUE control arm; do not claim cross-model superiority before S01B runs.",
+      "reason": "The liveness defect is real; the specific model allocation is not evidence-based."
+    },
+    {
+      "target": "S01A-WP03",
+      "change": "Validate source access deterministically against the objective catalogue: STOPPED refused, UNLISTED deferred with a reason, ACCESSIBLE recorded with the catalogue entry hash. Do not add a model PROBE stage as the default.",
+      "reason": "The confirmed defect is a missing lookup, not a missing reasoning stage."
+    },
+    {
+      "target": "S01A-WP04",
+      "change": "Require every stage-1 idea to be carded or rejected with an index and reason; keep novelty as a visible NOT_CHECKED label; make the typed mechanism and semantic clustering an experiment, not a gate.",
+      "reason": "The partition is cheap and auditable; the novelty check has no local evidence and cannot be a V1 filter."
+    },
+    {
+      "target": "S01B-WP01",
+      "change": "Keep the HMAC item ids, ITT scoring, closed rating schema and rating CLI; compute power in code and use about 150 cards per arm for the primary contrast; add the arm-guess probe.",
+      "reason": "The seed leak, failed-arm drop and missing I/O are confirmed; the existing power text is optimistic."
+    },
+    {
+      "target": "S02-WP01",
+      "change": "Registry V002 with per-model status, deprecated_on, routes_to, api_surface, source_url and verified_at; add gpt-6.2-astra, gpt-6.2-sol, claude-fable-5-2, claude-sonnet-5-5, claude-haiku-5-5 and gemini-4-carbon; refuse a DEPRECATED or ALIAS_ROUTED model for a new authorisation.",
+      "reason": "GPT-6.2 is missing, Fable 5.2 is current at $8/$40, and Argon is deprecated for the AI Studio surface the adapter uses."
+    },
+    {
+      "target": "S02-WP02",
+      "change": "Provide one closed set of vendor transports constructed by the provider layer; remove the caller-supplied callable from the production path. Reserve (1+max_retries) worst cases; add a declared max_output_tokens_per_call; add a cross-process spend ledger; verify model_returned.",
+      "reason": "The default authorisation cannot run one Opus call, the retry loop can triple the spend, and missing usage blocks call two."
+    },
+    {
+      "target": "S02-F12 / S11",
+      "change": "Make the shared provider layer own Jev dispatch; retire or wrap the TypeSafe path as an adapter behind the same authorisation and audit. Do not add a second credential path.",
+      "reason": "Two Jev paths, each with its own credential and no single audit, contradict the one-path design."
+    },
+    {
+      "target": "READINESS R-10 / HANDOVER",
+      "change": "Replace 'one authorisation record plus one environment variable' with the actual requirements: a vendor transport, two role authorisations, max_calls>=6, max_tokens>=6x declared per-call output, max_usd>=6x per-call worst case, and a returned-model check.",
+      "reason": "The current statement is false and would mislead the owner's activation plan."
+    }
+  ],
+  "unresolved": [
+    "Must a non-synthetic Scout handoff require a verified INVESTIGATION_HANDOFF_V001, or is the owner's campaign plan hash sufficient? Recommendation: require it for a scientific claim; allow a visible SYNTHETIC label for fixtures.",
+    "Which model is the economical generation default: GPT-6.2 Sol ($2/$10), Opus 5.5 ($4/$20) or Gemini 4 Carbon ($4/$20)? This is empirical; no quantitative-finance hypothesis-quality benchmark exists.",
+    "Is two calls plus deterministic checks better than six calls plus critics and refinement on cost per measurement-ready card? This is the central Scout experiment and has not been run.",
+    "Does bounded literature retrieval improve novelty judgment without suppressing legitimate replication? S01A-WP06 is the right protocol; no live retrieval is authorised.",
+    "What is the actual cost per usable card? No human has rated a card; the number is NOT_RUN, and analyst minutes are not recorded.",
+    "Should the unkeyed hash chains be treated as CRITICAL or HIGH? This depends on whether an untrusted agent process can write to the run roots; the owner must set the threat model and, if needed, enrol a signing key outside the checkout."
+  ]
+}

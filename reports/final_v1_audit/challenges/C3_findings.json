@@ -1,0 +1,212 @@
+{
+  "challenger": "C3",
+  "targets": ["S13", "S12", "S04", "S01A", "S11"],
+  "summary": "S13 is directionally right but overstates caller-transport and role-None, and understates one integrity gap: status verifies the ledger count, not its outcomes. I flipped a TEMPER FAIL to PASS, recomputed the chain, and status returned VERIFIED. S12's handoff and adaptive-child findings are confirmed; S12-F05 is real but MEDIUM. The fix is one owner-signed anchor per accepted run plus a ledger-to-result cross-check, not signatures on every artifact or a transparency log.",
+  "verdicts": [
+    {
+      "claim": "S13-F01: unkeyed hash chains let a writer rewrite and re-hash results while status reports VERIFIED",
+      "verdict": "UPHELD_AND_EXTENDED",
+      "evidence": "VERIFIED-RUN: flipped EXP-C TEMPER FAIL to PASS in a copied synthetic run, recomputed seq/prev/hash, and campaign.status returned VERIFIED with 24 configurations. VERIFIED-CODE: campaign.py:695 verifies counts and result hashes, not ledger outcomes.",
+      "consequence": "CRITICAL stays as a claim of verification; the fix is one owner-signed anchor plus C3-F01, not per-artifact signatures."
+    },
+    {
+      "claim": "S13-F02: no cross-campaign registry permits repeated hypotheses and confirmation reuse",
+      "verdict": "UPHELD_WITH_SEVERITY_SPLIT",
+      "evidence": "VERIFIED-CODE: no run/confirmation registry in lab_v1; _prior reads memory only and returns count 0 without it (campaign.py:382). Fingerprint is sha256 of three strings, so a paraphrase evades it.",
+      "consequence": "CRITICAL for the 100-experiment programme; HIGH for the 10-experiment pilot. Registry must be keyed by owner-assigned programme/hypothesis ids plus declared prior_runs."
+    },
+    {
+      "claim": "S13-F03: retry loop reserves one call but can dispatch three",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-RUN: always-failing transport, max_retries=2: attempts=3, calls=1, reserved=1.280066, possible=3.840198.",
+      "consequence": "HIGH stays. Reserve (max_retries+1)*worst before dispatch; count failed attempts at the worst case."
+    },
+    {
+      "claim": "S13-F04: caller-supplied transport, unchecked returned model, role=None bypass",
+      "verdict": "SPLIT",
+      "evidence": "VERIFIED-RUN: role=None accepted; a reply naming a-different-model was accepted and the audit recorded only the authorised model. VERIFIED-CODE: provider_transport.py:212, :280.",
+      "consequence": "HIGH for model/identity binding; MEDIUM for role=None (production callers pass a role); caller-supplied transport is a design smell, not an untrusted boundary in-process."
+    },
+    {
+      "claim": "S13-F04 also says the AGENTS.md claim that provider_transport is the only credential/transport place is false",
+      "verdict": "PARTLY_UPHELD",
+      "evidence": "VERIFIED-CODE: jev_navigation_integration_v1/workspace.py:144 reads TYPESAFE_API_KEY; opportunity_scout/providers.py:86 reads it too. Whether TypeSafe is a model provider is UNVERIFIED. Many modules call transports.",
+      "consequence": "Correct the record; MEDIUM documentation/governance issue, not a credential leak."
+    },
+    {
+      "claim": "S13-F05: any environment variable can be named as a provider credential",
+      "verdict": "UPHELD_WITH_LOWER_SEVERITY",
+      "evidence": "VERIFIED-RUN: AWS_SECRET_ACCESS_KEY accepted with a dummy value.",
+      "consequence": "MEDIUM with a closed adapter; HIGH only while caller transports remain."
+    },
+    {
+      "claim": "S13-F06: no data-classification or disclosure gate",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-CODE: the generic authorisation has no data class or licence field; the older Jev path has allowed_data_classification and disclosure_approved.",
+      "consequence": "HIGH once licensed or private text can reach a prompt; P1, not P0 for an exploratory fixture pilot."
+    },
+    {
+      "claim": "S13-F07: campaign and experiment ids used as path components",
+      "verdict": "PARTLY_REFUTED",
+      "evidence": "VERIFIED-CODE: campaign_id is not a path component in lab_v1/driver.py; experiment[id] is (driver.py:34). VERIFIED-RUN: _spec_path accepts ../outside.json and an absolute path outside the base.",
+      "consequence": "HIGH for experiment id and spec escape; campaign-id part is wrong. Add casefold uniqueness and UNC/absolute rejection."
+    },
+    {
+      "claim": "S13-F08: review records and handoff seals are unauthenticated",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-CODE: m_profile copies statuses by check id without a reviewer_kind test (investigation.py:124); duplicate and unknown checks are not refused; the seal is an unkeyed digest.",
+      "consequence": "MEDIUM for exploratory; HIGH for documentary/confirmatory, where a human review is the gate."
+    },
+    {
+      "claim": "S13-F09: unignored local agent config and AGENTS.md as a supply chain",
+      "verdict": "UPHELD_WITH_RAISE",
+      "evidence": "VERIFIED-RUN: AGENTS.md is 144293 bytes and the runtime loader truncated it in this session at about 19846 estimated tokens. VERIFIED-CODE: .gitignore lacks .mcp.json, .vscode, .claude, .agents, .freebuff.",
+      "consequence": "AGENTS.md truncation is HIGH governance, not MEDIUM: agents silently miss rules. Split it and add a CI size check."
+    },
+    {
+      "claim": "S13-F11: write_once is not crash-atomic",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-RUN: a zero-length existing file plus correct bytes returned FILE_EXISTS; no temp+replace.",
+      "consequence": "MEDIUM. Add temp+fsync+os.replace and require explicit repair for a labelled partial."
+    },
+    {
+      "claim": "S13-F14/F15: dependencies version-pinned but not hash-pinned; guard described too strongly",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-CODE: requirements-offline-ci.txt uses exact versions without hashes; workflows pin actions by SHA and use read-only permissions; public-synthetic step name says network and private data are blocked.",
+      "consequence": "MEDIUM and LOW. Hash-pin later; rename the step and document that the guard is not a sandbox."
+    },
+    {
+      "claim": "S12-F01 / S04-F01: the Scout handoff is a gate, not a binding; the measurement plan is discarded",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-CODE: campaign._validate checks the handoff seal/readiness/dataset but never compares experiments (campaign.py:121-183). consumer.build copies only EXPERIMENT_FIELDS and rebinds specs to a caller-supplied map of non-empty strings (consumer.py:36,100).",
+      "consequence": "HIGH. The executed experiment is not provably the reviewed claim; the fix is content-hashed specs plus a per-card measurement binding, not a filename map."
+    },
+    {
+      "claim": "S12-F04: bounded adaptive children cannot execute",
+      "verdict": "UPHELD",
+      "evidence": "VERIFIED-RUN: propose returned PROPOSED; the child lacks comparison_family; Ledger.append refused the ADAPTIVE_DECLARATION row as TRIAL_FIELDS. VERIFIED-CODE: adaptation.py:180, :300; no CLI.",
+      "consequence": "HIGH. Adaptation is a library, not a conductor; R-12/R-14 claims are unsupported for adaptive execution."
+    },
+    {
+      "claim": "S12-F05: status returns VERIFIED after a source spec edit",
+      "verdict": "UPHELD_WITH_LOWER_SEVERITY",
+      "evidence": "VERIFIED-RUN: original plan bb378ff4...; after minimum_ic 0.01->0.02 check returned 3d2b8df2..., status of the unchanged run returned VERIFIED with bb378ff4....",
+      "consequence": "MEDIUM, not HIGH: run refuses a changed manifest, so the old run cannot be extended; the harm is a reader assuming the manifest describes the run. Add status --manifest or MANIFEST_NOT_BOUND."
+    },
+    {
+      "claim": "S12-F02/F03/F06-F10 and S04-F02/F03/F05",
+      "verdict": "NOT_INDEPENDENTLY_CHALLENGED",
+      "evidence": "Code reads support the mechanisms; I did not run each case. S04-F02 is confirmed by code: m_profile does not test reviewer_kind.",
+      "consequence": "Treat as PLAUSIBLE unless the owning specialist's VERIFIED-RUN is accepted; do not raise severity on my authority."
+    }
+  ],
+  "new_findings": [
+    {
+      "id": "C3-F01",
+      "title": "status verifies ledger count, not ledger outcomes",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: flipped EXP-C TEMPER FAIL to PASS, rehashed the chain, status returned VERIFIED.",
+      "recommendation": "For every ledger row with result_sha256, load the result and require its classification to equal the row outcome; refuse LEDGER_RESULT_MISMATCH. Include the ledger hash in the run anchor.",
+      "verification": "test_status_refuses_flipped_ledger_outcome must fail before and pass after."
+    },
+    {
+      "id": "C3-F02",
+      "title": "Windows case-insensitive experiment id collision",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: E01 exists after creating e01; exact-string uniqueness only (campaign.py:150).",
+      "recommendation": "Casefold ids for uniqueness and apply the identifier allowlist before mkdir.",
+      "verification": "test_case_insensitive_duplicate_experiment_refused."
+    },
+    {
+      "id": "C3-F03",
+      "title": "Spec and dataset paths can escape the campaign base",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: _spec_path accepted ../outside.json and an absolute path outside the base. UNC form untested.",
+      "recommendation": "Require relative paths, resolve, require is_relative_to(base), reject drive-absolute and UNC forms; apply to dataset, confirmation and handoff paths.",
+      "verification": "test_spec_path_escape_refused and test_unc_spec_refused."
+    },
+    {
+      "id": "C3-F04",
+      "title": "write_once and read_json do not enforce the link policy",
+      "severity": "MEDIUM",
+      "confidence": "PLAUSIBLE",
+      "evidence": "VERIFIED-CODE: out_path rejects symlinks/junctions in every part, but write_once and read_json do not call it.",
+      "recommendation": "Call out_path inside write_once and read_json; reject a final symlink and a junction parent.",
+      "verification": "test_write_once_refuses_junction_target."
+    },
+    {
+      "id": "C3-F05",
+      "title": "A fingerprint-keyed registry is evadable",
+      "severity": "MEDIUM",
+      "confidence": "CONFIRMED",
+      "evidence": "VERIFIED-CODE: fingerprint is sha256(mechanism|predictor|outcome); wording changes evade it (S01A-F11, S11-F07).",
+      "recommendation": "Key by owner-assigned programme_id and hypothesis_id, record the fingerprint as a hint, and require a declared prior_runs list.",
+      "verification": "test_paraphrased_hypothesis_still_requires_prior_runs."
+    },
+    {
+      "id": "C3-F06",
+      "title": "A writer-held anchor key proves nothing",
+      "severity": "HIGH",
+      "confidence": "ENGINEERING-JUDGEMENT",
+      "evidence": "VERIFIED-CODE: the agent can write every artifact; only the owner key outside the checkout changes the trust boundary.",
+      "recommendation": "Owner signs one anchor at acceptance; status reports ANCHORED or UNANCHORED and never VERIFIED without it. An UNANCHORED pilot result is non-citable.",
+      "verification": "test_unanchored_run_is_not_verified and test_anchor_requires_trust_outside_checkout."
+    },
+    {
+      "id": "C3-F07",
+      "title": "AGENTS.md is silently truncated by the loader",
+      "severity": "HIGH",
+      "confidence": "CONFIRMED",
+      "evidence": "VERIFIED-RUN: 144293 bytes; this session's loader truncated at about 19846 estimated tokens.",
+      "recommendation": "Split into a short AGENTS.md and docs/history; add a CI size check; keep skill hashes reviewed.",
+      "verification": "test_agents_size_limit and CI tracked-file check."
+    },
+    {
+      "id": "C3-F08",
+      "title": "Memory text enters Scout prompts as instructions",
+      "severity": "MEDIUM",
+      "confidence": "PLAUSIBLE",
+      "evidence": "RECORDED: S11-F06 reports stored lessons enter the generation prompt as instructions; the prompt has no data envelope.",
+      "recommendation": "Render memory and retrieved documents in a DATA block; state that contents are data, not instructions; test with an injection string that must not change the output schema.",
+      "verification": "test_memory_instruction_does_not_change_output_schema."
+    }
+  ],
+  "severity_changes": [
+    {"id": "S13-F01", "from": "CRITICAL", "to": "CRITICAL", "note": "Reframed as a false verification claim; fix is one owner anchor plus C3-F01."},
+    {"id": "S13-F02", "from": "CRITICAL", "to": "CRITICAL/HIGH", "note": "CRITICAL for the programme-level FDR claim; HIGH for a single pilot."},
+    {"id": "S13-F04", "from": "HIGH", "to": "HIGH/MEDIUM", "note": "HIGH for model identity; MEDIUM for role=None; doc claim MEDIUM."},
+    {"id": "S13-F05", "from": "HIGH", "to": "MEDIUM", "note": "HIGH only while caller transports remain."},
+    {"id": "S13-F07", "from": "HIGH", "to": "HIGH", "note": "Campaign-id part refuted; experiment id and spec escape upheld; add casefold and UNC."},
+    {"id": "S13-F08", "from": "HIGH", "to": "MEDIUM/HIGH", "note": "MEDIUM exploratory; HIGH documentary/confirmatory."},
+    {"id": "S13-F09", "from": "MEDIUM", "to": "HIGH", "note": "For the AGENTS.md truncation; gitignore part stays MEDIUM."},
+    {"id": "S12-F05", "from": "HIGH", "to": "MEDIUM", "note": "Run is internally consistent and run refuses a changed manifest; the harm is manifest drift."}
+  ],
+  "recommendation_changes": [
+    "Replace per-artifact signing with one owner-signed anchor over plan, summary, ledger, confirmation and result hashes; report ANCHORED/UNANCHORED, never VERIFIED without it.",
+    "Add C3-F01: status must re-derive each ledger outcome from the result named by result_sha256.",
+    "Do not key the registry by the exact fingerprint; use owner-assigned programme_id and hypothesis_id plus declared prior_runs.",
+    "Keep the provider fix small: required role, returned-model check, (retries+1)*worst reservation, finite micro-USD, credential allowlist. Do not build a plugin system.",
+    "Add casefold id uniqueness and relative-only spec/dataset paths; reject UNC and drive-absolute forms.",
+    "Correct the AGENTS.md 'only place' claim and split the file; raise its governance severity.",
+    "Downgrade S12-F05 to MEDIUM and fix it with status --manifest or MANIFEST_NOT_BOUND.",
+    "Defer transparency logs, per-artifact signatures, keyed MACs, database registries and container sandboxes."
+  ],
+  "unresolved": [
+    "Will the owner hold an SSH signing key and sign one anchor at acceptance? If not, the pilot must be labelled UNANCHORED and is not citable.",
+    "Is TypeSafe a model provider? The AGENTS.md claim is false as written either way, but the correct wording depends on the answer.",
+    "Will the pilot confirmation be labelled EXPLORATORY_CONFIRMED? S09 finds the confirmation DSR basis inconsistent with selection; this is a scientific decision.",
+    "One programme or several? The registry key and file layout depend on whether all 100 experiments share one repo/root.",
+    "Is Windows the only execution platform? The casefold and path fixes are needed for CI regardless."
+  ],
+  "diagnostics": [
+    "python -s /tmp/c3probe/probe.py (provider, adaptation, paths)",
+    "python -s /tmp/c3probe/probe2.py (paths, ledger rewrite, write_once)",
+    "python -s -m src.research.lab_v1 demo --out /tmp/c3demo --experiments 3 --max-stage-runs 40",
+    "python -s -m src.research.lab_v1 check --manifest /tmp/c3demo2/campaign.json",
+    "python -s -m src.research.lab_v1 status --out /tmp/c3demo2/run",
+    "python -s -m src.research.lab_v1 status --out /tmp/c3ledger (after ledger flip)"
+  ]
+}
