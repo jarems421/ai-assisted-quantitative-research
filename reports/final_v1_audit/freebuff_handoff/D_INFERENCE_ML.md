@@ -2,7 +2,7 @@
 
 ## Mission
 
-Make the statistical claim calibrated and the point-in-time evaluation usable. The current HAC test rejects a true null 20.1% of the time at 24 periods. `ENFORCED` Whetstone collapses a daily test window to one date, and the purge ignores the realised target. Fix both, with calibration evidence, without tuning a threshold to pass.
+Make the statistical claim calibrated and the point-in-time evaluation usable. The current HAC test rejects a true null 16.1% of the time at 24 periods at the test's lag 8 (20.1% at a longer lag). `ENFORCED` Whetstone collapses a daily test window to one date, and the purge ignores the realised target. Fix both, with calibration evidence, without tuning a threshold to pass.
 
 ## Read first
 

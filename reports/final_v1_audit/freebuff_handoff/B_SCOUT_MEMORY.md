@@ -13,11 +13,11 @@ Make the reviewed card the executed experiment. Then make criticism and refineme
 - `../specialists/S11_jev_armoury_graph.md` and `../specialists/S11_findings.json`.
 - `../challenges/C1_scout_model_provider.md`.
 - `../SCOUT_FORGE_RESEARCH.md`, `../RECOMMENDED_INTELLIGENCE_ARCHITECTURE.md`.
-- `src/research/intelligence_v1/operational.py`, `comparison.py`, `evaluation.py`; `src/research/lab_v1/scout.py`, `consumer.py`, `memory.py`, `campaign.py` (`_prior`).
+- `src/research/intelligence_v1/operational.py`, `comparison.py`, `evaluation.py`; `src/research/lab_v1/scout.py`, `consumer.py`, `memory.py`, `campaign.py` (WP-05 handoff validation and plan binding; `_prior` for WP-08).
 
 ## Branch and ownership
 
-Branch `impl/v1-scout`, cut after A and C merge (wave 2).
+Branch `impl/v1-scout`, cut after A, C(WP-09/10) and E2 merge (wave 2b). E2 owns `campaign.py` before you; do not start until it is merged.
 
 You own:
 
@@ -25,7 +25,7 @@ You own:
 - new `src/research/intelligence_v1/rating_io.py`;
 - `src/research/lab_v1/scout.py`, `consumer.py`, `memory.py`;
 - `src/research/intelligence_v1/knowledge.py`, `src/research/armoury_v1/`;
-- `src/research/lab_v1/campaign.py` only `_prior`;
+- `src/research/lab_v1/campaign.py` — WP-05 handoff validation and plan binding, and `_prior` for WP-08. E2 merges first; I adds claim-grade fields after B.
 - new `tests/test_scout_handoff_v2.py`, `tests/test_measurement_plan_v2.py`, `tests/test_critique_refinement_v2.py`, `tests/test_evaluation_v2.py`, `tests/test_memory_record_v2.py`.
 
 You must not edit `jev.py`, `consumers.py`, `lifecycle.py` (Workstream C), `campaign.status`, `programme.py`, `anchor.py`, `whetstone_v1/`, `temper_v1/` or `__main__.py`.

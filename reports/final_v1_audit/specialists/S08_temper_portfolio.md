@@ -273,6 +273,8 @@ The S08-specific decomposition in the digest is `S08-WP02` (delisting and total 
 - It does not claim that a delisting imputation is a measurement. It is a labelled assumption.
 - It does not claim that the audit's synthetic probe generalises to a real panel. It shows the mechanism and its direction.
 
+One distinction matters for the implementation. A declared assumption is not a measurement. The execution lag, the cost and the delisting imputation are assumptions; the audit can test that the engine applies them consistently, not that they are true. The acceptance test should assert that the declared value is used and reported, and the report should show the sensitivity. A test that only checks that a field exists would repeat the defect this audit found.
+
 The scientific claim remains the owner's, under the pilot protocol. This report removes a reason to distrust the arithmetic and names the assumptions that must be declared before the arithmetic means anything.
 
 ## Appendix A — diagnostics

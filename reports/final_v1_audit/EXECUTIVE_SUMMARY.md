@@ -88,7 +88,7 @@ Total: about 21.6 engineer-weeks, or up to 27 with 25% contingency. The estimate
 
 - **Provider smoke test:** three calls, one per vendor, 256 output tokens and a $1 ceiling each. Actual cost is below $1 total at the published prices. The reservation is larger by design.
 - **Scout batch:** six calls (two generation, three critics, one refinement). At Opus 5.5 rates with 30k input tokens and an 8k output cap, about **$1.68**. The worst-case reservation with a 128k output cap is about **$16.08**. The plan must declare the output cap, not rely on the reserve.
-- **Intelligence evaluation:** eight arms × 150 cards, with a generation and a critic call per card. At the same assumptions, about **$650–$1,500** for generation and criticism, before rater time. The protocol computes the exact figure from the declared model mix.
+- **Intelligence evaluation:** eight arms × 150 cards, with a generation and a critic call per card. At the same assumptions, about **$900–$1,800** including refinement and failures, before rater time. The protocol computes the exact figure from the declared model mix.
 - **Data:** external. The realistic routes range from a free institutional WRDS account (if Loughborough sponsors one) to a paid personal panel. `DATA_ACQUISITION_PLAN.md` gives the sequence and the questions to ask. No price is asserted without a vendor page.
 
 ## 8. What remains external

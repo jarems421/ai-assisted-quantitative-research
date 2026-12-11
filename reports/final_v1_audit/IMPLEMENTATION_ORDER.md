@@ -78,7 +78,7 @@ The critical path: W0 → A → E2 → B → I. The fastest safe calendar with f
 
 ## 4. What can run concurrently
 
-- Wave 1: A, C, D, E1, H. File ownership is disjoint. A and D both touch `accounting.py`? No: D owns the inference part, A does not touch it. E1 does not touch `campaign.py` or `accounting.py`.
+- Wave 1: A, C, D, E1, H. File ownership is disjoint except `campaign.py`: A's run/status patch lands first, then H's `_spec_path` patch. H rebases. A and D both touch `accounting.py`? No: D owns the inference part, A does not touch it. E1 does not touch `campaign.py` or `accounting.py`.
 - Wave 2a: E2 and F. E2 needs A+D; F needs A+E1. Disjoint files.
 - Wave 2b: B. B needs A, C(WP-09/10) and E2.
 - Wave 2c: C(WP-11). It needs B's WP-08.

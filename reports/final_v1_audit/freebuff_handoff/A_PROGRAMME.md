@@ -21,7 +21,7 @@ You own:
 
 - new `src/research/lab_v1/programme.py`;
 - new `src/research/lab_v1/anchor.py`;
-- `src/research/lab_v1/campaign.py` — only `run`, `status`, `report` and the programme/claim fields;
+- `src/research/lab_v1/campaign.py` — only `run`, `status`, `report` and the programme fields;
 - `src/research/lab_v1/ledger.py` — only the adaptive declaration row;
 - `src/research/lab_v1/ops.py` — only the abandoned-attempt record;
 - new `tests/test_programme_registry_v1.py`, `tests/test_anchor_v1.py`, `tests/test_status_rederivation_v1.py`.

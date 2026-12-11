@@ -24,7 +24,7 @@ No two workstreams edit the same file at the same time. The table is the contrac
 | `src/research/artifact_v1/schemas.py` | W0 | New. H may extend only with W0's naming. |
 | `src/research/lab_v1/contracts_v003.py` | W0 | New. |
 | `src/research/lab_v1/programme.py`, `anchor.py` | A, then I | New. I adds the claim-grade fields in WP-04 after E merges. |
-| `src/research/lab_v1/campaign.py` | A, then E, then B | A: `run`/`status`/programme hooks. E: `_build_pbo`, `_pbo_screen`, `_confirmation`, `_validate` selection parts. B: handoff validation and plan binding. Never concurrent. |
+| `src/research/lab_v1/campaign.py` | A, then H, then E, then B, then I | A: `run`/`status`/programme hooks. H: `_spec_path` only. E: `_build_pbo`, `_pbo_screen`, `_confirmation`, `_validate` selection parts. B: handoff validation and plan binding. I: claim-grade fields. Never concurrent. |
 | `src/research/lab_v1/ledger.py`, `ops.py` | A | A owns the adaptive row and the abandoned record. G reads `ops.py`, does not edit. |
 | `src/research/lab_v1/driver.py` | E | A and D expose functions; E wires them. |
 | `src/research/intelligence_v1/operational.py`, `comparison.py`, `evaluation.py`, `rating_io.py` | B | New `rating_io.py`. |
@@ -41,6 +41,7 @@ No two workstreams edit the same file at the same time. The table is the contrac
 | `src/research/battle_v1/`, `lab_v1/battle_bridge.py`, `battle_lifecycle.py` | F | |
 | `src/research/lab_v1/repro.py` | G | |
 | `src/research/lab_v1/__main__.py`, `init.py` | G | A/E/F expose functions; G adds the verbs. |
+| `src/research/intelligence_v1/__main__.py` | G, then I | G adds the owner verbs (WP-20); I adds the smoke verbs (WP-12). |
 | `src/research/artifact_v1/paths.py`, `write.py` | H | W0 creates `schemas.py` only. |
 | `src/research/source_v1/transport.py` | H | UA contact only. |
 | `.github/`, `requirements*.txt`, `AGENTS.md`, `.gitignore` | H | AGENTS split; no rule deleted. |
@@ -71,7 +72,7 @@ W0 ──► A ──► E(selection) ──► B(handoff) ──► I
 
 **Wave 0 (1 agent):** W0.
 
-**Wave 1 (5 agents):** A, C(WP-09/10), D, E(Temper/PIT), H. Disjoint files except `campaign.py` (A) and `accounting.py` (D). E's wave-1 work does not touch `campaign.py` or `accounting.py`.
+**Wave 1 (5 agents):** A, C(WP-09/10), D, E(Temper/PIT), H. Disjoint files except `campaign.py` (A, then H) and `accounting.py` (D). H's `_spec_path` patch is applied after A's run/status patch; H rebases. E's wave-1 work does not touch `campaign.py` or `accounting.py`.
 
 **Wave 2a (2 agents):** E(selection, WP-17), F. E needs A+D. F needs A+E(Temper/PIT). `campaign.py` is E's.
 

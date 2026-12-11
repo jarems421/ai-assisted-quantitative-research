@@ -27,10 +27,10 @@ Owner, priority, state and gate are authoritative in this table. Wave and effort
 | WP-16 | PIT provenance V002 | E | P0 | NOT STARTED | `impl/v1-portfolio` | G1 | — |
 | WP-17 | Selection and confirmation V003 | E | P0 | NOT STARTED | `impl/v1-portfolio` | G2 | — |
 | WP-18 | Battle integrity V003 | F | P0 | NOT STARTED | `impl/v1-battle` | G2 | — |
-| WP-19 | Repro schema registry and recovery | G | P1 | NOT STARTED | `impl/v1-ops` | G3 | — |
-| WP-20 | Front door and scaffold | G | P1 | NOT STARTED | `impl/v1-ops` | G3 | — |
+| WP-19 | Repro schema registry and recovery | G | P0 | NOT STARTED | `impl/v1-ops` | G3 | — |
+| WP-20 | Front door and scaffold | G | P0 | NOT STARTED | `impl/v1-ops` | G3 | — |
 | WP-21 | Filesystem and path hardening | H | P0 | NOT STARTED | `impl/v1-security` | G1 | — |
-| WP-22 | Prompt injection and disclosure | H | P1 | NOT STARTED | `impl/v1-security` | G2 | — |
+| WP-22 | Prompt injection and disclosure | H | P0 | NOT STARTED | `impl/v1-security` | G2 | — |
 | WP-23 | Supply chain and CI | H | P1 | NOT STARTED | `impl/v1-security` | G3 | — |
 | WP-24 | Integration acceptance | I | P0 | NOT STARTED | `impl/v1-integration` | G5 | — |
 

@@ -108,6 +108,30 @@ def consistency(problems: list[str]) -> None:
     if "WP-11 starts only after" not in (ROOT / "freebuff_handoff/C_PROVIDERS_JEV.md").read_text(encoding="utf-8"):
         problems.append("provider prompt does not gate WP-11 on WP-08")
 
+    b_prompt = (ROOT / "freebuff_handoff/B_SCOUT_MEMORY.md").read_text(encoding="utf-8")
+    if "WP-05 handoff validation" not in b_prompt or "cut after A, C(WP-09/10) and E2" not in b_prompt:
+        problems.append("B prompt does not own WP-05 or start after E2")
+    d_prompt = (ROOT / "freebuff_handoff/D_INFERENCE_ML.md").read_text(encoding="utf-8")
+    if "20.1% of the time at 24" in d_prompt:
+        problems.append("D prompt keeps the unreproducible 20.1% headline")
+    deps = (ROOT / "WORKSTREAM_DEPENDENCIES.md").read_text(encoding="utf-8")
+    if "A, then H, then E, then B, then I" not in deps:
+        problems.append("campaign.py ownership is not a single ordered chain")
+    if "G, then I" not in deps:
+        problems.append("intelligence_v1/__main__.py has no ordered owner")
+    priorities = dict(re.findall(r"^\| (WP-\d{2}) \|.*?\| [A-Z] \| (P\d) \|", tracking, re.MULTILINE))
+    for wp in ("WP-19", "WP-20", "WP-22"):
+        if priorities.get(wp) != "P0":
+            problems.append(f"pilot priority mismatch for {wp}: {priorities.get(wp)} != P0")
+    readiness = (ROOT / "READINESS_REASSESSMENT.md").read_text(encoding="utf-8")
+    if "Every P0 work package" not in readiness:
+        problems.append("pilot gate does not use the P0 set")
+    if "$900–$1,800" not in summary:
+        problems.append("executive summary cost range is not $900-$1,800")
+    s08 = (ROOT / "specialists/S08_temper_portfolio.md").read_text(encoding="utf-8")
+    if len(s08.split()) < 3500:
+        problems.append(f"S08 report has {len(s08.split())} words, expected at least 3500")
+
 
 def main() -> int:
     problems: list[str] = []
