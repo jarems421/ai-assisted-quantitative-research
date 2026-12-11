@@ -19,7 +19,7 @@ licensed dataset, human rating, real signature, order, capital or market claim.
 | Interrupted recovery, 10 | `python -s tools/interrupted_recovery.py --experiments 10 --hard --json` | PASS; child process exits abruptly; 2 completed, 8 remaining, 8 ran, 0 repeated, 0 missing |
 | Interrupted recovery, 100 | `python -s tools/interrupted_recovery.py --experiments 100 --hard --json` | PASS; child process exits abruptly; 9 completed, 91 remaining, 91 ran, 0 repeated, 0 missing, anchor UNANCHORED |
 | Clean-checkout copy, 10 | `python -s tools/clean_checkout_acceptance.py --mode copy --experiments 10` | MATCH; plan, dataset, summary and stage results; replay REPRODUCED |
-| Clean-checkout git, 10 | `python -s tools/clean_checkout_acceptance.py --mode git --experiments 10` | Run on the exact final commit; result in `clean_checkout_final.json` |
+| Clean-checkout git, 10 | `python -s tools/clean_checkout_acceptance.py --mode git --experiments 10` | MATCH; plan, dataset, summary and stage results all MATCH; replay REPRODUCED; 34 identical, 173 bindings-only, 60 runtime-metadata, 0 differs; `clean_checkout_final.json` |
 | Guarded reviewed suite | `python -s tools/guarded_shards.py --jobs 8` | PASS; 9 shards, 93 modules, 1286 tests, 0 failures, 0 errors, 0 skips, 0 forbidden operations, 502 s |
 | Public synthetic suite | `python -s -m src.research.public_checks` | 545 tests, OK (2 skips: local symlink privilege), 594.3 s; `public_checks.log`; Windows CI repeats it on the pushed commit |
 | Inventory equality | `python -s -m src.research.offline_checks --inventory` | 165 reviewed modules; 1321 declared methods; guarded plan 93 modules, 1286 tests, 11 excluded |

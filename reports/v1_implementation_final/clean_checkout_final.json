@@ -1,0 +1,29 @@
+{
+  "authorises": [],
+  "campaigns": [
+    "LAB-DEMO-001",
+    "LAB-DEMO-001"
+  ],
+  "counts": {
+    "BINDINGS_ONLY": 173,
+    "DIFFERS": 0,
+    "IDENTICAL": 34,
+    "ONLY_LEFT": 0,
+    "ONLY_RIGHT": 0,
+    "RUNTIME_METADATA_ONLY": 60
+  },
+  "differing": [],
+  "experiments": 10,
+  "failures": [],
+  "mode": "git",
+  "replay": "REPRODUCED",
+  "replay_failures": [],
+  "schema": "CLEAN_CHECKOUT_ACCEPTANCE_V001",
+  "sections": {
+    "dataset": "MATCH",
+    "plan": "MATCH",
+    "stage_results": "MATCH",
+    "summary": "MATCH"
+  },
+  "status": "MATCH"
+}
