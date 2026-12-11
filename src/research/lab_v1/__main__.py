@@ -77,7 +77,8 @@ def _demo_experiments(count):
     return result
 
 
-def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1"):
+def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1",
+         execute=True):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
@@ -111,20 +112,24 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         returns += [0.008 * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
         for day in range(days):
             target = returns[day + 1] if day + 1 < days else returns[day]
+            realised = (start + timedelta(days=min(day + 2, days - 1))).isoformat()
+            terminal = (-0.05 if (entity == 0 and day == days - 1) else None)
             stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day],
-                           tuple(feature[day] for feature, _ in extras)))
+                           tuple(feature[day] for feature, _ in extras), realised, terminal))
             price = max(price * (1 + returns[day]), 1.0)
         paths[entity] = stored
-    header = "date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,available_at"
+    header = ("date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,"
+              "available_at,target_realised_at,price_adjusted,terminal_return")
     header += "".join(f",f{index}" for index in range(max(0, experiments - 3)))
     rows = [header]
     for entity in range(entities):
         for day in range(days):
             when = (start + timedelta(days=day)).isoformat()
-            price, signal, future, noise, near, weak, extra = paths[entity][day]
+            price, signal, future, noise, near, weak, extra, realised, terminal = paths[entity][day]
             row = (f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
                    f"{future:.10f},{signal:.10f},{near:.10f},{weak:.10f},{noise:.10f},"
-                   f"{future:.10f},{when}")
+                   f"{future:.10f},{when},{realised},{price:.8f},"
+                   f"{'' if terminal is None else f'{terminal:.8f}'}")
             row += "".join(f",{value:.10f}" for value in extra)
             rows.append(row)
     raw = root / "raw.csv"
@@ -171,18 +176,23 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
                               "correction": "NONE", "family": ["x1"]},
                 "missing": "COMPLETE_CASE", "placebo": None, "power": None, "notes": base_notes}
     def whetstone(name, primary, params, baseline):
-        return {"schema": "WHETSTONE_EVALUATION_SPEC_V001", "evaluation_id": name,
+        return {"schema": "WHETSTONE_EVALUATION_SPEC_V002", "evaluation_id": name,
                 "fixture": "SYNTHETIC", "question": "Does x1 predict the next-day target out of sample?",
                 "dataset": placeholder,
-                "variables": {"time": "date", "entity": "entity", "target": "target", "features": ["x1"]},
+                "variables": {"time": "date", "entity": "entity", "target": "target",
+                              "features": ["x1"], "target_realised_at": "target_realised_at",
+                              "decision_at": None, "transform": "CROSS_SECTIONAL_RANK"},
                 "sample": {"min_train_rows": 500, "min_test_rows": 100},
-                "validation": {"folds": folds, "embargo_days": 2, "target_horizon_days": 1},
+                "validation": {"folds": folds, "embargo_periods": 0,
+                               "target_horizon_periods": 1},
                 "model": {"primary": primary, "params": params},
-                "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01, "minimum_skill": 0.0,
-                            "baseline": baseline,
-                            "ic_inference": {"method": "HAC", "lags": 5}},
+                "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01,
+                            "minimum_skill": 0.0001,
+                            "baselines": ["TRAIN_MEAN", "PERSISTENCE"],
+                            "ic_inference": {"method": "EWC", "overlap": 1}},
                 "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
-                                  "decision_time": None},
+                                  "decision_clock": "ROW_CLOSE", "decision_time": None},
+                "portfolio": {"holding_periods": 1},
                 "notes": base_notes}
     whetstone_a = whetstone("WHT-LAB-A", "RIDGE", {"alpha": 1.0}, "TRAIN_MEAN")
     whetstone_b = whetstone("WHT-LAB-B", "OLS", {}, "LINEAR")
@@ -196,7 +206,11 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         return {"schema": "TEMPER_BACKTEST_SPEC_V001", "backtest_id": ident, "fixture": "SYNTHETIC",
                 "question": "Does the synthetic signal survive a simple cost model?",
                 "dataset": placeholder,
-                "variables": {"date": "date", "entity": "entity", "price": "price", "signal": signal},
+                "variables": {"date": "date", "entity": "entity", "price": "price",
+                              "signal": signal, "price_adjusted": "price_adjusted",
+                              "terminal_return": "terminal_return"},
+                "return_basis": "TOTAL_RETURN",
+                "execution": {"signal_lag_dates": 1},
                 "sample": {"start": None, "end": None, "min_entities": 10, "min_dates": 20},
                 "portfolio": {"side": "LONG_SHORT", "quantile": 0.2, "gross": 1.0, "rebalance_days": 1,
                               "weighting": "EQUAL", "volatility_lookback": None, "hold_mode": "DRIFT"},
@@ -224,11 +238,17 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
             files[f"whetstone_x{index}"] = spec
     for name, value in files.items():
         _write(specs / f"{name}.json", value)
+    from . import programme as PR
+    PR.create(root / "programme", programme_id="PRG-DEMO-001",
+              owner="SYNTHETIC_FIXTURE",
+              question="Can a declared synthetic signal run the full lab chain?",
+              claim_grade="EXPLORATORY")
     campaign = {
         "schema": "LAB_CAMPAIGN_V002", "campaign_id": "LAB-DEMO-001", "fixture": "SYNTHETIC",
         "question": "Can a declared synthetic signal run the full lab chain and be confirmed once?",
         "dataset": {"manifest": "selection/manifest.json", "sha256": selection["sha256"]},
         "selection": {"policy": policy},
+        "programme": {"root": "programme", "programme_id": "PRG-DEMO-001"},
         "experiments": _demo_experiments(experiments),
         "rules": {"max_experiments": experiments, "max_stage_runs": max_stage_runs,
                   "cost_multipliers": [1.0, 2.0, 3.0], "maximum_pbo": maximum_pbo,
@@ -242,6 +262,11 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
     campaign_path = root / "campaign.json"
     _write(campaign_path, campaign)
     checked = C.check(campaign_path)
+    if not execute:
+        return {"status": "DEMO_READY", "campaign": str(campaign_path),
+                "plan": checked["plan_sha256"],
+                "programme": str(root / "programme"),
+                "experiments": experiments}
     summary = C.run(campaign_path, root / "run", "SYNTHETIC_FIXTURE", checked["plan_sha256"])
     return {"status": "DEMO_COMPLETE", "campaign": str(campaign_path), "plan": checked["plan_sha256"],
             "summary": str(root / "run" / "summary.json"),

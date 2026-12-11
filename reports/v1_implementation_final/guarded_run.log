@@ -1,0 +1,201 @@
+shard 0: 11 modules, exit 0, 450.533s, {'planned': 161, 'run': 161, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 1, 'forbidden_operations': []}
+shard 1: 12 modules, exit 0, 46.003s, {'planned': 162, 'run': 162, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 0, 'forbidden_operations': []}
+shard 2: 11 modules, exit 0, 499.791s, {'planned': 153, 'run': 153, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 9, 'forbidden_operations': []}
+shard 3: 11 modules, exit 0, 145.658s, {'planned': 161, 'run': 161, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 1, 'forbidden_operations': []}
+shard 4: 11 modules, exit 0, 317.788s, {'planned': 161, 'run': 161, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 0, 'forbidden_operations': []}
+shard 5: 12 modules, exit 0, 157.744s, {'planned': 161, 'run': 161, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 0, 'forbidden_operations': []}
+shard 6: 12 modules, exit 0, 428.977s, {'planned': 161, 'run': 161, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 0, 'forbidden_operations': []}
+shard 7: 12 modules, exit 0, 393.886s, {'planned': 161, 'run': 161, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 0, 'forbidden_operations': []}
+shard 8: 1 modules, exit 0, 2.362s, {'planned': 5, 'run': 5, 'failures': 0, 'errors': 0, 'skipped': 0, 'excluded': 0, 'forbidden_operations': []}
+{
+  "acceptance": "PASS",
+  "excluded": 11,
+  "expected": {
+    "declared": 1297,
+    "excluded": 11,
+    "modules": 93,
+    "planned": 1286,
+    "stale": []
+  },
+  "guard": "FULL_PER_SHARD",
+  "jobs": 8,
+  "logs": "C:\\Users\\runni\\AppData\\Local\\Temp\\research-guarded-shards-kr7pxx26",
+  "modules": 93,
+  "modules_run": 93,
+  "plan": {
+    "duration_fallback_modules": [],
+    "groups": [
+      {
+        "excluded": 1,
+        "modules": [
+          "tests/test_campaign_continuity_v1.py",
+          "tests/test_congress_parquet_local.py",
+          "tests/test_critique_refinement_v2.py",
+          "tests/test_exp004_design.py",
+          "tests/test_exp004_sources.py",
+          "tests/test_inference_v2.py",
+          "tests/test_intelligence_completion.py",
+          "tests/test_nexus_local_installed.py",
+          "tests/test_provider_registry_v2.py",
+          "tests/test_research_lifecycle_v1.py",
+          "tests/test_review_tiers_v1.py"
+        ],
+        "planned": 161,
+        "shard": 0,
+        "weight": 162.0
+      },
+      {
+        "excluded": 0,
+        "modules": [
+          "tests/test_claim_grade_v1.py",
+          "tests/test_evaluation_v2.py",
+          "tests/test_integration_acceptance_v1.py",
+          "tests/test_intelligence_v1.py",
+          "tests/test_jev_live_v1.py",
+          "tests/test_measurement_plan_v2.py",
+          "tests/test_pit_provenance_v2.py",
+          "tests/test_provider_transport_v1.py",
+          "tests/test_scout_handoff_v2.py",
+          "tests/test_sec_certification.py",
+          "tests/test_sec_certification_reporting.py",
+          "tests/test_sec_pilot_provenance.py"
+        ],
+        "planned": 162,
+        "shard": 1,
+        "weight": 162.0
+      },
+      {
+        "excluded": 9,
+        "modules": [
+          "tests/test_armoury_v1.py",
+          "tests/test_battle_v2.py",
+          "tests/test_campaign_connected_v1.py",
+          "tests/test_campaign_evidence_v1.py",
+          "tests/test_evidence_plan_v1.py",
+          "tests/test_exp001.py",
+          "tests/test_exp002_final_contracts.py",
+          "tests/test_exp002_identity.py",
+          "tests/test_reproducibility_v1.py",
+          "tests/test_search_v1.py",
+          "tests/test_temper_v1.py"
+        ],
+        "planned": 153,
+        "shard": 2,
+        "weight": 162.0
+      },
+      {
+        "excluded": 1,
+        "modules": [
+          "tests/test_battle_integrity_v3.py",
+          "tests/test_custom_exp002.py",
+          "tests/test_inference_calibration_v1.py",
+          "tests/test_investigation_handoff_v1.py",
+          "tests/test_pit_eligibility_v1.py",
+          "tests/test_quarry_v1.py",
+          "tests/test_research_os.py",
+          "tests/test_sec_phase3b_planning.py",
+          "tests/test_study_readiness_tiers.py",
+          "tests/test_temper_v2.py",
+          "tests/test_whetstone_v1.py"
+        ],
+        "planned": 161,
+        "shard": 3,
+        "weight": 162.0
+      },
+      {
+        "excluded": 0,
+        "modules": [
+          "tests/test_battle_v1.py",
+          "tests/test_exp004_amendment.py",
+          "tests/test_guarded_shards_v1.py",
+          "tests/test_lab_v1.py",
+          "tests/test_operations_v1.py",
+          "tests/test_pbo_v1.py",
+          "tests/test_phase3c.py",
+          "tests/test_rating_cli_v1.py",
+          "tests/test_selection_v3.py",
+          "tests/test_status_rederivation_v1.py",
+          "tests/test_supply_chain.py"
+        ],
+        "planned": 161,
+        "shard": 4,
+        "weight": 161.0
+      },
+      {
+        "excluded": 0,
+        "modules": [
+          "tests/test_adaptive_v1.py",
+          "tests/test_dataset_custody_v1.py",
+          "tests/test_exp002_design.py",
+          "tests/test_jev_navigation_v1.py",
+          "tests/test_loop_v1.py",
+          "tests/test_memory_record_v2.py",
+          "tests/test_pit_dataset_v1.py",
+          "tests/test_programme_v1.py",
+          "tests/test_provider_budget_v2.py",
+          "tests/test_provider_smoke_fixture.py",
+          "tests/test_run_anchor_v1.py",
+          "tests/test_sec_inline_certification.py"
+        ],
+        "planned": 161,
+        "shard": 5,
+        "weight": 161.0
+      },
+      {
+        "excluded": 0,
+        "modules": [
+          "tests/test_battle_lab_bridge.py",
+          "tests/test_contracts_v003.py",
+          "tests/test_crucible_v1.py",
+          "tests/test_exp002_cohorts.py",
+          "tests/test_exp003_design.py",
+          "tests/test_exp004_execution.py",
+          "tests/test_owner_journey_v1.py",
+          "tests/test_pipeline_v1.py",
+          "tests/test_repro_v2.py",
+          "tests/test_research_operator_v1.py",
+          "tests/test_sec_pilot_reconciliation.py",
+          "tests/test_whetstone_v2.py"
+        ],
+        "planned": 161,
+        "shard": 6,
+        "weight": 161.0
+      },
+      {
+        "excluded": 0,
+        "modules": [
+          "tests/test_capabilities.py",
+          "tests/test_exp002_coverage.py",
+          "tests/test_exp003_readiness.py",
+          "tests/test_exp004_preparation.py",
+          "tests/test_injection_disclosure.py",
+          "tests/test_jev_navigation_integration_v1.py",
+          "tests/test_operational_integration_v1.py",
+          "tests/test_pit_signals.py",
+          "tests/test_source_custody_v1.py",
+          "tests/test_source_retrieval_v1.py",
+          "tests/test_source_search_v1.py",
+          "tests/test_support_case.py"
+        ],
+        "planned": 161,
+        "shard": 7,
+        "weight": 161.0
+      }
+    ]
+  },
+  "planned": 1286,
+  "problems": [],
+  "run": 1286,
+  "runner": "additional",
+  "runtime": {
+    "cpu_count": 12,
+    "executable": "C:\\Users\\runni\\AppData\\Local\\Programs\\Python\\Python313\\python.exe",
+    "machine": "AMD64",
+    "platform": "win32",
+    "python": "3.13.15"
+  },
+  "shards": 9,
+  "summed_shard_seconds": 2442.742,
+  "wall_seconds": 502.158
+}
+EXIT:0

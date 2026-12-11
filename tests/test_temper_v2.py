@@ -159,6 +159,46 @@ class TemperV2Tests(unittest.TestCase):
         self.assertEqual(exits[0]["entity"], "C")
         self.assertAlmostEqual(exits[0]["return"], -0.35, places=12)
 
+    def test_handoff_keeps_a_held_asset_terminal_return(self):
+        """A predicted delisting name is held through its declared terminal return."""
+        from src.research.lab_v1 import handoff as H
+        days = _dates(5)
+        rows = []
+        for index, when in enumerate(days):
+            rows.append({"date": when, "entity": "A", "price": 100, "signal": 2})
+            rows.append({"date": when, "entity": "B", "price": 100, "signal": 1})
+            if index <= 1:
+                rows.append({"date": when, "entity": "C", "price": 100, "signal": 3,
+                             "terminal_return": -0.35 if index == 1 else None})
+        market = self.root / "market.csv"
+        market.write_text("\n".join(
+            ["date,entity,price,signal,terminal_return"] +
+            [f"{row['date']},{row['entity']},{row['price']},{row['signal']},"
+             f"{'' if row.get('terminal_return') is None else row['terminal_return']}"
+             for row in rows]) + "\n", encoding="utf-8")
+        template = make_spec(
+            self.root, "0" * 64,
+            variables={"date": "date", "entity": "entity", "price": "price",
+                       "signal": "signal", "terminal_return": "terminal_return"},
+            sample={"start": None, "end": None, "min_entities": 2, "min_dates": 3},
+            portfolio={"side": "LONG_ONLY", "quantile": 1 / 3, "gross": 1.0,
+                       "rebalance_days": 1, "weighting": "EQUAL",
+                       "volatility_lookback": None, "hold_mode": "FIXED_WEIGHTS"},
+            costs={"commission_bps": 0.0, "slippage_bps": 0.0,
+                   "short_borrow_bps_per_year": 0.0})
+        predictions = {"analysis": {"predictions": [
+            {"date": days[0], "entity": "A", "prediction": 2.0},
+            {"date": days[0], "entity": "B", "prediction": 1.0},
+            {"date": days[0], "entity": "C", "prediction": 3.0}]}}
+        handoff_dir = self.root / "handoff"
+        handoff_dir.mkdir()
+        spec, path, handoff_rows = H.build(predictions, market, template, handoff_dir)
+        self.assertTrue(any(row[1] == "C" and row[-1] == "-0.35" for row in handoff_rows))
+        result, _ = run(self.root, spec, "terminal-handoff")
+        exits = result["analysis"]["metrics"]["terminal_exits"]
+        self.assertEqual([item["entity"] for item in exits], ["C"])
+        self.assertAlmostEqual(exits[0]["return"], -0.35, places=12)
+
     def test_missing_terminal_return_is_refused(self):
         sha = self._terminal_panel(False, "no_terminal.csv")
         spec = make_spec(self.root, sha,

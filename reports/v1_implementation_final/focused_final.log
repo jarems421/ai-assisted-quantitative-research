@@ -1,0 +1,123 @@
+..............................................................................................................................................
+----------------------------------------------------------------------
+Ran 142 tests in 220.970s
+
+OK
+{
+  "status": "REFUSED",
+  "reason": "SCOUT_LIVE_NOT_AUTHORISED: no credential or provider route is configured",
+  "authorises": []
+}
+{
+  "status": "VALID",
+  "objective_id": "OBJ-1",
+  "claim_grade": "EXPLORATORY",
+  "datasets": 1,
+  "authorises": []
+}
+{
+  "status": "REFUSED",
+  "reason": "OBJECTIVE_FIELDS:['unexpected']",
+  "authorises": []
+}
+{
+  "status": "RECORDED",
+  "path": "C:\\Users\\runni\\AppData\\Local\\Temp\\owner-journey-_qretw3e\\scout\\batch.json",
+  "lane": "FORGE_CONTROL",
+  "ideas": 0,
+  "cards": 2,
+  "measurement_ready": 2,
+  "authorises": [],
+  "provider_calls": 0,
+  "note": "Supplied fixture output only. No model was called."
+}
+{
+  "status": "PROGRESS",
+  "programme_id": "PROG-OWNER-1",
+  "question": "Does the owner scaffold produce one checked plan?",
+  "runs": 0,
+  "states": {},
+  "head": "5535c902623867e1643ed8461e91e0bfba0ce3cd739541a7c8b4db1d327539a4",
+  "confirmations": 0,
+  "children": 0,
+  "authorises": []
+}
+{
+  "status": "NEXT",
+  "run_id": null,
+  "run_state": "NO_OPEN_RUN",
+  "action": "START_A_NEW_DECLARED_ATTEMPT",
+  "authorises": []
+}
+{
+  "status": "REFUSED",
+  "reason": "INIT_FEATURES",
+  "authorises": []
+}
+{
+  "status": "BUILT",
+  "campaign": "C:\\Users\\runni\\AppData\\Local\\Temp\\owner-journey-fsnoj_ts\\run\\campaign.json",
+  "plan_sha256": "1e9bfd410626f373d14c4bc6e09a2bd00881b59ec58f4e4c324b4e74e4df88b8",
+  "dataset_sha256": "ca3fb8c9f466730c79012b735cb413da78bb37ab6eee690d4e74e6d5908965fd",
+  "experiments": 2,
+  "programme_id": "PROG-OWNER-1",
+  "budget": {
+    "status": "FEASIBLE",
+    "declared": {
+      "stage_runs": 40,
+      "model_fits": 200000,
+      "tuning_configurations": 100000,
+      "cost_stress_runs": 1000
+    },
+    "required": {
+      "stage_runs": 8,
+      "model_fits": 6,
+      "tuning_configurations": 0,
+      "cost_stress_runs": 0
+    },
+    "breaches": {},
+    "defaulted": [
+      "model_fits",
+      "tuning_configurations",
+      "cost_stress_runs"
+    ],
+    "note": "Only max_stage_runs is mandatory; a defaulted ceiling is a fallback, not an owner control for this plan.",
+    "authorises": []
+  },
+  "authorises": []
+}
+{
+  "status": "BUILT",
+  "campaign": "C:\\Users\\runni\\AppData\\Local\\Temp\\owner-journey-fsnoj_ts\\run-two\\campaign.json",
+  "plan_sha256": "1e9bfd410626f373d14c4bc6e09a2bd00881b59ec58f4e4c324b4e74e4df88b8",
+  "dataset_sha256": "ca3fb8c9f466730c79012b735cb413da78bb37ab6eee690d4e74e6d5908965fd",
+  "experiments": 2,
+  "programme_id": "PROG-OWNER-1",
+  "budget": {
+    "status": "FEASIBLE",
+    "declared": {
+      "stage_runs": 40,
+      "model_fits": 200000,
+      "tuning_configurations": 100000,
+      "cost_stress_runs": 1000
+    },
+    "required": {
+      "stage_runs": 8,
+      "model_fits": 6,
+      "tuning_configurations": 0,
+      "cost_stress_runs": 0
+    },
+    "breaches": {},
+    "defaulted": [
+      "model_fits",
+      "tuning_configurations",
+      "cost_stress_runs"
+    ],
+    "note": "Only max_stage_runs is mandatory; a defaulted ceiling is a fallback, not an owner control for this plan.",
+    "authorises": []
+  },
+  "authorises": []
+}
+
+Ran 142 tests in 220.970s
+OK

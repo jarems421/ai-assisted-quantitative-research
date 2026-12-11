@@ -1,51 +1,55 @@
-# V1 implementation package
+# Engineering V1
 
-**This is the working package for the V1 completion programme. It is not a release
-candidate and it does not change the audit's readiness position.**
+**This is the final engineering V1 package for the Research OS. It is not a
+release candidate, a live-readiness claim or a market result.**
 
-The independent audit (`reports/final_v1_audit/`) found 0 PASS, 17 PARTIAL and
-1 EXTERNALLY BLOCKED, with 183 findings and 25 work packages. This package starts the
-implementation from that baseline.
+The independent audit (`reports/final_v1_audit/`) found 183 original findings
+and Phase Zero requirements. The implementation closes them at the status their
+evidence supports. The detailed register is `FINDING_CLOSURE_REGISTER.md`.
 
-## What is complete
+## Current state
 
-| Item | Status | Evidence |
-| --- | --- | --- |
-| WP-00 shared contracts | Implemented and tested | `tests/test_contracts_v003.py` |
-| WP-01 programme registry | Implemented and tested | `tests/test_programme_v1.py` |
-| Phase Zero 4.1 adaptive execution | Implemented for the MODEL dimension | `tests/test_adaptive_v1.py` |
-| Phase Zero 4.2 confirmation consumption | Implemented and tested | copy, rejection and release tests |
-| Phase Zero 4.3 verified resume | Implemented and tested at 3 experiments | interrupted-run test |
-| Phase Zero 4.4–4.7 | Specified only | `PHASE_ZERO_AMENDMENTS.md` |
-
-Everything else in the 25-work-package programme is `NOT_STARTED`. The register names
-each one, its findings and its dependency.
+| Area | State |
+| --- | --- |
+| Work packages WP-00 to WP-24 | Implemented and tested |
+| Phase Zero PZ-01 to PZ-07 | Implemented and exercised |
+| V002 Whetstone and calibrated inference | Scaffold and demo default |
+| V002 Temper | Total-return, terminal-return and execution fields default |
+| Run anchor | Ed25519, sealed by the conductor, verified by `status` |
+| Programme, resume and adaptive research | Implemented and tested |
+| Literature discovery and Level A execution | Fixture-tested; live and signed approval external |
+| 183 findings | 80 directly tested, 87 covered by a work-package test, 9 no action, 4 external, 2 deferred, 1 documented limitation |
+| Live providers, licensed data, human ratings | Not present; external |
 
 ## Read in this order
 
-1. `PROGRAMME_STATE.md` — where the programme stands and how to resume.
-2. `PHASE_ZERO_AMENDMENTS.md` — the frozen decisions, including the statistical
-   corrections.
-3. `MASTER_IMPLEMENTATION_REGISTER.md` — every work package and finding disposition.
-4. `ACCEPTANCE_WP00_WP01.md` — exact commands, results and limitations.
+1. `PROGRAMME_STATE.md` — position, evidence and external blockers.
+2. `MASTER_IMPLEMENTATION_REGISTER.md` — work packages and dispositions.
+3. `FINDING_CLOSURE_REGISTER.md` — every original finding and Phase Zero item.
+4. `WP24_ACCEPTANCE.md` — exact commands, results and corrections.
+5. `RECORD_CORRECTIONS.md` — dated corrections to older claims.
 
 ## Verify
 
 ```bash
-python -s -m unittest tests.test_contracts_v003 tests.test_programme_v1 tests.test_adaptive_v1
+python -s -m unittest tests.test_integration_acceptance_v1
+python -s -m unittest tests.test_lab_v1 tests.test_owner_journey_v1 \
+  tests.test_temper_v2 tests.test_whetstone_v2 tests.test_repro_v2 \
+  tests.test_run_anchor_v1 tests.test_programme_v1 tests.test_level_a_execution
+python -s tools/interrupted_recovery.py --experiments 10 --json
+python -s tools/interrupted_recovery.py --experiments 100 --json
+python -s tools/clean_checkout_acceptance.py --mode git --experiments 10
+python -s tools/guarded_shards.py --jobs 8
+python -s -m src.research.public_checks
 ```
-
-The regression modules for the conductor change are `tests.test_lab_v1`,
-`tests.test_operational_integration_v1`, `tests.test_campaign_continuity_v1` and
-`tests.test_research_lifecycle_v1`.
 
 ## What this package does not claim
 
-- No provider call, credential, licensed dataset or human review.
-- No real experiment and no market claim.
-- No clean-checkout reproduction, 10/50/100 campaign, guarded full suite or remote CI.
-- No independent challenger review of this wave.
-- No readiness upgrade.
+- No live provider call, credential, spend or vendor receipt.
+- No licensed dataset, real market history or forward record.
+- No human rating, human M review or real owner signature.
+- No causal, actionable or capacity claim.
+- No merge into `main`.
 
-A synthetic test proves that software behaviour is present. It is not evidence that a
-research method works on markets.
+A synthetic test proves that software behaviour is present. It is not evidence
+that a research method works on markets.

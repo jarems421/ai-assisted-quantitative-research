@@ -38,7 +38,8 @@ PLAN_FIELDS = {"schema", "campaign_id", "question", "fixture", "dataset", "progr
 EXPERIMENT_FIELDS = {"id", "hypothesis_id", "family", "comparison_family", "features",
                      "predictor", "signal", "model", "baseline", "portfolio", "costs",
                      "review_tier", "tags", "tuning", "hypothesis", "embargo_days",
-                     "target_horizon_days", "min_train_rows", "min_test_rows",
+                     "target_horizon_days", "embargo_periods", "target_horizon_periods",
+                     "min_train_rows", "min_test_rows",
                      "min_observations", "min_entities", "min_dates"}
 FOLD_FIELDS = {"train_start", "train_end", "test_start", "test_end"}
 
@@ -123,8 +124,9 @@ def validate_plan(value):
     for index, experiment in enumerate(experiments):
         _mapping(experiment, f"INIT_EXPERIMENT_{index}", EXPERIMENT_FIELDS)
         _id(experiment.get("id"), f"EXPERIMENT_{index}_ID")
-        need(experiment["id"] not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
-        seen.add(experiment["id"])
+        seen_key = experiment["id"].casefold()
+        need(seen_key not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
+        seen.add(seen_key)
         for key in ("hypothesis_id", "family", "comparison_family"):
             _text(experiment.get(key), f"EXPERIMENT_{index}_{key.upper()}", 80)
         features = experiment.get("features")
@@ -150,9 +152,12 @@ def validate_plan(value):
         identity = {"portfolio": portfolio, "costs": costs}
         previous = families.setdefault(experiment["comparison_family"], identity)
         need(previous == identity, "INIT_FAMILY_POLICY")
-        embargo = experiment.get("embargo_days", 2)
+        # V002 declares periods. The older day-named fields are accepted as
+        # legacy aliases rather than silently discarded.
+        embargo = experiment.get("embargo_periods", experiment.get("embargo_days", 0))
         need(type(embargo) is int and 0 <= embargo <= 3650, "INIT_EMBARGO")
-        horizon = experiment.get("target_horizon_days", 1)
+        horizon = experiment.get("target_horizon_periods",
+                                 experiment.get("target_horizon_days", 1))
         need(type(horizon) is int and 1 <= horizon <= 60, "INIT_HORIZON")
         sample_defaults = {"min_train_rows": 500, "min_test_rows": 100,
                            "min_observations": 50, "min_entities": 10, "min_dates": 20}
@@ -209,27 +214,35 @@ def _crucible(plan, experiment, folds):
 
 
 def _whetstone(plan, experiment, folds):
-    horizon = experiment.get("target_horizon_days", 1)
+    horizon = experiment.get("target_horizon_periods",
+                             experiment.get("target_horizon_days", 1))
+    embargo = experiment.get("embargo_periods", experiment.get("embargo_days", 0))
+    # V002 is the default for current research: the target clock is explicit,
+    # the dependent-data inference is EWC, and a baseline suite is required.
     return {
-        "schema": "WHETSTONE_EVALUATION_SPEC_V001",
+        "schema": "WHETSTONE_EVALUATION_SPEC_V002",
         "evaluation_id": f"WHT-{experiment['id']}",
         "fixture": plan["fixture"],
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
         "variables": {"time": "date", "entity": "entity", "target": "target",
-                      "features": list(experiment["features"])},
+                      "features": list(experiment["features"]),
+                      "target_realised_at": "target_realised_at",
+                      "decision_at": None, "transform": "CROSS_SECTIONAL_RANK"},
         "sample": {"min_train_rows": experiment.get("min_train_rows", 500),
                    "min_test_rows": experiment.get("min_test_rows", 100)},
         "validation": {"folds": [dict(fold) for fold in folds],
-                       "embargo_days": experiment.get("embargo_days", 2),
-                       "target_horizon_days": horizon},
+                       "embargo_periods": embargo,
+                       "target_horizon_periods": horizon},
         "model": {"primary": experiment.get("model", DEFAULT_MODEL)["primary"],
                   "params": dict(experiment.get("model", DEFAULT_MODEL)["params"])},
-        "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01, "minimum_skill": 0.0,
-                    "baseline": experiment.get("baseline", "TRAIN_MEAN"),
-                    "ic_inference": {"method": "HAC", "lags": max(5, horizon)}},
+        "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01,
+                    "minimum_skill": 0.0001,
+                    "baselines": ["TRAIN_MEAN", "PERSISTENCE"],
+                    "ic_inference": {"method": "EWC", "overlap": max(1, horizon)}},
         "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
-                          "decision_time": None},
+                          "decision_clock": "ROW_CLOSE", "decision_time": None},
+        "portfolio": {"holding_periods": horizon},
         "notes": NOTE,
     }
 
@@ -242,7 +255,12 @@ def _temper(plan, experiment):
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
         "variables": {"date": "date", "entity": "entity", "price": "price",
-                      "signal": experiment["signal"]},
+                      "signal": experiment["signal"],
+                      "price_adjusted": "price_adjusted",
+                      "terminal_return": "delisting_return",
+                      "distribution": "distribution"},
+        "return_basis": "TOTAL_RETURN",
+        "execution": {"signal_lag_dates": 1},
         "sample": {"start": None, "end": None,
                    "min_entities": experiment.get("min_entities", 10),
                    "min_dates": experiment.get("min_dates", 20)},

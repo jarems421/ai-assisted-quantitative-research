@@ -60,7 +60,9 @@ def _spec_with(spec, params):
 def _score(spec, rows, minimum_periods, only_index=None):
     from src.research.crucible_v1.data import as_moment
     scores, periods, purged_total = [], 0, 0
-    horizon = spec["validation"].get("target_horizon_days", 0)
+    v2 = spec.get("schema") == "WHETSTONE_EVALUATION_SPEC_V002"
+    horizon = spec["validation"].get("target_horizon_periods" if v2 else "target_horizon_days", 0)
+    embargo = spec["validation"].get("embargo_periods" if v2 else "embargo_days", 0)
     for index, fold in enumerate(spec["validation"]["folds"]):
         if only_index is not None and index != only_index:
             continue
@@ -74,15 +76,23 @@ def _score(spec, rows, minimum_periods, only_index=None):
         if horizon:
             outer_start = date.fromisoformat(fold["test_start"])
             before = len(train)
-            train = [r for r in train if r.when + timedelta(days=horizon) < outer_start]
+            if v2:
+                train = [r for r in train if r.realised.date() < outer_start]
+            else:
+                train = [r for r in train if r.when + timedelta(days=horizon) < outer_start]
             purged_total += before - len(train)
         dates = sorted({r.when for r in train})
         need(len(dates) >= 4, f"TUNING_FOLD_{index}_TOO_SHORT")
         split = max(1, int(len(dates) * 0.8))
         validation_dates = dates[split:]
         need(validation_dates, f"TUNING_FOLD_{index}_NO_INNER_VALIDATION")
-        gap = spec["validation"]["embargo_days"] + horizon + 1
-        cutoff = validation_dates[0] - timedelta(days=gap)
+        gap = embargo + horizon + 1
+        if v2:
+            # A V002 embargo is counted in periods, not calendar days.
+            start_index = dates.index(validation_dates[0])
+            cutoff = dates[max(0, start_index - gap)]
+        else:
+            cutoff = validation_dates[0] - timedelta(days=gap)
         inner_train = [r for r in train if r.when <= cutoff]
         inner_test = [r for r in train if r.when >= validation_dates[0]]
         if spec["point_in_time"]["mode"] == "ENFORCED":
@@ -115,9 +125,16 @@ def tune(spec, dataset, grid, *, minimum_periods=2):
     evaluation. Each fold therefore gets its own selection.
     """
     validate_spec(spec)
+    v2 = spec.get("schema") == "WHETSTONE_EVALUATION_SPEC_V002"
+    horizon = spec["validation"].get("target_horizon_periods" if v2 else "target_horizon_days", 0)
+    embargo = spec["validation"].get("embargo_periods" if v2 else "embargo_days", 0)
     table = load_table(dataset, spec["dataset"]["format"])
     need(table.source["sha256"] == spec["dataset"]["sha256"], "DATASET_HASH_MISMATCH")
-    rows = E._rows(table, spec)
+    if spec.get("schema") == "WHETSTONE_EVALUATION_SPEC_V002":
+        from . import engine_v2 as E2
+        rows = E2._rows(table, spec)
+    else:
+        rows = E._rows(table, spec)
     parameter_sets = candidates(spec["model"], grid)
     fold_count = len(spec["validation"]["folds"])
     scored = [{"index": index, "params": params, "fold_scores": [],
@@ -151,7 +168,8 @@ def tune(spec, dataset, grid, *, minimum_periods=2):
         "chosen_by_fold": chosen_by_fold,
         "chosen_index_by_fold": chosen_index_by_fold,
         "maximum_candidates": MAX_CANDIDATES,
-        "inner_purge_days": spec["validation"]["embargo_days"] + spec["validation"].get("target_horizon_days", 0) + 1,
+        "inner_purge_days": embargo + horizon + 1,
+        "inner_purge_unit": "PERIODS" if v2 else "DAYS",
         "outer_purge_by_target_horizon": True,
         "authorises": [],
     }

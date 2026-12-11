@@ -31,11 +31,15 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
          "HANDOFF_MAX_AGE")
     variables = temper_template["variables"]
     date_col, entity_col, price_col = variables["date"], variables["entity"], variables["price"]
-    prices, dates = {}, set()
+    optional = {key: variables[key] for key in
+                ("price_adjusted", "distribution", "terminal_return") if key in variables}
+    prices, extra, dates = {}, {}, set()
     with Path(market_panel).open("r", encoding="utf-8-sig", newline="") as handle:
         reader = csv.DictReader(handle)
         need(reader.fieldnames and date_col in reader.fieldnames and entity_col in reader.fieldnames
              and price_col in reader.fieldnames, "HANDOFF_MARKET_COLUMNS")
+        need(all(column in reader.fieldnames for column in optional.values()),
+             "HANDOFF_RETURN_COLUMNS: " + ",".join(sorted(optional.values())))
         for row in reader:
             when = (row.get(date_col) or "").strip()
             entity = (row.get(entity_col) or "").strip()
@@ -45,6 +49,8 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
                 raise LabError("HANDOFF_PRICE") from error
             need(when and entity and price > 0, "HANDOFF_MARKET_ROW")
             prices[(when, entity)] = price
+            extra[(when, entity)] = {key: (row.get(column) or "").strip()
+                                     for key, column in optional.items()}
             dates.add(when)
     dates = sorted(dates)
     need(len(dates) >= 2, "HANDOFF_MARKET_DATES")
@@ -53,6 +59,9 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
     applied = {}
     for item in predictions:
         when, entity = item.get("date"), item.get("entity")
+        # The signal row is the first market date on which the prediction can
+        # be traded. Its available_at is the origin date, strictly before that
+        # row's date, so the enforced point-in-time check is satisfied.
         target_date = _next_date(dates, when)
         if target_date is None or (target_date, entity) not in prices:
             continue
@@ -73,10 +82,14 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
             age = (date.fromisoformat(when) - date.fromisoformat(origin)).days
             if age > max_signal_age_days:
                 continue
-            rows.append([when, entity, f"{prices[(when, entity)]:.12f}", f"{signal:.12f}",
-                         f"{origin}T23:59:00+00:00"])
+            row = [when, entity, f"{prices[(when, entity)]:.12f}", f"{signal:.12f}",
+                   f"{origin}T23:59:00+00:00"]
+            for key in optional:
+                row.append(extra[(when, entity)][key])
+            rows.append(row)
     need(len(rows) >= 4, "HANDOFF_TOO_FEW_ROWS")
-    raw = ("date,entity,price,signal,available_at\n"
+    header = ["date", "entity", "price", "signal", "available_at", *optional.values()]
+    raw = (",".join(header) + "\n"
            + "\n".join(",".join(row) for row in rows) + "\n").encode()
     out = Path(out)
     path = out / "handoff.csv"
@@ -86,6 +99,10 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
                        "sha256": hashlib.sha256(raw).hexdigest()}
     spec["variables"] = {**variables, "date": "date", "entity": "entity", "price": "price",
                          "signal": "signal"}
+    # The handoff already moves the signal to the next market date. The
+    # declared execution lag is zero; a positive lag would trade one date later.
+    if "execution" in spec:
+        spec["execution"] = {"signal_lag_dates": 0}
     spec["point_in_time"] = {"mode": "ENFORCED", "available_at": "available_at"}
     spec["sample"] = {**spec["sample"], "start": min(row[0] for row in rows),
                       "end": max(row[0] for row in rows)}

@@ -254,7 +254,7 @@ _V002_PARAMS = {
 
 def _v002_model(model, fold_count):
     need(isinstance(model, dict), "MODEL: object required")
-    need({"primary", "params"} <= set(model) <= {"primary", "params", "tuning"},
+    need({"primary", "params"} <= set(model) <= {"primary", "params", "tuning", "per_fold"},
          "MODEL: unknown fields")
     primary = model["primary"]
     need(primary in _V002_PARAMS, "MODEL")
@@ -262,6 +262,14 @@ def _v002_model(model, fold_count):
     params = model["params"]
     need(isinstance(params, dict), "MODEL_PARAMS")
     need(set(params) <= allowed, f"MODEL_PARAMS_UNKNOWN:{sorted(set(params) - allowed)}")
+    if "per_fold" in model:
+        per_fold = model["per_fold"]
+        need(isinstance(per_fold, list) and len(per_fold) == fold_count,
+             "MODEL_PER_FOLD")
+        for index, fold_params in enumerate(per_fold):
+            need(isinstance(fold_params, dict), f"MODEL_PER_FOLD_{index}")
+            need(set(fold_params) <= allowed,
+                 f"MODEL_PER_FOLD_UNKNOWN:{index}:{sorted(set(fold_params) - allowed)}")
     if primary == "RIDGE" and "alpha" in params:
         number(params["alpha"], "RIDGE_ALPHA", low=1e-6, high=1e6)
     if primary == "ELASTIC_NET":

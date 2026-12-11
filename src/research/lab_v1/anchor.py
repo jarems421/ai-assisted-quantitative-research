@@ -14,13 +14,13 @@ Three properties are reported separately, because they are not the same claim:
 Only all three give ``ANCHORED``. A self-consistent chain with no key gives
 ``UNANCHORED`` and is never ``VERIFIED``.
 
-Signature form. The standard library has no Ed25519, and this repository
-declares only ``tzdata``. The anchor therefore uses HMAC-SHA256 with a key file
-supplied by the caller. It proves possession of that key, not human identity:
-any holder of the same bytes can produce the same MAC. The trust file maps the
-key fingerprint to an owner name so the owner can say which key is theirs. The
-key and the trust file must live outside the run root, and optionally outside
-a caller-declared checkout root.
+Signature form. The anchor uses Ed25519 over the canonical signing body. The
+key file is a 32-byte seed; the public key is derived from it. The trust file
+maps the SHA-256 fingerprint of the public key to an owner name. It proves
+possession of the private seed, not human identity. The key and the trust file
+must live outside the run root, and optionally outside a caller-declared
+checkout root. A pure-Python implementation in ``ed25519.py`` keeps the
+repository dependency-free.
 
 This module writes no scientific record and grants nothing. Every anchor keeps
 ``authorises: []``.
@@ -28,12 +28,12 @@ This module writes no scientific record and grants nothing. Every anchor keeps
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from . import ed25519
 from .contracts_v003 import canonical_bytes
 
 MANIFEST_SCHEMA = "RUN_ROOT_MANIFEST_V001"
@@ -276,18 +276,31 @@ def _signing_body(anchor):
 
 
 def fingerprint(key):
-    """The public name of a key. It identifies bytes, not a person."""
-    if not isinstance(key, (bytes, bytearray)) or not key:
+    """The public name of a key: SHA-256 of the derived Ed25519 public key."""
+    if not isinstance(key, (bytes, bytearray)) or len(key) != 32:
         _refuse("ANCHOR_KEY_MISSING", "fingerprint")
-    return hashlib.sha256(bytes(key)).hexdigest()
+    try:
+        public = ed25519.public_key(bytes(key))
+    except ValueError as error:
+        _refuse("ANCHOR_KEY_MISSING", str(error))
+    return hashlib.sha256(public).hexdigest()
 
 
 def _fingerprint(key):
     return fingerprint(key)
 
 
-def _mac(key, anchor):
-    return hmac.new(key, canonical_bytes(_signing_body(anchor)), hashlib.sha256).hexdigest()
+def _sign(key, anchor):
+    return ed25519.sign(key, canonical_bytes(_signing_body(anchor)))
+
+
+def _verify(key, anchor, signature):
+    try:
+        raw = bytes.fromhex(signature)
+    except (TypeError, ValueError):
+        return False
+    return ed25519.verify(ed25519.public_key(key),
+                          canonical_bytes(_signing_body(anchor)), raw)
 
 
 def _load_key(key_path, run_root, checkout_root):
@@ -301,8 +314,8 @@ def _load_key(key_path, run_root, checkout_root):
         key = key_path.read_bytes()
     except OSError as error:
         _refuse("ANCHOR_KEY_MISSING", str(error)[:160])
-    if not 32 <= len(key) <= 4096:
-        _refuse("ANCHOR_KEY_MISSING", "key must be 32..4096 bytes")
+    if len(key) != 32:
+        _refuse("ANCHOR_KEY_MISSING", "Ed25519 seed must be exactly 32 bytes")
     return key
 
 
@@ -415,7 +428,7 @@ def seal(run_root, out_dir, *, run_id, plan_sha256, summary_sha256=None,
         # Sign the final body. The status is inside the MAC, so a writer cannot
         # downgrade ANCHORED to UNANCHORED and keep a valid signature.
         anchor["status"] = ANCHORED
-        anchor["signature"] = _mac(key, anchor)
+        anchor["signature"] = _sign(key, anchor).hex()
 
     _validate_anchor(anchor)
     manifest_path = out_dir / MANIFEST_FILE
@@ -544,9 +557,9 @@ def verify_anchor(manifest_path, anchor_path, *, run_root=None, key_path=None,
         return _verdict(SIGNATURE_INVALID, content_matches=True, chain_consistent=True,
                         authentic=False, reason="key not trusted", manifest=manifest,
                         anchor=anchor)
-    if not hmac.compare_digest(_mac(key, anchor), anchor["signature"]):
+    if not _verify(key, anchor, anchor["signature"]):
         return _verdict(SIGNATURE_INVALID, content_matches=True, chain_consistent=True,
-                        authentic=False, reason="MAC mismatch", manifest=manifest,
+                        authentic=False, reason="signature mismatch", manifest=manifest,
                         anchor=anchor)
     return _verdict(ANCHORED, content_matches=True, chain_consistent=True,
                     authentic=True, reason=trust[fingerprint]["owner"],

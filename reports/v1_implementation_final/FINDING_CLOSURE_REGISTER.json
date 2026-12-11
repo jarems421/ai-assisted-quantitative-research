@@ -1,0 +1,1967 @@
+{
+  "challenge_counts": {
+    "COVERED_BY_WP_TEST": 1,
+    "DEFERRED": 1,
+    "EXTERNALLY_BLOCKED": 1,
+    "IMPLEMENTED_TESTED": 5
+  },
+  "challenge_findings": [
+    {
+      "closure_basis": "status re-derives every ledger outcome from its hashed result",
+      "id": "C3-F01",
+      "severity": "HIGH",
+      "source": "C3_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "status verifies ledger count, not ledger outcomes"
+    },
+    {
+      "closure_basis": "casefold uniqueness and the declared-id allowlist are enforced",
+      "id": "C3-F02",
+      "severity": "MEDIUM",
+      "source": "C3_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Windows case-insensitive experiment id collision"
+    },
+    {
+      "closure_basis": "relative-only spec and dataset paths; escape is refused",
+      "id": "C3-F03",
+      "severity": "HIGH",
+      "source": "C3_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Spec and dataset paths can escape the campaign base"
+    },
+    {
+      "closure_basis": "atomic create-once and link-refusing path checks; junction test is public",
+      "id": "C3-F04",
+      "severity": "MEDIUM",
+      "source": "C3_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "write_once and read_json do not enforce the link policy"
+    },
+    {
+      "closure_basis": "owner-assigned programme/hypothesis registry is not part of V1",
+      "id": "C3-F05",
+      "severity": "MEDIUM",
+      "source": "C3_findings.json",
+      "status": "DEFERRED",
+      "title": "A fingerprint-keyed registry is evadable"
+    },
+    {
+      "closure_basis": "an owner-held signing key outside the checkout is required",
+      "id": "C3-F06",
+      "severity": "HIGH",
+      "source": "C3_findings.json",
+      "status": "EXTERNALLY_BLOCKED",
+      "title": "A writer-held anchor key proves nothing"
+    },
+    {
+      "closure_basis": "AGENTS.md split to a short current rulebook with dated history",
+      "id": "C3-F07",
+      "severity": "HIGH",
+      "source": "C3_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "AGENTS.md is silently truncated by the loader"
+    },
+    {
+      "closure_basis": "memory and retrieved text are rendered as data; injection test exists",
+      "id": "C3-F08",
+      "severity": "MEDIUM",
+      "source": "C3_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Memory text enters Scout prompts as instructions"
+    }
+  ],
+  "counts": {
+    "COVERED_BY_WP_TEST": 87,
+    "DEFERRED": 2,
+    "DOCUMENTED_LIMITATION": 1,
+    "EXTERNALLY_BLOCKED": 4,
+    "IMPLEMENTED_TESTED": 80,
+    "NO_ACTION_REQUIRED": 9
+  },
+  "original_findings": [
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F01",
+      "priority": "P0",
+      "severity": "CRITICAL",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Measurement plan is discarded before the Lab campaign",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "One authorisation cannot serve generation and criticism",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F03",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "A stopped source passes into a READY handoff",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Stage 2 silently drops mechanisms; rejected list may be empty",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F05",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No external novelty check; why_unusual is discarded",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F06",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Batch does not record the dispatched model or cutoff",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01A_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Stage-2 prompt is not bound and the session records the wrong one",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01A_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Memory brief is caller-supplied and not provenance-checked",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F09",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Scout handoff cannot express the derived tier or a claim",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01A_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Self-critique is the default; refinement runs on soft findings",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F11",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01A_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Exact-triple fingerprint and lexical clusters miss mechanism duplicates",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S01A-F12",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S01A_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Refinement accepts a cosmetic edit as resolving a HARD finding",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S01B_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Blinded sheet publishes shuffle seed, recovering every arm",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S01B_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Failed arm batches are dropped from scoring",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S01B_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Arms lack model identity; model stack cannot be evaluated",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S01B_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No export/import path for human ratings",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F05",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Power statement inconsistent and optimistic",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Bootstrap anticonservative, no multiplicity, uncomputable declared contrasts",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F07",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Kappa per arm, arbitrary rater alignment, degenerate at extremes",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Rating rows accept arbitrary keys; free text can leak arm",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F09",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Blinding by id only; style cues not normalised",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F10",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Identical card across arms aborts blinding",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F11",
+      "priority": "P1",
+      "severity": "LOW",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Stale declarations and registry model set",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_critique_refinement_v2.py; tests/test_evaluation_v2.py",
+      "id": "S01B-F12",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S01B_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "No item-level time, calibration set or adjudication",
+      "work_package": "WP-07"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F01",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S02_provider_infrastructure.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Registry contains a deprecated model marked ACTIVE and omits current ones",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F02",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S02_provider_infrastructure.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No vendor transport behind the authorised wrapper; CLI adapters cannot pass the credential check",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S02_provider_infrastructure.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Dispatched model identity is never verified; the audit asserts the authorised model",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S02_provider_infrastructure.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "One role per authorisation, but the Scout uses two roles on one provider",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_budget_v2.py",
+      "id": "S02-F05",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S02_provider_infrastructure.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Ceilings are per object, not per authorisation, and are not thread-safe",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "tests/test_provider_budget_v2.py",
+      "id": "S02-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Worst-case reservation uses the model maximum, no output cap is sent, no reasoning setting exists",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "tests/test_provider_budget_v2.py",
+      "id": "S02-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Retries are billed attempts but reserved once",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "tests/test_provider_budget_v2.py",
+      "id": "S02-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "A billed call whose reply is not valid JSON leaves no audit record",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F09",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Price freshness check is vacuous",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Credential variable name unrestricted; credential reaches an arbitrary callable",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "subscription CLI billing is owner/vendor external",
+      "id": "S02-F11",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "EXTERNALLY_BLOCKED",
+      "title": "Subscription CLI adapters conflict with vendor guidance and have unknowable billing",
+      "work_package": "WP-12"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F12",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S02_provider_infrastructure.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Jev has no complete live path; two disconnected designs exist",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "credential-reader consolidation; live path external",
+      "id": "S02-F13",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "EXTERNALLY_BLOCKED",
+      "title": "\"Only place a credential is read\" is false repository-wide; three adapter families duplicate controls",
+      "work_package": "WP-12"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S02-F14",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "No native structured output or schema validation at the provider boundary",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_budget_v2.py",
+      "id": "S02-F15",
+      "priority": "P1",
+      "severity": "LOW",
+      "source": "S02_provider_infrastructure.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Replay wildcard and weak binding",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "Gemini Argon deprecation smoke after 2026-12-15 needs owner credentials",
+      "id": "S02-F16",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S02_provider_infrastructure.md",
+      "status": "EXTERNALLY_BLOCKED",
+      "title": "Gemini adapter pinned to a deprecated model with a bounded thinking exposure",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S02-F17",
+      "priority": "P1",
+      "severity": "INFO",
+      "source": "S02_provider_infrastructure.md",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Positive: the Gemini and Codex adapters fail closed on identity and usage",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S02-F18",
+      "priority": "P1",
+      "severity": "INFO",
+      "source": "S02_provider_infrastructure.md",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Positive: reservation never released; one-attempt-per-request discipline in the historical runners",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "tests/test_measurement_plan_v2.py",
+      "id": "S03-F01",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Scout catalogue `access` is self-declared and the stop guard is a string match",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "tests/test_supply_chain.py",
+      "id": "S03-F02",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Retrieval User-Agent carries no contact, contrary to SEC fair access",
+      "work_package": "WP-23"
+    },
+    {
+      "closure_basis": "tests/test_measurement_plan_v2.py",
+      "id": "S03-F03",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No single evidence-state record; V001 Quarry accepts self-consistent forged supply",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "tests/test_measurement_plan_v2.py",
+      "id": "S03-F04",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Document path and stop records have no consumer; stops are not memory",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "tests/test_supply_chain.py",
+      "id": "S03-F05",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "`source_search_v1` and duplicated validators remain",
+      "work_package": "WP-23"
+    },
+    {
+      "closure_basis": "tests/test_measurement_plan_v2.py",
+      "id": "S03-F06",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Stop freshness is brittle; unrelated stops invalidate, prose stops are invisible",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "tests/test_measurement_plan_v2.py",
+      "id": "S03-F07",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "16 MiB and per-URL limits cannot fetch EDGAR bulk or large per-company JSON",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "tests/test_measurement_plan_v2.py",
+      "id": "S03-F08",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Owner scope is bound to the whole implementation hash",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S03-F09",
+      "priority": "P1",
+      "severity": "UNKNOWN",
+      "source": "S03_quarry_source_acquisition.md",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Positive confirmations",
+      "work_package": "WP-06"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S04_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Bound handoff is a gate, not a binding; handoff is optional",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S04_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "M requirements accepted from SOFTWARE reviewer records",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F03",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S04_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Tier derived from a self-declared claim type",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S04-F04",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S04_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Claim hash does not travel; measurement not bound to specs",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F05",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S04_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Review records lack integrity rules",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S04_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Three tier vocabularies; HIGH/STANDARD inert and documented as routing",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S04_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Claim burdens do not protect; falsifier and MDE missing",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S04_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "PANEL_MEASUREMENT_SCREEN computes nothing",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_level_a_execution.py consumes a signed synthetic packet",
+      "id": "S04-F09",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S04_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No route from signed confirmatory packet to executed study",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F10",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S04_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Discovery Lab does not feed the lifecycle",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S04-F11",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S04_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Handoff seal and review records are unkeyed attestations",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S04-F12",
+      "priority": "P3",
+      "severity": "INFO",
+      "source": "S04_findings.json",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Handoff verification and confirmatory refusal are sound",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S05-F01",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S05_pit_data_access.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "delisting return is never consumed",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F02",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S05_pit_data_access.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "restated older period overrides a newer period",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S05_pit_data_access.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "provenance and eligibility are label-only",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "no licensed LIVE dataset; fixture taxonomy is tested",
+      "id": "S05-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S05_pit_data_access.md",
+      "status": "EXTERNALLY_BLOCKED",
+      "title": "fixture taxonomy conflates data age and licence; no LIVE path",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F05",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S05_pit_data_access.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "`DECLARED_ABSENT` cannot build a usable panel",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F06",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S05_pit_data_access.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "MISSINGNESS gate measured against the global date grid",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F07",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S05_pit_data_access.md",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "raw `price` and `price_adjusted` both exposed; Temper accepts raw",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S05_pit_data_access.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "label \"TOTAL_RETURN\" over a split-only price return",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F09",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S05_pit_data_access.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "custody receipt not bound to the retained inputs",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S05_pit_data_access.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "tautological and mislabelled gates",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F11",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S05_pit_data_access.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "timing declarations are unchecked attestations",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_pit_provenance_v2.py",
+      "id": "S05-F12",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S05_pit_data_access.md",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "identifier history and delisting data model are thin",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S05-F13",
+      "priority": "P1",
+      "severity": "INFO",
+      "source": "S05_pit_data_access.md",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "positives",
+      "work_package": "WP-16"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Shipped HAC rank-IC test is anti-conservative at short and moderate lengths",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "The 24-period floor is the worst-calibrated point",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F03",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Block-bootstrap p-value is uncalibrated and not a null test",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S06_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Recorded 0.07 size at 250 periods is not reproducible",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F05",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Whetstone inference is optional; direct runs can use iid t",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F06",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "PANEL is pooled OLS with a panel label",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F07",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Clustered inference uses n-k df and admits two clusters",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S06_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Power uses row counts; NOT_SUPPORTED can be underpowered",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "power at plausible IC is reported as MDE; no absence claim",
+      "id": "S06-F09",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S06_findings.json",
+      "status": "DOCUMENTED_LIMITATION",
+      "title": "A calibrated 60-period test cannot detect plausible ICs",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_inference_v2.py; tests/test_whetstone_v2.py",
+      "id": "S06-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S06_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Free bandwidth, BH and placebo choices; dependence-ignoring profiles",
+      "work_package": "WP-13"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S07_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "ENFORCED collapses each test window to its first dates",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S07_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Purge uses calendar days and ignores target_realised_at",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S07_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Negative minimum_skill still labels incremental skill supported",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S07_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Target horizon and portfolio holding period are never aligned",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F05",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S07_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Top-bottom spread breaks prediction ties using the target",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F06",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S07_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "No per-date cross-sectional transform; pooled scaler mixes time and cross-section",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S07_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Baseline suite and economic effect floor are too weak",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F08",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S07_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "No regression test covers the point-in-time, purge, tie or label failures",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F09",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S07_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Period floor and stated calibration do not match the code",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_whetstone_v2.py; V002 is the scaffold/demo default",
+      "id": "S07-F10",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S07_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Model fit diagnostics missing and GradientBoosting is a different estimator",
+      "work_package": "WP-14"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S08_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No delisting or total-return path: held delisting aborts run; eligibility peeks at next price",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F02",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Execution timing is implicit; RETROSPECTIVE mode trades the signal at the same close",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F03",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Constant cost model with undeclared units and very low campaign defaults",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Cost-stress stage runs are exactly derivable and do not gate candidacy",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F05",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Benchmark is long-only, uncosted and unscaled; no beta or factor attribution",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F06",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Maximum drawdown ignores the starting NAV",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F07",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Risk-free, leverage financing and Sharpe basis are inconsistent",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F08",
+      "priority": "P3",
+      "severity": "LOW",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "DRIFT normalises weights by pre-cost growth; small, documented-worthy deviation",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_temper_v2.py; handoff terminal-return test",
+      "id": "S08-F09",
+      "priority": "P3",
+      "severity": "LOW",
+      "source": "S08_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Ties broken alphabetically; Sharpe annualised by square root of time",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "positive control or informational record; preserved",
+      "id": "S08-F10",
+      "priority": "P1",
+      "severity": "INFO",
+      "source": "S08_findings.json",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Independent reference reproduces the engine; no such test exists",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "capacity needs volume/borrow input; UNKNOWN is declared",
+      "id": "S08-F11",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S08_findings.json",
+      "status": "DEFERRED",
+      "title": "Capacity is UNKNOWN because no volume input exists",
+      "work_package": "WP-15"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F01",
+      "priority": "P0",
+      "severity": "CRITICAL",
+      "source": "S09_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Confirmation uses ledger count and null approximation, not selection accounting",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F02",
+      "priority": "P0",
+      "severity": "CRITICAL",
+      "source": "S09_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No programme registry; selection and confirmation panels can be reused",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F03",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S09_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Base Temper candidate discovery uses an order-dependent ledger count",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S09_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "PBO uses six blocks and a permissive 0.5 gate",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F05",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S09_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No minimum selection or PBO group size; 2-3 strategies can confirm",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F06",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S09_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Declared-count and tuning sensitivities are recorded but not gating",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S09_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "maximum_pbo can be 1.0, which disables the gate",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F08",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S09_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Accounting hash includes static prose and a BLAS-dependent descriptive value",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F09",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S09_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "status does not re-derive the PBO matrix from the verified base results",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S09_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Confirmation is underpowered at 250 days; protocol has no MDE",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S09-F11",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S09_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "AGENTS.md states the wrong dispersion source",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S09-F12",
+      "priority": "P3",
+      "severity": "INFO",
+      "source": "S09_findings.json",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Sound core: DSR, CSCV, ledger and status re-derivation must be preserved",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F01",
+      "priority": "P0",
+      "severity": "CRITICAL",
+      "source": "S10_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Bridge trusts self-declared stage hashes; tampered result becomes a state",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F02",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S10_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Ledger append computes seq and previous before taking the lock",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S10_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Family identity omits the strategy state and mixes strategies",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S10_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Lifecycle declares two singleton families, not one declared family",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F05",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S10_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Jev record infers CONFIRMED from an unverified 64-hex hash",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F06",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S10_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "A review-only revision resumes accrual after STOP_ACCRUAL",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F07",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S10_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Maximum drawdown ignores the starting net asset value",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F08",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S10_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Cost basis is undeclared; the formula implies a round-trip rate",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F09",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S10_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "The 23.2% monitoring calibration is not pinned; the test accepts 0.09 to 0.30",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_battle_integrity_v3.py",
+      "id": "S10-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S10_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "PROSPECTIVE_ALIGNED does not require a monitoring assessment",
+      "work_package": "WP-18"
+    },
+    {
+      "closure_basis": "tests/test_memory_record_v2.py",
+      "id": "S11-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S11_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Campaign memory cannot carry the mechanism it must remember",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "tests/test_memory_record_v2.py",
+      "id": "S11-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S11_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Confirmed results are failures and one association is closed",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "tests/test_jev_live_v1.py; fixture/replay only",
+      "id": "S11-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S11_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No automatic campaign to Jev to Scout path",
+      "work_package": "WP-11"
+    },
+    {
+      "closure_basis": "tests/test_jev_live_v1.py; fixture/replay only",
+      "id": "S11-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S11_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Consumer guard accepts changed mechanism status and false headline",
+      "work_package": "WP-11"
+    },
+    {
+      "closure_basis": "tests/test_memory_record_v2.py",
+      "id": "S11-F05",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S11_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Three retrieval implementations and incomparable brief hashes",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "tests/test_injection_disclosure.py",
+      "id": "S11-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S11_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Stored lessons enter the generation prompt as instructions",
+      "work_package": "WP-22"
+    },
+    {
+      "closure_basis": "tests/test_memory_record_v2.py",
+      "id": "S11-F07",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S11_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Duplicate detection is lexical and a paraphrase defeats it",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "tests/test_memory_record_v2.py",
+      "id": "S11-F08",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S11_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Reconsideration drops recorded periods, source and blocker",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "graph has no live consumer in V1",
+      "id": "S11-F09",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S11_findings.json",
+      "status": "DEFERRED",
+      "title": "Graph has no live consumer and its operators should not expand",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "positive control; preserved",
+      "id": "S11-F10",
+      "priority": "P3",
+      "severity": "INFO",
+      "source": "S11_findings.json",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Deterministic boundaries are sound and must be preserved",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S12-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S12_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Scout handoff is not bound into the campaign plan",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S12-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S12_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No card-to-spec compiler; spec names are silently substituted",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_memory_record_v2.py",
+      "id": "S12-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S12_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Campaign memory is local; declared root is read-only",
+      "work_package": "WP-08"
+    },
+    {
+      "closure_basis": "tests/test_programme_v1.py",
+      "id": "S12-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S12_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Bounded adaptive children cannot be executed",
+      "work_package": "WP-01"
+    },
+    {
+      "closure_basis": "tests/test_status_rederivation_v1.py",
+      "id": "S12-F05",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S12_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "status does not verify source bindings after a run",
+      "work_package": "WP-03"
+    },
+    {
+      "closure_basis": "tests/test_programme_v1.py",
+      "id": "S12-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S12_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "max_experiments can silently truncate the declared list",
+      "work_package": "WP-01"
+    },
+    {
+      "closure_basis": "tests/test_scout_handoff_v2.py",
+      "id": "S12-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S12_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "campaign-from-handoff reports BUILT for a refused plan",
+      "work_package": "WP-05"
+    },
+    {
+      "closure_basis": "tests/test_status_rederivation_v1.py",
+      "id": "S12-F08",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S12_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "status reports a failed confirmation as NOT_RUN",
+      "work_package": "WP-03"
+    },
+    {
+      "closure_basis": "tests/test_programme_v1.py",
+      "id": "S12-F09",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S12_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "ADAPTIVE_UCB1 uses a stage-pass reward and is the demo default",
+      "work_package": "WP-01"
+    },
+    {
+      "closure_basis": "tests/test_programme_v1.py",
+      "id": "S12-F10",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S12_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "No resume; recovery restarts the whole campaign",
+      "work_package": "WP-01"
+    },
+    {
+      "closure_basis": "Ed25519 anchor; conductor seals every run",
+      "id": "S13-F01",
+      "priority": "P0",
+      "severity": "CRITICAL",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Unkeyed hash chains; a writer can rewrite and re-hash a result",
+      "work_package": "WP-02"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S13-F02",
+      "priority": "P0",
+      "severity": "CRITICAL",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No cross-campaign run registry; selective reporting and confirmation reuse",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_budget_v2.py",
+      "id": "S13-F03",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Retry loop reserves one call but can dispatch three",
+      "work_package": "WP-10"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S13-F04",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Caller transport and unchecked model; role can be omitted",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_provider_registry_v2.py",
+      "id": "S13-F05",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Any environment variable can be named as provider credential",
+      "work_package": "WP-09"
+    },
+    {
+      "closure_basis": "tests/test_injection_disclosure.py",
+      "id": "S13-F06",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "No data-classification or disclosure gate in generic provider",
+      "work_package": "WP-22"
+    },
+    {
+      "closure_basis": "tests/test_paths_v2.py",
+      "id": "S13-F07",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Unvalidated campaign ids used as path components",
+      "work_package": "WP-21"
+    },
+    {
+      "closure_basis": "signed Level A fixture; real human approval remains external",
+      "id": "S13-F08",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S13_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Review records and handoff seals are unauthenticated",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_supply_chain.py",
+      "id": "S13-F09",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Local agent config unignored; instructions are an auto-loaded supply chain",
+      "work_package": "WP-23"
+    },
+    {
+      "closure_basis": "tests/test_selection_v3.py",
+      "id": "S13-F10",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Replay accepts a row with no request hash for any prompt",
+      "work_package": "WP-17"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S13-F11",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "write_once is not crash-atomic; partial file blocks correct write",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_paths_v2.py",
+      "id": "S13-F12",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Infinite money ceiling accepted",
+      "work_package": "WP-21"
+    },
+    {
+      "closure_basis": "tests/test_paths_v2.py",
+      "id": "S13-F13",
+      "priority": "P3",
+      "severity": "LOW",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "docs_index follows symlinks into local files",
+      "work_package": "WP-21"
+    },
+    {
+      "closure_basis": "tests/test_supply_chain.py",
+      "id": "S13-F14",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Dependencies version-pinned but not hash-pinned; nexustrade in offline path",
+      "work_package": "WP-23"
+    },
+    {
+      "closure_basis": "tests/test_supply_chain.py",
+      "id": "S13-F15",
+      "priority": "P3",
+      "severity": "LOW",
+      "source": "S13_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Offline guard described more strongly than it enforces",
+      "work_package": "WP-23"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S14_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "reproduce skips V003 campaigns; tampered result reports REPRODUCED",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F02",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S14_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "R-13 demands impossible byte equality; no campaign clean-checkout test",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F03",
+      "priority": "P1",
+      "severity": "HIGH",
+      "source": "S14_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Recovery can hide an abandoned attempt; no plan-use registry",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "BINDINGS_ONLY matches without resolving the binding target",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F05",
+      "priority": "P2",
+      "severity": "MEDIUM",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Global volatile key 'at' can hide an evidence time",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "reproduce-demo exits 0 when independent replay fails",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Calibration test tolerance is looser than the published claim",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F08",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Guarded shard children inherit the full environment",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F09",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Recovery changes-nothing test hashes only top-level files",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_repro_v2.py",
+      "id": "S14-F10",
+      "priority": "P2",
+      "severity": "LOW",
+      "source": "S14_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Shard driver not CI-exercised; two partition implementations",
+      "work_package": "WP-19"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F01",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S15_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Objective, Scout, interpretation, memory write and adaptation need Python code",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F02",
+      "priority": "P0",
+      "severity": "HIGH",
+      "source": "S15_findings.json",
+      "status": "IMPLEMENTED_TESTED",
+      "title": "Every stage spec, fold list and rules file is hand-written; no scaffold exists",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F03",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S15_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "No single entry document; README omits lab_v1; 34 entry points and 96 top-level modules",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F04",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S15_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "AGENTS.md is 144 KB and 85 sections; about 71% is historical campaign state",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F05",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S15_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Run index lacks progress, budget use, failure triage, cost and a brief view",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F06",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S15_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Campaign review_tier (STANDARD/HIGH) is an inert label colliding with the real tier names",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F07",
+      "priority": "P1",
+      "severity": "MEDIUM",
+      "source": "S15_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Packaging: no pyproject, lock, licence or tag; one requirements file pulls a vendor SDK",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "tests/test_owner_journey_v1.py",
+      "id": "S15-F08",
+      "priority": "P3",
+      "severity": "LOW",
+      "source": "S15_findings.json",
+      "status": "COVERED_BY_WP_TEST",
+      "title": "Package coupling: lab_v1 and intelligence_v1 depend on each other",
+      "work_package": "WP-20"
+    },
+    {
+      "closure_basis": "positive control or informational record; preserved",
+      "id": "S15-F09",
+      "priority": "P3",
+      "severity": "INFO",
+      "source": "S15_findings.json",
+      "status": "NO_ACTION_REQUIRED",
+      "title": "Working positives: 10-experiment campaign, verify, index and doctor run offline in seconds",
+      "work_package": "WP-20"
+    }
+  ],
+  "phase_zero": [
+    {
+      "evidence": "tests/test_adaptive_v1.py",
+      "id": "PZ-01",
+      "requirement": "A failed parent compiles and executes a child",
+      "scope": "MODEL dimension only; MEASUREMENT and COST refused",
+      "status": "IMPLEMENTED_TESTED"
+    },
+    {
+      "evidence": "tests/test_programme_v1.py",
+      "id": "PZ-02",
+      "requirement": "Confirmation identity is content-based and permanent",
+      "scope": "content hash, one-use exposure",
+      "status": "IMPLEMENTED_TESTED"
+    },
+    {
+      "evidence": "tools/interrupted_recovery.py; tests/test_programme_v1.py",
+      "id": "PZ-03",
+      "requirement": "Verified resume does not repeat completed work",
+      "scope": "10 and 100 experiment demonstrations",
+      "status": "IMPLEMENTED_TESTED"
+    },
+    {
+      "evidence": "tests/test_evaluation_v2.py",
+      "id": "PZ-04",
+      "requirement": "Evaluation protocol is statistically defensible",
+      "scope": "synthetic; no real-data calibration",
+      "status": "IMPLEMENTED_TESTED"
+    },
+    {
+      "evidence": "tests/test_claim_grade_v1.py",
+      "id": "PZ-05",
+      "requirement": "Error control has a defined family and valid inputs",
+      "scope": "synthetic family",
+      "status": "IMPLEMENTED_TESTED"
+    },
+    {
+      "evidence": "tests/test_discovery_lab.py; tests/test_measurement_plan_v2.py",
+      "id": "PZ-06",
+      "requirement": "Authorised literature and evidence discovery pathway",
+      "scope": "offline synthetic lane; live acquisition external",
+      "status": "IMPLEMENTED_TESTED"
+    },
+    {
+      "evidence": "tests/test_level_a_execution.py",
+      "id": "PZ-07",
+      "requirement": "Level A packet is consumable by a real execution path",
+      "scope": "signed synthetic packet; real approval external",
+      "status": "IMPLEMENTED_TESTED"
+    }
+  ],
+  "schema": "FINDING_CLOSURE_REGISTER_V001",
+  "total": 183
+}

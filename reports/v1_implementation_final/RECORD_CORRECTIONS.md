@@ -35,6 +35,20 @@ Each fix has a regression test where the defect is reachable.
 | 9 | `LAB_CONFIRMATION_V003` refused its own written status and `error_control` | Schema accepts the written enum and fields | `test_contracts_v003` |
 | 10 | A programme load failure restored `m=1` | Refuses the confirmation; a corrupt prior record is not skipped | Code path; no corrupt-programme fixture |
 
+## Final engineering V1 corrections (2026-12-11)
+
+| # | Earlier record | Dated correction | Evidence |
+| --- | --- | --- | --- |
+| 11 | WP-02 used HMAC-SHA256 and said the conductor did not seal an anchor | 2026-12-11: the anchor uses RFC 8032 Ed25519 (`lab_v1/ed25519.py`), the trust fingerprint is SHA-256 of the derived public key, the conductor seals one anchor beside every run, and `campaign.status` verifies it. HMAC is removed. | `tests/test_run_anchor_v1.py`; `tests/test_integration_acceptance_v1.py`; `WP02_RUN_ANCHOR.md` |
+| 12 | `init` scaffolded V001 Whetstone and Temper defaults | 2026-12-11: the scaffold, demo and handoff default to `WHETSTONE_EVALUATION_SPEC_V002`, EWC, a baseline suite, total-return Temper fields, terminal return and execution timing. V001 specs remain readable. | `tests/test_lab_v1.py`; `tests/test_integration_acceptance_v1.py` |
+| 13 | The integration fixture did not exercise a held-asset terminal return | 2026-12-11: `test_handoff_keeps_a_held_asset_terminal_return` builds the handoff and holds a delisting name through its declared `-0.35` terminal return. | `tests/test_temper_v2.py` |
+| 14 | Resume was demonstrated at three experiments only | 2026-12-11: genuine host interruption and programme resume at 10 and 100 experiments. No completed work repeated; every remaining experiment ran once; the resumed anchor verifies. | `tools/interrupted_recovery.py`; `recovery_10.json`; `recovery_100.json` |
+| 15 | Clean-checkout 10-experiment acceptance was not run | 2026-12-11: copy mode returns `MATCH` for plan, dataset, summary and stage results, with replay `REPRODUCED`; git mode is run on the exact final commit. | `tools/clean_checkout_acceptance.py` |
+| 16 | Level A packet binding had no execution consumer | 2026-12-11: `study_readiness_v1/execution.py` verifies a signed synthetic packet, evaluates the declared construction and writes a descriptive result that authorises nothing. A real human signature stays external. | `tests/test_level_a_execution.py` |
+| 17 | Both CI workflows failed with a YAML syntax error | 2026-12-11: the unquoted `--only-binary=:all:` argument is quoted in both files, and both workflows trigger on this branch so the exact commit is tested on Ubuntu and Windows. | `.github/workflows/*.yml`; CI run on the pushed commit |
+| 18 | Closure was stated by work package, not by original finding | 2026-12-11: `FINDING_CLOSURE_REGISTER.md` contains all 183 original findings and PZ-01..PZ-07, generated from the audit records, with direct tests, work-package coverage, external blockers and deferred items separated. The eight C3 challenge findings are a separate table and do not change the 183 total. | `tools/build_closure_register.py`; `FINDING_CLOSURE_REGISTER.json` |
+| 19 | A live generation could accept a bare provider transport with no spend ledger | 2026-12-11: `ProviderSet` is accepted by the generation path and a bare `AUTHORISED_TRANSPORT` is refused with `PROVIDER_BUDGET_LEDGER_REQUIRED`. A live generation must use the routing, ledger and transport together. | `tests/test_provider_registry_v2.py`; `tests/test_intelligence_completion.py`; `tests/test_provider_transport_v1.py` |
+
 ## What is not corrected
 
 - No historical artifact bytes are edited.

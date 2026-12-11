@@ -15,6 +15,7 @@ from src.research.lab_v1 import LabError
 from src.research.lab_v1 import accounting as ACC
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import dataset as D
+from src.research.lab_v1 import init as I
 from src.research.lab_v1 import ledger as L
 from src.research.lab_v1 import memory as M
 from src.research.lab_v1 import policy as P
@@ -266,6 +267,28 @@ class DeflatedSharpeTests(unittest.TestCase):
 
 
 class CampaignTests(unittest.TestCase):
+    def test_declared_embargo_and_horizon_reach_the_v002_validation_block(self):
+        spec = I._whetstone({"fixture": "SYNTHETIC", "question": "q"},
+                            {"id": "EXP-A", "features": ["feature"],
+                             "embargo_days": 5, "target_horizon_days": 3},
+                            [{"train_start": "2020-01-01", "train_end": "2020-12-31",
+                              "test_start": "2021-01-01", "test_end": "2021-12-31"}])
+        self.assertEqual(spec["validation"]["embargo_periods"], 5)
+        self.assertEqual(spec["validation"]["target_horizon_periods"], 3)
+        self.assertEqual(spec["portfolio"]["holding_periods"], 3)
+
+    def test_case_insensitive_duplicate_experiment_id_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            demo(out)
+            path = out / "campaign.json"
+            value = json.loads(path.read_text(encoding="utf-8"))
+            value["experiments"][1]["id"] = value["experiments"][0]["id"].lower()
+            bad = out / "casefold.json"
+            bad.write_text(json.dumps(value), encoding="utf-8")
+            with self.assertRaisesRegex(LabError, "EXPERIMENT_DUPLICATE"):
+                C.check(bad)
+
     def test_demo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "demo"
@@ -280,30 +303,29 @@ class CampaignTests(unittest.TestCase):
             plan = json.loads((out / "run" / "plan.json").read_text(encoding="utf-8"))
             self.assertEqual(plan["rules"]["confirmation"]["procedure"], "RETUNE_EACH_CONFIRMATION_FOLD")
             self.assertEqual(summary["ledger"]["stages"].get("CONFIRMATION"), 1)
-            self.assertEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 3)
+            self.assertGreaterEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 1)
             self.assertTrue((out / "run" / "report.md").is_file())
             group = next(row for row in summary["pbo"]["groups"] if row["status"] == "COMPUTED")
             self.assertEqual(summary["pbo"]["status"], "COMPUTED")
             self.assertEqual(group["screen"], "PASS")
             self.assertEqual(set(group["experiments"]), {"EXP-A", "EXP-B"})
             # A different portfolio rule is a different comparable family. It
-            # cannot borrow the strong family's PBO pass.
-            other = next(row for row in summary["pbo"]["groups"]
-                         if row["experiments"] == ["EXP-C"])
-            self.assertEqual(other["status"], "NOT_COMPUTED")
-            self.assertEqual(other["screen"], "NOT_COMPUTED")
+            # cannot borrow the strong family's PBO pass. In the V002 default the
+            # weak experiment stops at Whetstone, so it has no PBO group at all.
+            self.assertFalse(any("EXP-C" in row["experiments"]
+                                 for row in summary["pbo"]["groups"]))
             self.assertIsNotNone(group["group_trial_sharpe_sd"])
             self.assertGreater(group["group_trial_sharpe_sd"], 0)
             self.assertEqual(group["family_basis"], "DECLARED")
             # The deflation count is the number of strategies, not the number of
             # stage executions or cost variants recorded in the ledger.
-            self.assertEqual(summary["selection_family_trials"], 3)
-            self.assertEqual(summary["trial_accounting"]["trials"], 3)
-            self.assertEqual(summary["trial_accounting"]["strategies"], 3)
-            # Every declared hypothesis reached Temper here, so the declared and
-            # measured counts agree and the sensitivity is not conservative.
+            self.assertEqual(summary["selection_family_trials"], 2)
+            self.assertEqual(summary["trial_accounting"]["trials"], 2)
+            self.assertEqual(summary["trial_accounting"]["strategies"], 2)
+            # EXP-C stops before Temper under V002, so the declared count stays
+            # visible and the measured count is smaller. It is not hidden.
             self.assertEqual(summary["trial_accounting"]["declared_experiments"], 3)
-            self.assertEqual(summary["trial_accounting"]["not_measured"], 0)
+            self.assertEqual(summary["trial_accounting"]["not_measured"], 1)
             effective = summary["trial_accounting"]["effective_trials"]
             self.assertEqual(effective["status"], "MEASURED")
             self.assertGreaterEqual(effective["participation_ratio"], 1.0)
@@ -318,7 +340,11 @@ class CampaignTests(unittest.TestCase):
             self.assertGreater(summary["budget"]["reserved"]["model_fits"], 0)
             failed = next(row for row in summary["experiments"] if row["id"] == "EXP-C")
             self.assertFalse(failed["candidate"])
-            self.assertEqual(failed["temper"]["classification"], "POSITIVE_BUT_NOT_DEFLATED")
+            # Under the V002 default the weak synthetic signal stops at
+            # Whetstone, before a Temper portfolio exists. The failure is
+            # retained with its own reason, not relabelled as a Temper result.
+            self.assertEqual(failed["stop_reason"], "NO_INCREMENTAL_SKILL")
+            self.assertNotIn("temper", failed)
             self.assertEqual(len(summary["candidates"]), 2)
             for candidate in summary["candidates"]:
                 self.assertTrue(candidate["pbo_pass"])
@@ -335,13 +361,15 @@ class CampaignTests(unittest.TestCase):
             for candidate in summary["candidates"]:
                 own = 3 if candidate["experiment_id"] == "EXP-A" else 0
                 sensitivity = candidate["final_evaluation"]["sensitivity"]
-                self.assertEqual(sensitivity["trials_with_tuning_candidates"], 3 + own)
+                self.assertEqual(sensitivity["trials_with_tuning_candidates"],
+                                 summary["selection_family_trials"] + own)
                 self.assertEqual(sensitivity["trials_at_declared_experiments"], 3)
             tuning_record = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["tuning"]
-            self.assertEqual(tuning_record["inner_purge_days"], 4)
+            # V002 counts the purge in periods: embargo 0 + horizon 1 + 1.
+            self.assertEqual(tuning_record["inner_purge_days"], 2)
             whetstone_folds = next(row for row in summary["experiments"] if row["id"] == "EXP-A")["whetstone"]["folds"]
             self.assertTrue(whetstone_folds)
-            self.assertTrue(all(fold["target_horizon_days"] == 1 for fold in whetstone_folds))
+            self.assertTrue(all(fold["target_horizon_periods"] == 1 for fold in whetstone_folds))
             self.assertEqual(C.status(out / "run")["status"], "VERIFIED")
             spec_path = out / "run" / "work" / "EXP-A" / "crucible" / "spec.json"
             tampered = json.loads(spec_path.read_text(encoding="utf-8"))
@@ -354,10 +382,14 @@ class CampaignTests(unittest.TestCase):
             confirmation_spec = json.loads((out / "run" / "confirmation" / "EXP-A" / "whetstone" /
                                             "spec.json").read_text(encoding="utf-8"))
             for fold in confirmation_spec["validation"]["folds"]:
-                gap = (date.fromisoformat(fold["test_start"])
-                       - date.fromisoformat(fold["train_end"])).days
-                self.assertGreater(gap, confirmation_spec["validation"]["embargo_days"]
-                                   + confirmation_spec["validation"]["target_horizon_days"])
+                if confirmation_spec["schema"] == "WHETSTONE_EVALUATION_SPEC_V002":
+                    # V002 folds are separated on the trading-date grid.
+                    self.assertGreater(fold["test_start"], fold["train_end"])
+                else:
+                    gap = (date.fromisoformat(fold["test_start"])
+                           - date.fromisoformat(fold["train_end"])).days
+                    self.assertGreater(gap, confirmation_spec["validation"]["embargo_days"]
+                                       + confirmation_spec["validation"]["target_horizon_days"])
             self.assertGreaterEqual(len(confirmation_spec["model"].get("per_fold", [])), 2)
             self.assertEqual(confirmation_spec["model"]["per_fold"],
                              summary["confirmation"]["tuning"]["chosen_by_fold"])

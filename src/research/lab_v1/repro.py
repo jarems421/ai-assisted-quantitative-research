@@ -65,13 +65,13 @@ RUNTIME_KEYS = ("written_at", "elapsed_s", "host", "pid")
 # substantive and must never be listed here.
 VOLATILE_KEYS = ("created_at_utc", "recorded_at_utc", "derived_at_utc", "frozen_at_utc",
                  "confirmed_at_utc", "started_at_utc", "finished_at_utc",
-                 "completed_at_utc", "generated_at", "at", "wall_seconds",
-                 "duration_seconds", "elapsed_seconds", "host", "pid")
+                 "completed_at_utc", "created_at", "signed_at", "generated_at", "at",
+                 "wall_seconds", "duration_seconds", "elapsed_seconds", "host", "pid")
 # A binding to raw artifact bytes. The bound artifact may carry a clock, so the
 # binding cannot be stable even when the content is. The artifact is compared on
 # its own entry.
 BINDING_SUFFIXES = ("_sha256",)
-BINDING_KEYS = ("prev", "plan_sha256", "handoff_sha256")
+BINDING_KEYS = ("prev", "plan_sha256", "handoff_sha256", "record_id")
 # A raw digest can appear under a name that does not say so (``whetstone_result``).
 # At binding level every 64-character hex string is a raw digest.
 HEX_DIGEST = re.compile(r"^[0-9a-f]{64}$")

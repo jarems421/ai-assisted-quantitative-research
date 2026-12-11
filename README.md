@@ -128,11 +128,32 @@ The [report](reports/EXP001_final_report.md), [metrics](data/processed/EXP001_SP
 
 The [measurement campaign](docs/strategy/measurement_gate_campaign_report.md) found no original M pass; a gross-book reformulation established no investment value. [SH09](docs/strategy/sh09_verification_report.md) lacked lease/net-exposure evidence. R3 retained five owner-approved REJECTs and zero M passes. **Missing data and blocked access do not falsify a mechanism.**
 
+## Engineering V1: synthetic acceptance
+
+The V1 engineering package is on `development/v1-implementation`. It is not merged
+into `main` and it makes no market claim. [The package](reports/v1_implementation_final/README.md)
+records every check and every remaining external blocker.
+
+| Item | State |
+| --- | --- |
+| Work packages WP-00 to WP-24 | Implemented and tested |
+| Current engine defaults | Whetstone V002, EWC calibrated inference, total-return Temper V002 |
+| Run anchor | Ed25519, sealed beside every run; `status` verifies content, chain and signature |
+| Recovery | Abrupt child-process exit and verified resume at 10 and 100 experiments |
+| Level A execution | Signed synthetic packet consumed by a local descriptive path; no authorisation |
+| Original audit findings | All 183 closed at the status their evidence supports, plus PZ-01..07 |
+| Live prerequisites | Provider receipts, licensed data, human review and a real owner signature remain external |
+
+The final local checks are recorded in [WP24 acceptance](reports/v1_implementation_final/WP24_ACCEPTANCE.md).
+The focused suite has 142 tests and the public synthetic suite includes the path
+hardening tests. The guarded reviewed suite covers the remaining modules. No
+provider, licence, human rating or capital authority is granted.
+
 ## What comes next
 
 The laboratory is built. What it lacks is real data and a human research decision, not another subsystem.
 
-1. An independent review of the integrated branch (`reports/implementation_v001/HANDOVER_OPUS55.md`), and a correction pass on its findings.
+1. Owner review of the engineering V1 package (`reports/v1_implementation_final/`) and its remaining external blockers.
 2. A licensed, delisting-inclusive point-in-time panel: the route, fields, retention terms and owner actions are in [data access](docs/data_access_v002.md). Only the owner can accept a licence or approve the spend.
 3. One ten-experiment real-data campaign under [the pilot protocol](docs/pilot_10_experiment_v001.md), preserving null and negative results and spending the recorded budget.
 4. A two-rater human evaluation of Scout output, which is the only way a measurement-ready rate can exist.

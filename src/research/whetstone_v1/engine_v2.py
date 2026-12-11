@@ -60,9 +60,16 @@ def _rows(table, spec):
         features = [as_number(table.columns[name][i], f"FEATURE_{name}_ROW_{i}")
                     for name in v["features"]]
         need(all(x is not None for x in features), f"MISSING_FEATURE_ROW_{i}")
-        realised = as_moment(table.columns[v["target_realised_at"]][i],
-                             f"REALISED_ROW_{i}")
-        need(realised is not None, f"MISSING_REALISED_ROW_{i}")
+        raw_realised = table.columns[v["target_realised_at"]][i]
+        try:
+            realised = as_moment(raw_realised, f"REALISED_ROW_{i}")
+        except ValueError:
+            # A V003 panel names the realisation date, not a timestamp. Treat a
+            # date-only clock as that date's UTC close; it is the conservative
+            # end of the day and keeps the purge from firing early.
+            day = as_date(raw_realised, f"REALISED_ROW_{i}")
+            need(day is not None, f"MISSING_REALISED_ROW_{i}")
+            realised = datetime.combine(day, time(23, 59), tzinfo=timezone.utc)
         available = None
         if pit["mode"] == "ENFORCED":
             available = as_moment(table.columns[pit["available_at"]][i],
@@ -75,10 +82,13 @@ def _rows(table, spec):
             # Row close. The row's own date is the decision, never the fold start.
             decision = datetime.combine(when, time(23, 59), tzinfo=timezone.utc)
         if available is not None:
-            need(available <= decision,
-                 f"ROW_AVAILABLE_AFTER_DECISION_{i}: a feature cannot be used before it exists")
-        need(realised > decision,
-             f"TARGET_REALISED_BEFORE_DECISION_{i}: a forward target must close after the decision")
+                    need(available <= decision,
+             f"ROW_AVAILABLE_AFTER_DECISION_{i}: a feature cannot be used before it exists")
+        if realised <= decision:
+            # A row whose target closed before the declared decision is not a
+            # forward observation. A confirmation panel carries earlier history
+            # as context; it is skipped, never fitted as if it were forward.
+            continue
         key = (when, entity)
         need(key not in seen, f"DUPLICATE_TIME_ENTITY_ROW_{i}")
         seen.add(key)

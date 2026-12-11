@@ -47,7 +47,7 @@ PROGRAMME = "PRG-ACCEPTANCE"
 MECHANISM = "supplier switching cost delays inventory pass-through"
 
 
-def days(count=36):
+def days(count=60):
     out, day = [], date(2021, 1, 4)
     while len(out) < count:
         if day.weekday() < 5:
@@ -144,9 +144,9 @@ def scaffold(root, manifest_path, dates):
         "selection": {"policy": "FIXED"},
         "folds": [
             {"train_start": dates[0], "train_end": dates[4],
-             "test_start": dates[5], "test_end": dates[19]},
-            {"train_start": dates[0], "train_end": dates[19],
-             "test_start": dates[20], "test_end": dates[34]},
+             "test_start": dates[5], "test_end": dates[29]},
+            {"train_start": dates[0], "train_end": dates[29],
+             "test_start": dates[30], "test_end": dates[54]},
         ],
         "experiments": [
             {"id": "ACC-001", "hypothesis_id": "HYP-ACC-1", "family": "TREND",
@@ -305,6 +305,13 @@ class IntegrationAcceptanceTests(unittest.TestCase):
         self.assertEqual(float(final[header.index("delisting_return")]), -0.05)
 
         _built, specs = scaffold(self.root, slice_path, dates)
+        whetstone_spec = json.loads((specs / "whetstone_ACC-001.json").read_text(encoding="utf-8"))
+        temper_spec = json.loads((specs / "temper_ACC-001.json").read_text(encoding="utf-8"))
+        self.assertEqual(whetstone_spec["schema"], "WHETSTONE_EVALUATION_SPEC_V002")
+        self.assertEqual(whetstone_spec["metrics"]["ic_inference"]["method"], "EWC")
+        self.assertEqual(temper_spec["return_basis"], "TOTAL_RETURN")
+        self.assertEqual(temper_spec["variables"]["terminal_return"], "delisting_return")
+        self.assertEqual(temper_spec["execution"]["signal_lag_dates"], 1)
         handoff = O.handoff_v2(
             objective_sha256="c" * 64, lane="FORGE_MEASURE", batch_id="ACC-B1",
             provider=provider_record(), cards=cards(specs), entered=2)
@@ -330,7 +337,8 @@ class IntegrationAcceptanceTests(unittest.TestCase):
         self.assertEqual(built["campaign_status"], "READY", built)
         summary = C.run(out / "campaign.json", out / "run", "SYNTHETIC_FIXTURE",
                         built["plan_sha256"])
-        self.assertEqual(summary["status"], "COMPLETE")
+        self.assertEqual(summary["status"], "COMPLETE",
+                         json.dumps(summary.get("experiments"), default=str)[:4000])
         self.assertEqual(len(summary["experiments"]), 2)
         for experiment in summary["experiments"]:
             self.assertNotIn("SKIPPED", json.dumps(experiment))
@@ -340,6 +348,10 @@ class IntegrationAcceptanceTests(unittest.TestCase):
                                  json.dumps(experiment["stages"][stage], default=str))
                 self.assertEqual(len(experiment["stages"][stage]["result_sha256"]), 64)
             # Temper is one base result plus its declared cost variants.
+            self.assertIn("temper", experiment,
+                          json.dumps({key: experiment.get(key) for key in
+                                      ("status", "candidate", "eligible", "stop_reason",
+                                       "temper_variants")}, default=str)[:3000])
             self.assertEqual(len(experiment["temper"]["result_sha256"]), 64)
             self.assertTrue(experiment["temper_variants"])
             for variant in experiment["temper_variants"]:

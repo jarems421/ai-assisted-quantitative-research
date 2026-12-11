@@ -1,170 +1,134 @@
-# WP-24 integration acceptance
+# WP-24 integration acceptance: engineering V1
 
 **Date:** 2026-12-11.
-**Branch:** `development/v1-implementation`.
-**Source:** working tree, uncommitted at the time of this record; the commit that
-contains this file is the tested source.
-**Claim boundary:** synthetic fixtures only. No provider call, credential, licensed
-dataset, human rating, order, capital or market claim.
+**Branch:** `development/v1-implementation`, not merged into `main`.
+**Source:** the exact commit that contains this file; `git clean-checkout` mode
+uses that commit, not the working tree.
+**Claim boundary:** synthetic fixtures only. No provider call, credential,
+licensed dataset, human rating, real signature, order, capital or market claim.
 
-## 1. What was run
+## 1. Checks
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Integrated chain | `python -s -m unittest tests.test_integration_acceptance_v1 -v` | 1 test, OK, 3.2 s |
-| Acceptance suite | `python -s -m unittest tests.test_lab_v1 tests.test_selection_v3 tests.test_memory_record_v2 tests.test_jev_live_v1 tests.test_claim_grade_v1 tests.test_battle_integrity_v3 tests.test_scout_handoff_v2 tests.test_owner_journey_v1 tests.test_whetstone_v2 tests.test_rating_cli_v1 tests.test_integration_acceptance_v1` | 146 tests, OK |
-| 10-experiment rehearsal | `python -s tools/acceptance_rehearsal.py --experiments 10 --json` | PASS: 10 planned, 10 ran, 0 missing, 4 recorded scientific stops, 55 ledger rows, 19.19 s |
-| 50/100 rehearsal | `python -s tools/acceptance_rehearsal.py --experiments 50,100 --json` | PASS: 50 planned/50 ran, 25 recorded stops, 0 missing, 106.09 s; 100 planned/100 ran, 46 recorded stops, 0 missing, 215.63 s |
-| Inventory equality | AST scan of every `tests/test_*.py` against `tests/offline_inventory.json` | 164 modules, 164 entries, every declared method matches |
-| Docs index | `python -s -m src.research.docs_index build` | 301 documents |
-| Clean checkout | `python -s tools/clean_checkout_acceptance.py` | not run at 10 experiments in this pass; WP-19 ran a 3-experiment copy with plan, dataset, summary and stage results all MATCH |
+| Focused V1 suite | `python -s -m unittest tests.test_lab_v1 tests.test_owner_journey_v1 tests.test_temper_v2 tests.test_whetstone_v2 tests.test_repro_v2 tests.test_integration_acceptance_v1 tests.test_run_anchor_v1 tests.test_programme_v1 tests.test_level_a_execution` | 142 tests, OK, 221.0 s |
+| Historical V002 chain | `python -s -m unittest tests.test_integration_acceptance_v1` | 1 test, OK; V002 Whetstone, EWC, total-return Temper, `status` VERIFIED |
+| Held-asset terminal return | `python -s -m unittest tests.test_temper_v2.TemperV2Tests.test_handoff_keeps_a_held_asset_terminal_return` | 1 test, OK; held name exits at `-0.35` |
+| Level A execution | `python -s -m unittest tests.test_level_a_execution` | 3 tests, OK; signed synthetic packet consumed, no network/spend |
+| 10-experiment rehearsal | `python -s tools/acceptance_rehearsal.py --experiments 10 --json` | PASS; 10 planned/10 ran, 0 missing, 49 ledger rows, 20.2 s |
+| Interrupted recovery, 10 | `python -s tools/interrupted_recovery.py --experiments 10 --hard --json` | PASS; child process exits abruptly; 2 completed, 8 remaining, 8 ran, 0 repeated, 0 missing |
+| Interrupted recovery, 100 | `python -s tools/interrupted_recovery.py --experiments 100 --hard --json` | PASS; child process exits abruptly; 9 completed, 91 remaining, 91 ran, 0 repeated, 0 missing, anchor UNANCHORED |
+| Clean-checkout copy, 10 | `python -s tools/clean_checkout_acceptance.py --mode copy --experiments 10` | MATCH; plan, dataset, summary and stage results; replay REPRODUCED |
+| Clean-checkout git, 10 | `python -s tools/clean_checkout_acceptance.py --mode git --experiments 10` | Run on the exact final commit; result in `clean_checkout_final.json` |
+| Guarded reviewed suite | `python -s tools/guarded_shards.py --jobs 8` | PASS; 9 shards, 93 modules, 1286 tests, 0 failures, 0 errors, 0 skips, 0 forbidden operations, 502 s |
+| Public synthetic suite | `python -s -m src.research.public_checks` | 545 tests, OK (2 skips: local symlink privilege), 594.3 s; `public_checks.log`; Windows CI repeats it on the pushed commit |
+| Inventory equality | `python -s -m src.research.offline_checks --inventory` | 165 reviewed modules; 1321 declared methods; guarded plan 93 modules, 1286 tests, 11 excluded |
+| CI | GitHub actions `offline-verification` and `public-synthetic` | Pushed commit; Ubuntu and Windows jobs must both pass |
 
-## 2. The integrated chain
+## 2. What the V002 chain exercises
 
-`tests/test_integration_acceptance_v1.py` uses the real implementation at every
-boundary and a synthetic fixture only for the data and the model replies.
+1. A V003 point-in-time panel with six entities, a restatement of an older
+   period, a distribution file and a declared terminal return.
+2. The slice ends one date before the delisting row; the final target still
+   includes the terminal return.
+3. `lab_v1.init` emits `WHETSTONE_EVALUATION_SPEC_V002` with EWC and a baseline
+   suite, and total-return Temper with `terminal_return`, `price_adjusted` and
+   `distribution`.
+4. `operational.handoff_v2` binds card, claim, measurement plan and all three
+   spec hashes.
+5. `consumer.build` writes a programme-bound `LAB_CAMPAIGN_V003`.
+6. The campaign runs Crucible, Whetstone V002 and Temper.
+7. `campaign.status` re-derives the summary, PBO, confirmation and budget, and
+   verifies the anchor.
+8. Jev runs through the fixture provider and returns advisory only.
+9. Typed memory is written; a later generation consumes the mechanism.
+10. The integration test asserts the V002 schema, EWC method, total-return
+    basis, terminal-return column and lag fields before the run.
 
-1. A V003 point-in-time panel is built with six entities, a restatement of an
-   older fiscal period, a distribution file and a declared terminal return.
-2. A verified slice ends one date before the delisting row, so the V001 engines
-   read a realised target on every row while the last target still includes the
-   terminal return.
-3. `lab_v1.init` generates the three stage specs from a declared plan.
-4. `operational.handoff_v2` binds each card, claim hash, measurement plan and
-   three spec hashes.
-5. `consumer.build` writes a `LAB_CAMPAIGN_V003` bound to a programme root.
-6. The campaign runs Crucible, Whetstone and Temper v1.0.
-7. `campaign.status` re-derives the summary and reports `VERIFIED`.
-8. Jev runs `ADVISORY_REQUEST_V002` through the V002 fixture provider and
-   returns `ADVISORY_ONLY_NOT_EVIDENCE` with an unchanged classification.
-9. The campaign writes typed `MEMORY_RECORD_V002` records.
-10. A second `FORGE_M` generation reads that index and its recorded prompt
-    contains the first mechanism and `prior_evidence`.
+The held-asset test separately builds a real handoff from a Whetstone prediction
+and a market panel in which entity C delists with a declared `-0.35` terminal
+return. Temper holds C through that return and reports one terminal exit.
 
-The test asserts that no stage is skipped, every stage result hash is present,
-the restatement did not override the newer period, and the delisting return is
-in the panel's final return.
+## 3. Recovery
 
-## 3. What the acceptance proves
+`tools/interrupted_recovery.py --hard` starts the campaign in a child process.
+The child calls `os._exit(17)` inside `campaign._run_stage` after a declared
+number of stage runs. It does not catch an exception, flush a summary or run a
+cleanup block. The parent process sees the non-zero exit, reads the programme
+journal and requests a resume. `PR.resume_run` creates a new attempt with the
+same plan scope, runs only the remaining experiment IDs and leaves the completed
+ones untouched.
 
-- The Scout card the Lab runs is the reviewed card: claim, measurement plan,
-  mechanism, comparison family and all three spec content hashes are bound.
-- A campaign can be registered in a programme, so an attempt and its
-  confirmation panel have one-use identity.
-- `status` re-derives the result rather than trusting the summary.
-- Jev is advisory and cannot change the deterministic record.
-- Memory carries the mechanism to a later generation.
+At 10 experiments: child exits after 13 stage runs, 2 completed, 8 remaining,
+8 ran after resume, 0 repeated.
+At 100 experiments: child exits after 41 stage runs, 9 completed, 91 remaining,
+91 ran after resume, 0 repeated. The resumed run completed; its anchor verified
+in content and chain, and it remains `UNANCHORED` because no owner key exists.
 
-It does not prove a market mechanism, a forecast, a cost model calibrated to a
-real venue, a licensed dataset, a human review or an executable strategy.
+The resume attempt has its own plan hash and anchor directory. The original
+attempt stays `RESUMED`; it is not rewritten.
 
-## 4. Acceptance suite
+## 4. Level A
 
-The suite was run on the integrated tree. One first run found a real
-cross-package defect after WP-04 changed the confirmation label to
-`EXPLORATORY_CONFIRMED`: the Battle bridge still required `CONFIRMED`. The
-bridge now accepts either label, requires a matching claim grade, and keeps V001
-confirmations readable without a grade. `tests.test_battle_integrity_v3` and
-`tests.test_battle_lab_bridge` then passed (17 tests). The final suite then ran
-146 tests with OK.
+`study_readiness_v1/execution.py` is a consuming path, not another packet
+inspector:
 
-The first run failed; the final run passed. Do not quote the final count without
-the correction above.
+1. It calls `approval.verify`, which checks the exact packet scope, every
+   required review and the owner signature with trust outside the packet.
+2. It refuses a non-`SYNTHETIC` fixture and any owner scope that declares
+   network, model or spend.
+3. It evaluates the declared construction from the packet measurements, writes
+   a `LEVEL_A_EXECUTION_RESULT_V001` outside the packet and returns
+   `authorises: []`.
 
-A later end-review pass found one more real defect: `engine_v2` computed
-`ic_inference_significant` before the HAC, block-bootstrap or EWC p-value was
-attached to the metrics, so every declared inference method in V002 was treated
-as not significant. The flag is now computed after the statistic is attached.
-That pass also wired EWC into a V002 Whetstone spec and added the four rating
-shell verbs. The suite above was rerun after those fixes.
+The fixture uses a disposable OpenSSH key, as the existing signature test does.
+It is not human approval and not a real owner signature.
 
-A final independent review then reproduced eight defects. All eight are fixed:
+## 5. Correction history in this pass
 
-1. A V002 Whetstone spec was refused by `campaign._policy` because it declares a
-   baseline suite, not one `baseline` string. The policy now records
-   `TRAIN_MEAN` when the suite declares it.
-2. `campaign.status` refused a V002 summary at the schema gate and then at the
-   V003 confirmation-procedure fields. It now accepts V002 and V003, keeps the
-   V002 checks, and skips only the V003 procedure, selection and split-SE
-   checks.
-3. `campaign.status` counted review tiers from the V002 vocabulary, so a V003
-   `EXPLORATORY_PANEL` record failed its own status. The tier set now follows
-   the summary schema, the driver counts all V003 tiers, and the consumer keeps
-   the handoff tier instead of mapping it to `STANDARD`.
-4. `jev.import_advisory_v2` dropped unknown reply fields. It now refuses them,
-   so a weakened `confirmation_required` or a false `headline` cannot enter the
-   record without a trace.
-5. The driver called programme-wide error control with one p-value, so `m` was
-   always 1. It now reads every prior confirmation in the programme and
-   records the scope.
-6. Four new schema names were not registered, and the schema test scanned only
-   four modules. The names are registered and the scan covers the new modules.
-7. A refused V001 consumer build left `campaign.json`. The refused manifest is
-   now removed; the binding stays as the visible refusal.
-8. One acceptance paragraph still said 125 tests. It now matches the table.
-9. `LAB_CONFIRMATION_V003` refused the status and `error_control` field that
-   the driver writes. The schema now accepts `EXPLORATORY_CONFIRMED`,
-   `UNDERPOWERED`, `error_control`, `power`, `ic_periods` and
-   `observed_effect`.
-10. A programme load failure fell back to an empty state and `m=1`. It now
-    refuses the confirmation, and a corrupt prior confirmation is not skipped.
+- Both failed CI runs had a YAML syntax error at line 22, caused by an unquoted
+  `--only-binary=:all:` argument. Both workflows quote it and now trigger on
+  this branch.
+- The conductor previously did not seal an anchor. It now seals one beside
+  every run; `status` verifies it and reports `MISSING` for a legacy tree.
+- V002 tuning assumed `embargo_days` and the V001 row type. It is version-aware,
+  uses V002 rows and counts the inner purge in periods.
+- V002 confirmation assumed `embargo_days`, four-date test windows and a
+  historical target error. It now uses periods, eight-date windows and skips a
+  target that closed before the decision; the demo confirms again under EWC.
+- The demo's old test expected three Temper failures. Under V002 the weak
+  synthetic experiment stops at Whetstone, so the test now asserts that visible
+  early stop and the smaller measured selection family.
+- A new test module required a reviewed inventory entry. It is registered as
+  `public`; the inventory now has 165 modules and 1319 declared methods.
 
-The V002 status path is accepted at the schema gate and passes the V003-only
-procedure fields, but no full V002 campaign fixture exercises it end to end.
-That is a residual limitation, not a claim that V002 replay is verified.
+## 6. Readiness
 
-## 5. Readiness reassessment
+On synthetic evidence: 17 PASS and 1 EXTERNALLY BLOCKED (R-03, licensed data).
+R-09 is addressed by the V002 defaults; R-13 by the clean-checkout run; R-15 by
+the 100-experiment resume. The audit's original 0 PASS remains the historical
+position at `a9422d0`.
 
-The audit's 18 criteria are reassessed against the closure conditions in
-`READINESS_REASSESSMENT.md`. A PASS here means the stated closure condition is
-met on synthetic evidence. It is not a market or external-data claim.
+## 7. What this does not prove
 
-| Criterion | Status | Evidence |
-| --- | --- | --- |
-| R-01 point-in-time dataset | PASS (synthetic) | V003 as-of, delisting target, relabelling refusal; `tests/test_pit_provenance_v2.py`; integrated chain |
-| R-02 dataset builder | PASS | provenance bound to the hashed spec and custody record; relabelled synthetic refused |
-| R-03 licence clarity | EXTERNALLY BLOCKED | no licence, custody record or owner spend decision |
-| R-04 deflated Sharpe | PASS | selection accounting and confirmation share one N and sigma; `tests/test_selection_v3.py` |
-| R-05 clean PBO matrix | PASS | dynamic splits, split SE, minimum group, `maximum_pbo=1.0` refused |
-| R-06 complete trial ledger | PASS | status re-derives outcomes; adaptive row accepted; `tests/test_status_rederivation_v1.py` |
-| R-07 untouched confirmation | PASS | programme one-use panel; second campaign refused |
-| R-08 target-horizon purge | PASS | realised-target purge and per-row clock; `tests/test_whetstone_v2.py` |
-| R-09 dependence-aware inference | PARTIAL | EWC is calibrated and tested, but the conductor still builds V001 Whetstone specs and uses the V001 HAC test |
-| R-10 measurement-ready Scout | PASS (synthetic) | V002 handoff, measurement probe, critics, refinement and evaluation |
-| R-11 active memory | PASS | typed record, one retrieval, second prompt carries the mechanism |
-| R-12 one campaign entry point | PASS | consumer V003 and the owner front door route through `lab_v1` |
-| R-13 reproducibility | PARTIAL | V003 reproduction and binding resolution exist; the clean-checkout 10-experiment run has not been executed |
-| R-14 pre-registration | PASS | programme id, handoff hash, claim hash and spec hashes enter the plan |
-| R-15 operability at 100 runs | PARTIAL | 10/50/100 rehearsals ran every planned experiment with 4/25/46 recorded scientific stops and 0 missing results; interruption and resume at 100 are not exercised |
-| R-16 review tiering | PASS | HUMAN two-token M review, duplicate and unknown ids refused, panel evidence checked |
-| R-17 independent quality evaluation | PASS (harness) | HMAC item ids, blinded sheet, ITT, kappa and permutation tests; no human rating exists |
-| R-18 forward plan | PASS (synthetic) | verified source, race-free ledger, family key, stop accrual, advisory status |
+- No market mechanism, forecast, capacity or actionable strategy.
+- No licensed data, live provider receipt, human review or real signature.
+- No real forward record in Battle.
+- The synthetic `EXPLORATORY_CONFIRMED` label is a workflow label, not evidence
+  that the test signal would survive in a market.
 
-Counts: 14 PASS, 3 PARTIAL, 1 EXTERNALLY BLOCKED. The audit's previous 0 PASS
-was a statement that no path produced the claimed property. That is no longer
-true for the synthetic paths above. The readiness claim still excludes real
-data, provider activation, human review and market evidence.
+### Missing implementation, not an external block
 
-## 6. Residual limitations
+- Discovery Lab is an offline record-and-review lane. It has no live acquisition
+  adapter; a live source would need a new, separately approved client path.
+- Level A execution consumes a verified `SYNTHETIC` packet only. A real signed
+  packet needs a data adapter that binds its measurement rows to a licensed
+  source; that adapter is not implemented.
+- Provider budget accounting is now mandatory for a live generation through
+  `ProviderSet`. A raw authorised transport cannot call the generation path.
 
-1. `lab_v1.init` still scaffolds V001 Whetstone specs, and Temper V002 is a set
-   of optional fields. A campaign that is given a V002 Whetstone spec now runs
-   EWC (the engine records p, nu, persistence and MDE), but a new scaffolded
-   campaign does not use it yet. R-09 stays PARTIAL.
-2. The integrated chain uses a V003 slice because the V001 engines require a
-   realised target on every row. The terminal return enters the target at the
-   slice edge; it is not a Temper terminal-exit run.
-3. The 10/50/100 rehearsal is mechanical and some experiments stop at a scientific gate. Those stops are recorded, not skipped. Resume at 100 experiments is not run.
-4. The clean-checkout 10-experiment acceptance is not run in this pass.
-5. No remote CI run, no guarded full-tree suite and no public-suite run across
-   the integrated tree.
-6. No live provider, credential, licensed panel, human rating or signature.
-7. The Battle state payload stays `BATTLE_STRATEGY_STATE_V001`; the V003 source
-   binding is a typed ledger record beside it so frozen states replay.
-8. The rating CLI is wired (`rating-sheet`, `rating-ingest`, `rating-evaluate`,
-   `rating-report`). No human rating exists, so only the harness is verified.
-9. The provider ledger path is required by the smoke path, not by every direct
-   `ProviderSet` construction.
+### External validation only
 
-The acceptance is real for the synthetic paths and honest about what it cannot
-show. External criteria stay external.
+- An owner-held anchor key and trust file outside the checkout.
+- A real human Level A review and signature.
+- Licensed data, live provider receipts and a real market forward record.

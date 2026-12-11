@@ -436,7 +436,9 @@ def _metrics(daily, equity, spec, turnover, exposure, benchmark, gross, cost, fi
     dsr = _deflated_sharpe(excess, spec["evaluation"]["trials"],
                            spec["evaluation"].get("trial_sharpe_sd"))
     refuse_lag = not declared_lag
-    cap_lag = declared_lag and lag == 0
+    # Under an enforced point-in-time mode every surviving row was available
+    # strictly before its trade date, so lag 0 is not a same-close assumption.
+    cap_lag = declared_lag and lag == 0 and spec["point_in_time"]["mode"] != "ENFORCED"
     if total > 0 and dsr["dsr"] is not None and dsr["dsr"] >= 0.95 and mean > 0:
         classification = "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"
     elif total > 0:

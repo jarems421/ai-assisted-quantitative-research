@@ -521,6 +521,7 @@ def run(manifest_path, out, owner, confirm):
                                         "chosen_by_fold": tuning["chosen_by_fold"],
                                         "candidates": len(tuning["candidates"]),
                                         "inner_purge_days": tuning.get("inner_purge_days"),
+                                        "inner_purge_unit": tuning.get("inner_purge_unit"),
                                         "sha256": hashlib.sha256(tuning_raw).hexdigest()}
                     tuning_total += len(tuning["candidates"])
                     tuning_by_experiment[experiment["id"]] = len(tuning["candidates"])
@@ -715,9 +716,26 @@ def run(manifest_path, out, owner, confirm):
         "ledger": ledger.count(manifest["campaign_id"]), "created_at_utc": C._now(),
         "banner": C.BANNER, "authorises": [],
     }
-    write_once(out / "summary.json",
-               (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode())
+    summary_raw = (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode()
+    write_once(out / "summary.json", summary_raw)
     write_once(out / "report.md", C._report(summary).encode("utf-8"))
+    # Every conductor run now seals one anchor beside the run root. Without a
+    # declared key it is UNANCHORED, which still proves content and chain; a
+    # key plus trust file makes it ANCHORED. The anchor is outside the run
+    # tree so it cannot hash itself.
+    from . import anchor as ANCH
+    anchor_cfg = manifest["rules"].get("anchor") or {}
+    seal_args = {key: anchor_cfg[key] for key in
+                 ("key_path", "trust_path", "checkout_root", "trust_owner")
+                 if anchor_cfg.get(key) is not None}
+    try:
+        ANCH.seal(out, out.parent / f"{out.name}-anchor",
+                  run_id=f"{manifest['campaign_id']}-A1", plan_sha256=plan_sha,
+                  summary_sha256=hashlib.sha256(summary_raw).hexdigest(),
+                  programme_id=(manifest.get("programme") or {}).get("programme_id"),
+                  **seal_args)
+    except ANCH.AnchorError as error:
+        raise LabError(f"ANCHOR_SEAL:{error}") from error
     if programme_root is not None:
         from . import programme as PR
         PR.finish_run(programme_root, manifest["campaign_id"], status="COMPLETE",

@@ -1,0 +1,42 @@
+{
+  "anchor_chain_consistent": true,
+  "anchor_content_matches": true,
+  "anchor_status": "UNANCHORED",
+  "completed_before": [
+    "EXP-A",
+    "EXP-C"
+  ],
+  "crash_after_stage_runs": 12,
+  "experiments": 10,
+  "interruption": "PROCESS_EXIT",
+  "missing": [],
+  "original_run_status": "RESUMED",
+  "output": "REMOVED",
+  "passed": true,
+  "ran_after_resume": [
+    "EXP-B",
+    "EXP-006",
+    "EXP-004",
+    "EXP-009",
+    "EXP-005",
+    "EXP-007",
+    "EXP-008",
+    "EXP-010"
+  ],
+  "ran_exactly_the_remaining_set": true,
+  "remaining_at_interrupt": [
+    "EXP-B",
+    "EXP-004",
+    "EXP-005",
+    "EXP-006",
+    "EXP-007",
+    "EXP-008",
+    "EXP-009",
+    "EXP-010"
+  ],
+  "repeated": [],
+  "resume_plan_sha256": "05cc5f3f68c1fbd5fd3c2fca04205171e22232c864eb89bfc07d2f24e4e00cce",
+  "resume_run_id": "LAB-DEMO-001-R1",
+  "resume_run_status": "COMPLETE",
+  "stage_runs_spent_before_crash": 13
+}

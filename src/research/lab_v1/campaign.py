@@ -207,8 +207,11 @@ def _validate(manifest, base):
         need(isinstance(experiment["comparison_family"], str)
              and 1 <= len(experiment["comparison_family"]) <= 60,
              f"EXPERIMENT_{index}_COMPARISON_FAMILY")
-        need(experiment["id"] not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
-        seen.add(experiment["id"])
+        # Windows paths are case-insensitive. E01 and e01 must not create two
+        # directories that collide on that platform.
+        seen_key = experiment["id"].casefold()
+        need(seen_key not in seen, f"EXPERIMENT_DUPLICATE:{experiment['id']}")
+        seen.add(seen_key)
         need(experiment.get("review_tier", "STANDARD") in (TIERS_V3 if v3 else TIERS),
              f"EXPERIMENT_{index}_REVIEW_TIER")
         if v3:
@@ -674,8 +677,9 @@ def _confirmation_folds(spec, panel):
                 counts[value] = counts.get(value, 0) + 1
     dates = sorted(counts)
     need(len(dates) >= 6, "CONFIRMATION_TOO_FEW_DATES")
-    embargo = spec["validation"]["embargo_days"]
-    horizon = spec["validation"].get("target_horizon_days", 0)
+    v2 = spec.get("schema") == "WHETSTONE_EVALUATION_SPEC_V002"
+    embargo = spec["validation"].get("embargo_periods" if v2 else "embargo_days", 0)
+    horizon = spec["validation"].get("target_horizon_periods" if v2 else "target_horizon_days", 0)
     minimum_train = spec["sample"]["min_train_rows"]
     minimum_test = spec["sample"]["min_test_rows"]
     folds = []
@@ -684,16 +688,25 @@ def _confirmation_folds(spec, panel):
         if start >= len(dates) - 1:
             continue
         test_start = date.fromisoformat(dates[start])
-        train_end = (test_start - timedelta(days=embargo + horizon + 1)).isoformat()
+        if v2:
+            # A V002 embargo and horizon are counted in periods. The fold's
+            # training end is a trading date, not a calendar-day subtraction.
+            train_end = dates[max(0, start - (embargo + horizon + 1))]
+        else:
+            train_end = (test_start - timedelta(days=embargo + horizon + 1)).isoformat()
         if train_end < dates[0]:
             continue
-        test_end = dates[min(start + 3, len(dates) - 1)]
+        # A V002 confirmation needs at least 36 IC periods at the calibrated
+        # floor. Six four-date test windows gave only 24. Eight-date windows
+        # give enough disjoint periods without touching the selection range.
+        width = 8 if v2 else 4
+        test_end = dates[min(start + width - 1, len(dates) - 1)]
         if test_start.isoformat() >= test_end:
             continue
         if folds and test_start.isoformat() <= folds[-1]["test_end"]:
             continue
         train_rows = sum(counts[value] for value in dates if value <= train_end)
-        test_rows = sum(counts[value] for value in dates[start:start + 4])
+        test_rows = sum(counts[value] for value in dates[start:start + width])
         if train_rows < minimum_train or test_rows < minimum_test:
             continue
         folds.append({"train_start": dates[0], "train_end": train_end,
@@ -901,7 +914,8 @@ def _report(summary):
         for stage, result in record["stages"].items():
             lines.append(f"- {stage}: {result.get('status')} {result.get('classification', '')}".rstrip())
         for variant in record.get("temper_variants", []):
-            lines.append(f"- temper x{variant['multiplier']}: {variant['classification']}")
+            detail = variant.get("classification") or variant.get("reason") or variant.get("status")
+            lines.append(f"- temper x{variant['multiplier']}: {detail}")
         lines.append("")
     lines += ["## PBO", "",
               f"Status: {summary['pbo']['status']}; screen: {summary['pbo']['screen']}.", ""]
@@ -1515,13 +1529,35 @@ def status(out):
                      "LEDGER_CONTENT_CHANGED")
                 need(confirm_row.get("outcome") == _outcome(stage.lower(), classification),
                      "LEDGER_CONTENT_CHANGED")
+        anchor_status = "MISSING"
+        anchor_dir = out.parent / f"{out.name}-anchor"
+        anchor_rule = (plan.get("rules") or {}).get("anchor") or {}
+        # A declared anchor key makes the anchor mandatory. Without this, a
+        # deleted signed anchor would pass as a legacy UNANCHORED run.
+        if not anchor_dir.is_dir() and anchor_rule.get("key_path"):
+            need(False, "ANCHOR_MISSING")
+        if anchor_dir.is_dir():
+            from . import anchor as A
+            seal_args = {key: anchor_rule[key] for key in
+                         ("key_path", "trust_path", "checkout_root", "trust_owner")
+                         if anchor_rule.get(key) is not None}
+            verdict = A.verify_anchor(anchor_dir / "root_manifest.json",
+                                      anchor_dir / "anchor.json", run_root=out,
+                                      expected_plan_sha256=summary["plan_sha256"],
+                                      expected_run_id=f"{summary['campaign_id']}-A1",
+                                      **seal_args)
+            need(verdict["content_matches"], "ANCHOR_CONTENT_CHANGED")
+            need(verdict["chain_consistent"], "ANCHOR_ROOT_CHANGED")
+            need(verdict["status"] in {"ANCHORED", "UNANCHORED"},
+                 f"ANCHOR_BLOCKED:{verdict['status']}")
+            anchor_status = verdict["status"]
         return {"status": "VERIFIED", "campaign_id": summary["campaign_id"],
                 "plan_sha256": summary["plan_sha256"],
                 "configurations": counted["configurations"],
                 "records": counted["records"],
                 "pbo": summary["pbo"]["screen"],
                 "confirmation": confirmation["status"] if confirmation else "NOT_RUN",
-                "authorises": []}
+                "anchor": anchor_status, "authorises": []}
     except (ValueError, OSError, KeyError, TypeError) as error:
         return {"status": "ARTIFACT_CHANGED", "reason": str(error)[:500], "authorises": []}
 

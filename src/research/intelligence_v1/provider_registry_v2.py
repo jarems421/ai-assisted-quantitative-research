@@ -780,6 +780,8 @@ class ProviderSet:
         self._transport = transport
         self._ledger = ledger
         self.records = []
+        self._usage = {"calls": 0, "prompt_chars": 0, "reply_chars": 0,
+                       "refused_repeats": 0}
 
     def _record(self, **body):
         record = {"schema": CALL_SCHEMA, "programme_id": self.routing["programme_id"],
@@ -795,6 +797,8 @@ class ProviderSet:
         request = build_request(route, prompt)
         identity = request_identity(route["adapter"], request)
         prompt_sha = prompt_identity(prompt)
+        self._usage["calls"] += 1
+        self._usage["prompt_chars"] += len(prompt)
         # One execution is one call id, even when the same request is repeated.
         call_id = f"{identity[:16]}-{uuid.uuid4().hex[:12]}"
         input_tokens = _estimate_input_tokens(prompt)
@@ -854,6 +858,8 @@ class ProviderSet:
                     output_tokens=usage["output_tokens"],
                     reasoning_tokens=usage["reasoning_tokens"], actual_usd=cost)
                 elapsed = round(time.monotonic() - started, 3)
+                self._usage["reply_chars"] += len(value) if isinstance(value, str) else len(
+                    json.dumps(value, separators=(",", ":")))
                 self._record(role=role, adapter=route["adapter"],
                              model_id=route["model_id"],
                              model_returned=parsed["model_returned"],
@@ -905,6 +911,7 @@ class ProviderSet:
     def usage(self):
         return {"schema": CALL_SCHEMA, "programme_id": self.routing["programme_id"],
                 "routing_sha256": self.routing["routing_sha256"],
+                **self._usage,
                 "calls": len(self.records),
                 "ok": sum(1 for row in self.records if row["status"] == "OK"),
                 "failed": sum(1 for row in self.records if row["status"] == "FAILED"),

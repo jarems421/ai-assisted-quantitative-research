@@ -122,6 +122,13 @@ def check_provider(provider, *, authorised=False):
         need(callable(getattr(provider, "complete", None)), "PROVIDER_COMPLETE")
         need(callable(getattr(provider, "usage", None)), "PROVIDER_USAGE")
         return provider
+    # A ProviderSet owns the routing, budget ledger and transport together.
+    # Accepting it here makes provider budget accounting part of the generation
+    # path instead of a separate Jev-only path.
+    if (isinstance(getattr(provider, "routing", None), dict)
+            and callable(getattr(provider, "complete", None))
+            and callable(getattr(provider, "usage", None))):
+        return provider
     from . import provider_transport as PT
     need(authorised and kind == PT.KIND,
          "PROVIDER_ACTIVATION_REQUIRES_OWNER_AUTHORISATION: this workflow calls an "
@@ -584,6 +591,11 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
          "RUN_OBJECTIVE")
     need(lane in LANES, f"RUN_LANE:{lane}")
     check_provider(provider, authorised=authorised)
+    # A live generation must use the ProviderSet path, which owns the
+    # cross-process SpendLedger. A bare transport has no budget ceiling.
+    from . import provider_transport as PT
+    if getattr(provider, "kind", None) == PT.KIND:
+        need(False, "PROVIDER_BUDGET_LEDGER_REQUIRED: wrap the live transport in ProviderSet")
     if refine is None:
         refine = critique
     out = Path(out)

@@ -107,9 +107,9 @@ class StatusRederivationTests(unittest.TestCase):
         path = out / "summary.json"
         summary = json.loads(path.read_text(encoding="utf-8"))
         group = next((item for item in summary["pbo"]["groups"]
-                      if item.get("reason") == "NEEDS_TWO_STRATEGIES"), None)
+                      if item.get("status") == "COMPUTED"), None)
         if group is None:
-            self.skipTest("the demo panel has no group to edit")
+            self.skipTest("the demo panel has no computed group to edit")
         group["experiments"] = [*group["experiments"], "GHOST"]
         self._rewrite(path, summary)
         self._refused(out, "PBO_MEMBERSHIP_CHANGED")

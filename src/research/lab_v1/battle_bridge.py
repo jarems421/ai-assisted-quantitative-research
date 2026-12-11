@@ -299,7 +299,9 @@ def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
     need(isinstance(model_record.get("name"), str) and model_record["name"].strip(),
          "CONFIRMATION_MODEL")
     params = dict(model_record.get("params") or {})
-    target_horizon = int((whetstone_spec.get("validation") or {}).get("target_horizon_days") or 1)
+    validation = whetstone_spec.get("validation") or {}
+    target_horizon = int(validation.get("target_horizon_periods")
+                         or validation.get("target_horizon_days") or 1)
     need(1 <= target_horizon <= 2520, "CONFIRMATION_TARGET_HORIZON")
     scaler = str(model_record.get("scaler") or "").upper()
     need(scaler in {"STANDARD_SCALER_TRAIN_ONLY", "NONE"}, "CONFIRMATION_SCALER")

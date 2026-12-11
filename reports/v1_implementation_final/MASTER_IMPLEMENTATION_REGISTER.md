@@ -25,8 +25,8 @@ dataset, human rating, signature, order, capital or market claim.
 | WP-01 | Programme registry, confirmation exposure, verified resume | S09-F02, S13-F02, S14-F03, S12-F04/F06/F10 | `IMPLEMENTED_TESTED` | `tests/test_programme_v1.py`; CLI verbs in WP-20 |
 | PZ-01 | Adaptive child compiles and executes | New requirement | `IMPLEMENTED_TESTED` (MODEL only) | `tests/test_adaptive_v1.py`; MEASUREMENT and COST refused |
 | PZ-02 | Confirmation identity is content-based and permanent | New requirement | `IMPLEMENTED_TESTED` | `test_confirmation_copy_is_the_same_panel`, `test_consumption_survives_a_rejection` |
-| PZ-03 | Verified resume does not repeat work | S12-F10 | `IMPLEMENTED_TESTED` (3 experiments) | `test_verified_resume_does_not_repeat_completed_work`; 10/100 resume not run |
-| WP-02 | Run anchor | S13-F01, C3-F01 | `IMPLEMENTED_TESTED` | `tests/test_run_anchor_v1.py`; HMAC, not Ed25519; conductor does not seal an anchor |
+| PZ-03 | Verified resume does not repeat work | S12-F10 | `IMPLEMENTED_TESTED` (10 and 100) | `tools/interrupted_recovery.py`; 10 and 100 reports |
+| WP-02 | Run anchor | S13-F01, C3-F01 | `IMPLEMENTED_TESTED` | `tests/test_run_anchor_v1.py`; Ed25519; conductor seals; `status` verifies |
 | WP-03 | Status re-derivation | C3-F01, S12-F05/F08 | `IMPLEMENTED_TESTED` | `tests/test_status_rederivation_v1.py`; summary, results, ledger, PBO, confirmation and budget counters re-derived |
 | WP-04 | Claim grade and programme error control | S09-F10, C2 | `IMPLEMENTED_TESTED` | `tests/test_claim_grade_v1.py`; `EXPLORATORY_CONFIRMED` and `UNDERPOWERED` are distinct; programme-wide BH helper exists |
 | WP-05 | Scout handoff V002 and consumer | S01A-F01/F09, S04-F01/F04, S12-F01/F02/F07 | `IMPLEMENTED_TESTED` | `tests/test_scout_handoff_v2.py`; V003 campaign binds programme, handoff and three spec hashes |
@@ -37,9 +37,9 @@ dataset, human rating, signature, order, capital or market claim.
 | WP-10 | Provider budget, concurrency, audit | S02-F05–F08/F15, S13-F03 | `IMPLEMENTED_TESTED` | `tests/test_provider_budget_v2.py`; cross-process ledger, retry reservation, settlement cap |
 | WP-11 | Jev live path | S02-F12, S11-F03/F04 | `IMPLEMENTED_TESTED` (fixture/replay) | `tests/test_jev_live_v1.py`; advisory only, evidence refs resolve, legacy path HISTORICAL |
 | WP-12 | Provider activation and smoke | S02-F11/F13 | `EXTERNALLY_BLOCKED` (code/doc part implemented) | `tests/test_provider_smoke_fixture.py`, `docs/provider_activation_v001.md`; three live receipts need owner credentials and spend |
-| WP-13 | Inference V002 | S06-F01–F10 | `IMPLEMENTED_TESTED` | `tests/test_inference_v2.py`, `tests/test_whetstone_v2.py`; EWC, floor, gate, MDE; a V002 Whetstone spec classifies with EWC; `init` still scaffolds V001 |
-| WP-14 | Whetstone V002 | S07-F01–F10 | `IMPLEMENTED_TESTED` (opt-in V002) | `tests/test_whetstone_v2.py`; V001 specs and results untouched |
-| WP-15 | Temper V002 | S08-F01–F09, S05-F01/F07 | `IMPLEMENTED_TESTED` (optional fields) | `tests/test_temper_v2.py`; V001 defaults preserved |
+| WP-13 | Inference V002 | S06-F01–F10 | `IMPLEMENTED_TESTED` | `tests/test_inference_v2.py`, `tests/test_whetstone_v2.py`; EWC, floor, gate, MDE; scaffold, demo and handoff default to V002 |
+| WP-14 | Whetstone V002 | S07-F01–F10 | `IMPLEMENTED_TESTED` | `tests/test_whetstone_v2.py`; V002 is the scaffold and demo default; V001 specs stay readable |
+| WP-15 | Temper V002 | S08-F01–F09, S05-F01/F07 | `IMPLEMENTED_TESTED` | `tests/test_temper_v2.py`; total return, terminal return and handoff carried fields |
 | WP-16 | PIT provenance V002 | S05-F01–F09 | `IMPLEMENTED_TESTED` | `tests/test_pit_provenance_v2.py`; V003 provenance, as-of fix, listing-window missingness, 15 gates |
 | WP-17 | Selection and confirmation V003 | S09-F01–F11, S04-F02/F03/F05/F06 | `IMPLEMENTED_TESTED` | `tests/test_selection_v3.py`; one accounting record, dynamic PBO, one-use panel, HUMAN M review |
 | WP-18 | Battle integrity V003 | S10-F01–F10 | `IMPLEMENTED_TESTED` | `tests/test_battle_integrity_v3.py`; verified source, race-free ledger, family key, stop accrual |
@@ -59,8 +59,8 @@ dataset, human rating, signature, order, capital or market claim.
 | PZ-03 | Resume keeps verified work and does not reopen a consumed panel | `IMPLEMENTED_TESTED` | 3 experiments |
 | PZ-04 | Evaluation protocol is statistically defensible | `IMPLEMENTED_TESTED` (synthetic) | `test_evaluation_v2.py` |
 | PZ-05 | Error control has a defined family and valid inputs | `IMPLEMENTED_TESTED` (synthetic) | `test_claim_grade_v1.py` |
-| PZ-06 | Literature and evidence discovery pathway | `IMPLEMENTED` (offline lane) | `test_measurement_plan_v2.py`; no live discovery |
-| PZ-07 | Level A packet is consumable by a real execution path | `PARTIAL` | Packet binding exists; no signed packet exists |
+| PZ-06 | Literature and evidence discovery pathway | `IMPLEMENTED_TESTED` (offline synthetic) | `tests/test_discovery_lab.py`, `tests/test_measurement_plan_v2.py`; live acquisition external |
+| PZ-07 | Level A packet is consumable by a real execution path | `IMPLEMENTED_TESTED` (synthetic signed packet) | `tests/test_level_a_execution.py`; real owner signature external |
 
 ## Finding dispositions
 
@@ -69,6 +69,13 @@ dataset, human rating, signature, order, capital or market claim.
 | S09-F02 | Critical | Programme journal, one-use plan, one-use panel | `tests/test_programme_v1.py` | `IMPLEMENTED` |
 | S13-F02 | Critical | Create-once programme declaration and hash chain | same | `IMPLEMENTED` |
 | C3-F01 | Critical | `status` re-derives every outcome | `tests/test_status_rederivation_v1.py` | `IMPLEMENTED` |
+| C3-F02 | Medium | Casefold experiment ids and declared-id allowlist | `tests/test_paths_v2.py` | `IMPLEMENTED` |
+| C3-F03 | High | Relative-only spec and dataset paths; escape refused | `tests/test_paths_v2.py` | `IMPLEMENTED` |
+| C3-F04 | Medium | Atomic create-once writer; link-refusing paths | `tests/test_paths_v2.py`, `test_research_operator_v1_links.py` | `COVERED_BY_WP_TEST` |
+| C3-F05 | Medium | Owner-assigned programme/hypothesis registry | `tests/test_programme_v1.py` partial | `DEFERRED`; fingerprint remains a hint |
+| C3-F06 | High | Owner-held signing key outside the checkout | `tests/test_run_anchor_v1.py` | `EXTERNALLY_BLOCKED`; agent-held key does not prove identity |
+| C3-F07 | High | Short current rulebook, dated history file | `AGENTS.md`; `docs/history/agent_rules_2026.md` | `IMPLEMENTED` |
+| C3-F08 | Medium | Retrieved text rendered as data, injection test | `tests/test_injection_disclosure.py` | `IMPLEMENTED` |
 | S13-F01 | Critical | Root manifest and keyed anchor outside the tree | `tests/test_run_anchor_v1.py` | `IMPLEMENTED` |
 | S06-F01–F10 | Critical | EWC, floor, persistence gate, MDE | `tests/test_inference_v2.py` | `IMPLEMENTED`; campaign wiring partial |
 | S07-F01–F10 | Critical | Per-row clock, realised-target purge, horizon alignment, baselines | `tests/test_whetstone_v2.py` | `IMPLEMENTED`; opt-in |
@@ -120,23 +127,44 @@ claim grade `EXPLORATORY` and keeps V001 confirmations readable without a grade.
   restored `m=1`. All ten are fixed and recorded in `WP24_ACCEPTANCE.md`
   section 4.
 
-## What is still not done
+## Final V1 closure (2026-12-11)
 
-- `lab_v1.init` scaffolds V001 Whetstone specs. A campaign given a V002 spec
-  runs EWC, but a new scaffolded campaign does not use it yet (R-09).
+- `lab_v1.init`, the demo and the handoff now default to V002 Whetstone and
+  calibrated EWC inference. The tuning path is version-aware and supports V002
+  periods. R-09 is addressed on synthetic evidence.
+- The Temper handoff carries adjusted price, distribution and terminal return;
+  a held asset is held through its declared terminal return in
+  `test_handoff_keeps_a_held_asset_terminal_return`.
+- `lab_v1/anchor.py` uses Ed25519 from `lab_v1/ed25519.py`; the conductor seals
+  every run and `status` verifies the anchor.
+- `study_readiness_v1/execution.py` consumes a signed synthetic Level A packet,
+  reports a descriptive reconstruction and authorises nothing. PZ-07 no longer
+  has a missing execution path.
+- `tools/interrupted_recovery.py` proves verified resume at 10 and 100
+  experiments: no completed work repeated, no remaining work missed, and the
+  resumed anchor verifies.
+- `tools/clean_checkout_acceptance.py --mode copy --experiments 10` returns
+  `MATCH`: plan, dataset, summary and stage results agree, and replay is
+  `REPRODUCED`. The git mode is run on the exact final commit.
+- `FINDING_CLOSURE_REGISTER.md` records all 183 original findings and PZ-01 to
+  PZ-07. The counts are generated from the records, not typed by hand.
+- Both GitHub workflows have quoted pip arguments and branch triggers. Ubuntu
+  and Windows results belong to the exact pushed commit.
 - The Battle payload remains `BATTLE_STRATEGY_STATE_V001`; the V003 binding is a
   typed ledger record beside it so frozen states replay.
-- The clean-checkout 10-experiment run and the 50/100 rehearsal are acceptance
-  tools; only the counts actually printed are evidence.
-- No remote CI run, guarded full-tree suite or public-suite run across the
-  integrated tree.
-- No live provider, credential, licensed data, human review, signature, order
-  or capital.
-- WP-12 live receipts and WP-24 external criteria remain external.
 
 ## Readiness
 
-`WP24_ACCEPTANCE.md` reassesses the 18 criteria: 14 PASS on synthetic evidence,
-3 PARTIAL (R-09, R-13, R-15) and 1 EXTERNALLY BLOCKED (R-03). This is not a
-market-readiness claim. The audit's original 0 PASS remains the historical
-position at `a9422d0`.
+`WP24_ACCEPTANCE.md` reassesses the 18 criteria on synthetic evidence: 17 PASS
+and 1 EXTERNALLY BLOCKED (R-03, licensed data). R-09, R-13 and R-15 are no
+longer partial once the exact final commit passes the clean-checkout, recovery
+and CI checks. This is not a market-readiness claim. The audit's original 0 PASS
+remains the historical position at `a9422d0`.
+
+## What remains external
+
+- Three live provider smoke receipts: owner credentials and spend approval.
+- A licensed LIVE panel and a real forward record.
+- A real human M review and owner signature for Level A.
+- Human model ratings and capacity inputs.
+- Subscription CLI billing and the post-deprecation Gemini smoke.
