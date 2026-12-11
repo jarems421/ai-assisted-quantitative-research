@@ -112,7 +112,8 @@ def _forecast_family(strategy, state_hash, as_of, horizon_end, horizon_days):
 
 
 def run(campaign, *, review, paper_notional, panel, meta, out, ledger=None, memory=None,
-        strategy_id=None, frozen_at=None, supersedes=None, revision_reason=None):
+        strategy_id=None, frozen_at=None, supersedes=None, revision_reason=None,
+        source_verification=True, anchor_limitation=None):
     """Run the whole prospective chain once for one confirmed campaign."""
     from src.research.armoury_v1 import memory as ARMOURY
     from src.research.battle_v1 import contract as B
@@ -131,7 +132,9 @@ def run(campaign, *, review, paper_notional, panel, meta, out, ledger=None, memo
     #    number typed by an operator.
     strategy, bindings = BRIDGE.build(campaign, review=review, paper_notional=paper_notional,
                                       strategy_id=strategy_id, frozen_at=frozen_at,
-                                      supersedes=supersedes, revision_reason=revision_reason)
+                                      supersedes=supersedes, revision_reason=revision_reason,
+                                      source_verification=source_verification,
+                                      anchor_limitation=anchor_limitation)
     BRIDGE.verify(campaign, strategy, bindings)
 
     # 2. The declared forecast family. The panel supplies dates, never outcomes.
@@ -188,7 +191,8 @@ def run(campaign, *, review, paper_notional, panel, meta, out, ledger=None, memo
                                                        for pair in pairs}])
     feedback = FEEDBACK.build(strategy, board, paper_body, assessment, pending=pending)
     packet = FEEDBACK.discrepancy(strategy, board, paper_body, assessment, pending=pending)
-    jev = FEEDBACK.jev_record(strategy, feedback, assessment, pending=pending)
+    jev = FEEDBACK.jev_record(strategy, feedback, assessment, pending=pending,
+                              confirmation_status=bindings["checks"]["confirmation_status"])
     lesson = FEEDBACK.scout_lesson(strategy, feedback)
     write_json_once(root / "scoreboard.json", board)
     write_json_once(root / "monitoring.json", assessment)

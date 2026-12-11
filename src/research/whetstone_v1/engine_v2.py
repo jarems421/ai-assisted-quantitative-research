@@ -257,6 +257,12 @@ def _significance(metrics, spec):
         return metrics["ic_t_stat"] is not None and metrics["ic_t_stat"] > 2
     if inference["method"] == "IID":
         return metrics["ic_t_stat"] is not None and metrics["ic_t_stat"] > 2
+    if inference["method"] == "EWC":
+        # The calibrated EWC test is the only admitted classification test in
+        # V002. Its own persistence and period gates are applied in _classify.
+        return (metrics.get("ic_p_value_ewc") is not None
+                and metrics["ic_p_value_ewc"] < 0.05
+                and (metrics["mean_rank_ic"] or 0) > 0)
     if inference["method"] == "HAC":
         return (metrics.get("ic_p_value_hac") is not None
                 and metrics["ic_p_value_hac"] < 0.05
@@ -269,6 +275,12 @@ def _significance(metrics, spec):
 def _classify(metrics):
     if metrics["ic_periods"] < MINIMUM_TEST_DATES:
         return "UNRESOLVED_INSUFFICIENT_PERIODS"
+    # The EWC method refuses to classify a short or highly persistent series.
+    # That refusal is the result; it is not converted into "no skill".
+    if metrics.get("ic_ewc_resolution") == "UNRESOLVED_INSUFFICIENT_PERIODS":
+        return "UNRESOLVED_INSUFFICIENT_PERIODS"
+    if metrics.get("ic_ewc_resolution") == "UNRESOLVED_HIGH_PERSISTENCE":
+        return "UNRESOLVED_HIGH_PERSISTENCE"
     if not metrics["ic_inference_significant"]:
         return "NO_INCREMENTAL_SKILL"
     if (metrics["mean_rank_ic"] is not None
@@ -408,9 +420,18 @@ def evaluate(spec, dataset):
     draws = ([float(np.mean(rng.choice(ics, len(ics), replace=True))) for _ in range(1000)]
              if len(ics) else [])
     inference = spec["metrics"].get("ic_inference")
-    hac_t = hac_p = block_ci = block_p = None
+    hac_t = hac_p = block_ci = block_p = ewc_result = None
     if inference and inference["method"] == "HAC":
         hac_t, hac_p = E._hac_mean(ics, inference["lags"])
+    elif inference and inference["method"] == "EWC" and len(ics) >= 2:
+        from src.research.lab_v1 import inference_v2 as I2
+        try:
+            ewc_result = I2.classify(
+                ics.tolist(),
+                declared_minimum_effect=float(spec["metrics"]["minimum_ic"]),
+                overlap=int(inference["overlap"]))
+        except ValueError as error:
+            need(False, f"IC_EWC_FAILED: {error}")
     elif inference and inference["method"] == "BLOCK_BOOTSTRAP":
         block_draws = E._block_means(ics, inference["block_length"], inference["draws"])
         if block_draws:
@@ -438,7 +459,6 @@ def evaluate(spec, dataset):
         "top_bottom": _spread(pooled_rows, pred),
         "t_stat_note": "One-sample t over period ICs; it assumes independent periods.",
     }
-    metrics["ic_inference_significant"] = _significance(metrics, spec)
     if hac_t is not None:
         metrics.update({"ic_t_stat_hac": hac_t, "ic_p_value_hac": hac_p,
                         "ic_hac_lags": inference["lags"]})
@@ -446,6 +466,20 @@ def evaluate(spec, dataset):
         metrics.update({"ic_ci_95_block": block_ci, "ic_p_value_block": block_p,
                         "ic_block_length": inference["block_length"],
                         "ic_bootstrap_draws": inference["draws"]})
+    if ewc_result is not None:
+        metrics.update({
+            "ic_t_stat_ewc": ewc_result["t"], "ic_p_value_ewc": ewc_result["p_value"],
+            "ic_ewc_nu": ewc_result["nu"], "ic_ewc_overlap": ewc_result["overlap"],
+            "ic_ewc_lag1": ewc_result["lag1_autocorrelation"],
+            "ic_ewc_lag1_upper": ewc_result["lag1_upper_bound"],
+            "ic_ewc_mde_80": ewc_result["mde_80"],
+            "ic_ewc_resolution": ewc_result["resolution"],
+            "ic_ewc_reasons": ewc_result["reasons"],
+        })
+    # The significance flag reads the method-specific statistic, so it must be
+    # set after that statistic is attached. Before this fix the flag was set
+    # first and every declared test fell back to False.
+    metrics["ic_inference_significant"] = _significance(metrics, spec)
     classification = _classify(metrics)
     estimator = models[0][-1]
     return {

@@ -185,6 +185,11 @@ def assess(strategy, paper):
     return {"schema": MONITORING_SCHEMA, "banner": BANNER,
             "strategy_id": strategy["strategy_id"],
             "strategy_state_hash": state_hash,
+            # S10-F09: a boundary crossing is a declared review alert. It is
+            # not a significance test and no alpha is estimated from returns.
+            "alert_only": True, "significance": "NOT_CLAIMED",
+            "boundary_interpretation": "ALERT_NOT_SIGNIFICANCE",
+            "dependence_mode": "DESCRIPTIVE_DEFERRED",
             "paper_strategy_state_hash": paper.get("strategy_state_hash"),
             "paper_result_sha256": paper.get("result_sha256"),
             "declared_alpha": review["alpha"], "declared_spending": review["spending"],

@@ -27,6 +27,7 @@ If any condition fails, stop. A synthetic pass is not a substitute.
 - **Confirmation window.** At least 250 trading days after the selection range ends, untouched until confirmation.
 - **Experiments.** Ten, in at least three declared economic families. Each experiment declares a `comparison_family`. A comparison family holds the portfolio and cost policy fixed and needs at least two strategies; a family with one strategy cannot compute PBO and cannot produce an eligible candidate.
 - **Review tiers.** `HIGH` for any hypothesis with a material economic claim; `STANDARD` otherwise. The tier is declared before results.
+- **Claim grade.** The ten-experiment pilot is `EXPLORATORY`. It can produce `EXPLORATORY_CONFIRMED`, never `CONFIRMED`. A `CONFIRMATORY` grade needs a bound Level A packet, a power of at least 0.8 at the declared MDE, at least 36 IC periods and a one-use confirmation. The MDE and the error-control rule are declared in the plan hash.
 - **Inference.** `HAC` with lags at least `target_horizon_days - 1`, or a block bootstrap with blocks at least the horizon. At least 24 IC periods; below that the result is unresolved.
 - **Budget.** `max_stage_runs` is sized from the reservation printed by `check`, not guessed. A ten-experiment plan with three cost levels and one confirmation reserves 64 stage runs before tuning. The optional `max_model_fits`, `max_tuning_configurations` and `max_cost_stress_runs` ceilings are declared in the same plan hash.
 - **Selection policy.** `FIXED` for the first pilot. `ADAPTIVE_UCB1` is allowed only after its reordering has been shown not to change the candidate set in a synthetic rehearsal.
@@ -61,10 +62,10 @@ The pilot is **scientifically interpretable** only when:
 3. every candidate has its own PBO group screen;
 4. the final trial count is the declared selection-family count, and the dispersion comes from the same strategies;
 5. the final DSR basis is `DECLARED_TRIAL_DISPERSION` or `SINGLE_TRIAL_NO_DEFLATION`;
-6. the confirmation record is present and bound;
+6. the confirmation record is present, bound, and labelled by the declared claim grade;
 7. the report labels every result as association or simulation.
 
-A confirmed candidate is a candidate for further prospective work. It is not an edge, a forecast or an order.
+A candidate confirmed at the exploratory grade is a candidate for further prospective work. It is not a confirmatory result, an edge, a forecast or an order.
 
 ## 5. Stop rules
 

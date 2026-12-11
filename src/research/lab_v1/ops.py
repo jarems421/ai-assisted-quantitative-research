@@ -159,13 +159,49 @@ def locks(root):
             "authorises": []}
 
 
-def recover(out):
+def _abandon(folder, programme_root, reason):
+    """Record one interrupted attempt as ABANDONED in its programme journal.
+
+    The run directory is not edited. The journal is append-only, so a second
+    recovery of the same attempt sees ABANDONED and appends nothing.
+    """
+    from . import programme as PR
+
+    plan = {}
+    try:
+        plan = read_json(Path(folder) / "plan.json")
+    except (OSError, ValueError):
+        pass
+    summary, _ = _summary(folder)
+    campaign_id = (plan or {}).get("campaign_id") or (summary or {}).get("campaign_id")
+    if not campaign_id:
+        return {"status": "UNBOUND", "reason": "CAMPAIGN_ID_MISSING"}
+    state = PR.load(programme_root)
+    run = next((item for item in state["runs"].values()
+                if item["campaign_id"] == campaign_id), None)
+    if run is None:
+        return {"status": "NOT_REGISTERED", "campaign_id": campaign_id,
+                "note": "A historical run without a programme binding stays readable."}
+    if run["status"] == "ABANDONED":
+        return {"status": "ALREADY_ABANDONED", "run_id": run["run_id"],
+                "campaign_id": campaign_id}
+    PR.abandon(programme_root, run["run_id"],
+               reason or "RECOVER_OFFERED_A_NEW_OUTPUT_ROOT")
+    return {"status": "ABANDONED", "run_id": run["run_id"],
+            "campaign_id": campaign_id}
+
+
+def recover(out, *, programme_root=None, reason=None):
     """Classify one run and return an action plan. It changes nothing.
 
     A Lab run is create-once. A run that wrote a plan but no summary cannot be
     resumed into the same directory, because the second write would violate the
     one-write rule. The only safe action is a new output directory with the same
     approved plan hash.
+
+    With ``programme_root``, an interrupted attempt is first recorded as
+    ABANDONED in the programme journal. That write is outside the run directory;
+    the run itself is still never edited, resumed or removed here.
     """
     out = Path(out)
     need(out.exists(), "RECOVER_RUN_MISSING")
@@ -199,15 +235,31 @@ def recover(out):
     if base == "ARTIFACT_CHANGED" and not any(
             code.startswith("ARTIFACT_MISSING") for code in refused):
         refused.append("ARTIFACT_CHANGED")
+    programme = None
+    if programme_root is not None:
+        if base == "INTERRUPTED":
+            try:
+                programme = _abandon(out, programme_root, reason)
+            except (LabError, OSError, ValueError, KeyError) as error:
+                refused.append("PROGRAMME_UNKNOWN")
+                programme = {"status": "REFUSED", "reason": str(error)[:200]}
+        else:
+            programme = {"status": "NOT_APPLICABLE", "state": base}
     status = "RECOVERABLE" if safe and not refused else "RECOVERY_REFUSED"
     if base == "COMPLETE" and not refused:
         status = "COMPLETE"
-    return {"schema": SCHEMA, "status": status, "state": row["state"],
-            "run": row["run"], "locks": row["locks"], "verified": row.get("verified"),
-            "reason": row.get("reason"), "safe_actions": safe,
-            "refused": sorted(set(refused)),
-            "note": "This command never deletes, edits or resumes a run.",
-            "authorises": []}
+    result = {"schema": SCHEMA, "status": status, "state": row["state"],
+              "run": row["run"], "locks": row["locks"], "verified": row.get("verified"),
+              "reason": row.get("reason"), "safe_actions": safe,
+              "refused": sorted(set(refused)),
+              "note": "This command never deletes, edits or resumes a run.",
+              "authorises": []}
+    if programme is not None:
+        result["programme"] = programme
+        if programme.get("status") == "ABANDONED":
+            result["note"] = ("The interrupted attempt is recorded as ABANDONED in the "
+                              "programme journal. The run directory is unchanged.")
+    return result
 
 
 def resources(root):

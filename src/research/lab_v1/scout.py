@@ -215,6 +215,10 @@ def plan_lane(batch, lane="FORGE_MEASURE", memory_brief=None):
                             "failure_class": row.get("failure_class"),
                             "measurement_blockers": row.get("measurement_blockers", [])}
                            for row in memory_brief.get("prior_failures", [])[:8]],
+        "prior_evidence": [{"hypothesis_id": row.get("hypothesis_id"),
+                            "stage": row.get("stage"),
+                            "mechanism": row.get("mechanism")}
+                           for row in memory_brief.get("prior_evidence", [])[:8]],
         "recurring_blockers": memory_brief.get("recurring_blockers", [])[:5],
         "unresolved": [row.get("hypothesis_id")
                        for row in memory_brief.get("unresolved_questions", [])[:5]],
@@ -246,8 +250,9 @@ def _check_brief(memory_brief):
          and all(c in "0123456789abcdef" for c in counts), "FORGE_M_BRIEF_HASH")
     from src.research.spec import digest
     body = {key: value for key, value in memory_brief.items() if key != "brief_sha256"}
-    need(digest(body) == counts, "FORGE_M_BRIEF_HASH_MISMATCH")
-    rows = memory_brief.get("prior_failures") or memory_brief.get("closed_mechanisms")
+    need(digest(body) == counts, "MEMORY_BRIEF_MISMATCH:FORGE_M_BRIEF_HASH_MISMATCH")
+    rows = (memory_brief.get("prior_failures") or memory_brief.get("closed_mechanisms")
+            or memory_brief.get("prior_evidence"))
     need(isinstance(rows, list) and rows, "FORGE_M_REQUIRES_MEMORY")
     for row in rows:
         need(isinstance(row, dict) and isinstance(row.get("result_sha256"), str)
@@ -340,7 +345,7 @@ def ingest_critique(cards, reply):
             "cards": len(cards), "authorises": []}
 
 
-def refine_cards(cards, critique, revised, out, *, revision=2):
+def refine_cards(cards, critique, revised, out, *, revision=2, re_review=None):
     """Write one revised card set. Every HARD finding needs a recorded response.
 
     A revised card is a new version. The original card bytes are kept and
@@ -382,7 +387,18 @@ def refine_cards(cards, critique, revised, out, *, revision=2):
                 if field == "measurement":
                     before = json.dumps(before, sort_keys=True)
                     after = json.dumps(after, sort_keys=True)
-                need(before != after, f"REVISED_{index}_CHANGED_WITHOUT_CHANGE:{finding_id}")
+                # Whitespace is not a change. A cosmetic edit cannot satisfy a
+                # HARD finding; the named field must change in substance.
+                import re as _re
+                normalise = lambda value: _re.sub(r"\s+", " ", str(value)).strip()
+                need(normalise(before) != normalise(after),
+                     f"REFINEMENT_COSMETIC:{index}:{finding_id}")
+                if re_review is not None:
+                    reviews = [row for row in re_review if row.get("finding_id") == finding_id]
+                    need(reviews, f"CRITIC_REVIEW_MISSING:{index}:{finding_id}")
+                    verdict = reviews[-1].get("verdict")
+                    need(verdict == "RESOLVED",
+                         f"CRITIC_REVIEW_NOT_RESOLVED:{index}:{finding_id}")
             seen.add(finding_id)
         required = {finding["finding_id"] for finding in by_card.get(index, [])
                     if finding["severity"] == "HARD"}
@@ -397,6 +413,7 @@ def refine_cards(cards, critique, revised, out, *, revision=2):
     directory = Path(out)
     directory.mkdir(parents=True, exist_ok=True)
     value = {"schema": SCHEMA + "_REFINEMENT", "revision": revision, "cards": records,
+             "re_review": list(re_review) if re_review is not None else None,
              "created_at_utc": _now(), "authorises": []}
     path = directory / ("cards-v%d.json" % revision)
     write_once(path, (json.dumps(value, indent=2, sort_keys=True) + "\n").encode("utf-8"))
@@ -405,6 +422,17 @@ def refine_cards(cards, critique, revised, out, *, revision=2):
             "hard_answered": sum(len([f for f in by_card.get(i, []) if f["severity"] == "HARD"])
                                   for i in range(len(cards))),
             "authorises": []}
+
+
+def account_mechanisms(entered, cards, deferred=(), dropped=()):
+    """Every stage-1 mechanism is a card, deferred, or dropped. No silent loss."""
+    need(type(entered) is int and entered >= 0, "MECHANISM_ENTERED")
+    need(isinstance(cards, list) and isinstance(deferred, (list, tuple))
+         and isinstance(dropped, (list, tuple)), "MECHANISM_LISTS")
+    total = len(cards) + len(deferred) + len(dropped)
+    need(total == entered, f"MECHANISM_UNACCOUNTED: entered={entered} recorded={total}")
+    return {"status": "ACCOUNTED", "entered": entered, "cards": len(cards),
+            "deferred": len(deferred), "dropped": len(dropped), "authorises": []}
 
 
 def mechanism_report(cards, prior_cards=(), *, duplicate_threshold=0.8, cluster_threshold=0.55):
@@ -457,14 +485,49 @@ def mechanism_report(cards, prior_cards=(), *, duplicate_threshold=0.8, cluster_
     for index in range(len(cards)):
         groups.setdefault(find(index), []).append(index)
     largest = max((len(value) for value in groups.values()), default=0)
+    # Two cards with the same mechanism schema are the same mechanism even when
+    # their prose differs. A paraphrase is caught here, not by token overlap.
+    schema_groups = {}
+    for index, card in enumerate(cards):
+        mechanism = card.get("mechanism")
+        key = (tuple(sorted(mechanism.items())) if isinstance(mechanism, dict)
+               else " ".join(str(mechanism or "").lower().split()))
+        schema_groups.setdefault(key, []).append(index)
+    schema_duplicates = [indices for indices in schema_groups.values() if len(indices) > 1]
     return {"schema": SCHEMA + "_MECHANISM_REPORT", "cards": len(cards),
             "duplicate_pairs": pairs, "prior_duplicates": prior,
+            "mechanism_schema_duplicates": schema_duplicates,
             "duplicate_rate": round((len({p["left"] for p in pairs} | {p["right"] for p in pairs})
                                      / len(cards)), 6) if cards else 0.0,
             "distinct_clusters": len(groups),
             "largest_cluster_share": round(largest / len(cards), 6) if cards else 0.0,
-            "note": ("Lexical proximity only. Two different labels can share a mechanism and one "
-                     "label can contain distinct mechanisms; a human cluster remains necessary."),
+            "note": ("Lexical proximity plus mechanism-schema equality. Two different labels can "
+                     "share a mechanism and one label can contain distinct mechanisms; a human "
+                     "cluster remains necessary."),
+            "authorises": []}
+
+
+def diversity(cards, *, minimum_classes=3, declared_scope=None):
+    """Check mechanism-class coverage. A class prior is never a filter."""
+    need(isinstance(cards, list) and cards, "DIVERSITY_CARDS")
+    classes = []
+    for card in cards:
+        value = card.get("mechanism_class")
+        if value is None and isinstance(card.get("mechanism"), dict):
+            value = card["mechanism"].get("actor") or card["mechanism"].get("friction")
+        if value is not None:
+            classes.append(str(value))
+    distinct = sorted(set(classes))
+    if not classes:
+        status = "NOT_COMPUTED"
+    elif len(distinct) >= minimum_classes or declared_scope:
+        status = "PASS"
+    else:
+        status = "FAIL"
+    return {"schema": SCHEMA + "_DIVERSITY", "status": status,
+            "classes": distinct, "minimum": minimum_classes,
+            "declared_scope": declared_scope, "cards": len(cards),
+            "note": "Mechanism class is a soft prior. A narrow objective can declare a scope.",
             "authorises": []}
 
 

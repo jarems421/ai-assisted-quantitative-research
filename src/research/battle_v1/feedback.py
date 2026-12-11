@@ -225,16 +225,26 @@ def discrepancy(strategy, board, paper=None, assessment=None, *, pending=0):
             "authorises": []}
 
 
-def jev_record(strategy, feedback, assessment=None, *, pending=0):
+def jev_record(strategy, feedback, assessment=None, *, pending=0, confirmation_status=None):
     """The same evidence in the record shape Jev's deterministic diagnosis reads.
 
     ``intelligence_v1.jev.diagnose`` classifies one stage outcome. This adapter
     supplies a BATTLE record with the fields that diagnosis uses: the recorded
     classification, the evidence hash, a design block and the lesson. It is data
     for that layer; it never states an interpretation of its own.
+
+    S10-F05: a 64-hex confirmation hash is not a status. The caller must supply
+    the status read from the confirmation record. Without it, a strategy that
+    carries a confirmation hash is ``UNVERIFIED``, never ``CONFIRMED``.
     """
     evidence = feedback["evidence"]
     dependency = (assessment or {}).get("dependence") or {}
+    if confirmation_status is None:
+        confirmation = "UNVERIFIED" if strategy.get("confirmation_result_sha256") else "NONE"
+    else:
+        need(confirmation_status in {"CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
+                                     "UNVERIFIED", "NONE"}, "JEV_CONFIRMATION_STATUS")
+        confirmation = confirmation_status
     return {
         "stage": "BATTLE",
         "classification": feedback["classification"],
@@ -250,8 +260,7 @@ def jev_record(strategy, feedback, assessment=None, *, pending=0):
             "target_horizon_days": strategy["horizon"]["length"],
             "embargo_days": 0,
             "pbo": "NOT_APPLICABLE",
-            "confirmation": ("CONFIRMED" if strategy.get("confirmation_result_sha256")
-                             else "NONE"),
+            "confirmation": confirmation,
             "covariance": "IID",
             "time": True,
             "entity": True,

@@ -184,6 +184,46 @@ def selection_family(base_variants, declared_experiments=None):
     return body
 
 
+SELECTION_ACCOUNTING_SCHEMA = "SELECTION_ACCOUNTING_V002"
+
+
+def selection_accounting(base_variants, declared_experiments=None, *, cost_stress_count=0,
+                        tuning_count=0):
+    """One record read by both the candidate and the confirmation.
+
+    S09-F01: the confirmation previously rebuilt its trial count from the ledger
+    and could use the null-estimator approximation. This record fixes one count
+    and one dispersion, over the same distinct base Temper configurations, and
+    is re-derived by ``campaign.status``. It is a second projection of the same
+    family as ``selection_family``; the older record is kept so historical bytes
+    stay reproducible.
+    """
+    family = selection_family(base_variants, declared_experiments)
+    trial_ids = [member["experiment_id"] for member in family["members"]]
+    identity = {"trial_ids": trial_ids,
+                "comparison_families": [member.get("comparison_family")
+                                        for member in family["members"]]}
+    sigma = family["dispersion"].get("sigma_sr_per_period")
+    record = {
+        "schema": SELECTION_ACCOUNTING_SCHEMA,
+        "family": "DECLARED_SELECTION_FAMILY",
+        "family_sha256": hashlib.sha256(canonical(identity)).hexdigest(),
+        "trial_count_method": SELECTION_UNIT,
+        "trial_count": len(trial_ids),
+        "trial_ids": trial_ids,
+        "dispersion": sigma,
+        "dispersion_unit": "PER_PERIOD",
+        "dispersion_method": "SAMPLE_SD_OF_PER_PERIOD_SHARPE",
+        "cost_stress_count": int(cost_stress_count),
+        "tuning_count": int(tuning_count),
+        "members": family["members"],
+        "dispersion_status": family["dispersion"]["status"],
+        "authorises": [],
+    }
+    record["record_sha256"] = hashlib.sha256(canonical(record)).hexdigest()
+    return record
+
+
 def tuning_configurations(experiment):
     tune = experiment.get("tuning") or {}
     grid = tune.get("grid") or {}

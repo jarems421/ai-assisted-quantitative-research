@@ -174,9 +174,12 @@ def ewc_mean(values, *, overlap=0, alpha=DEFAULT_ALPHA):
     resolution = None
     reasons = []
     if n < MINIMUM_CLASSIFICATION_PERIODS:
+        # The short-series refusal comes first: a 30-period trend is both short
+        # and persistent, and the actionable reason is that the test has no
+        # calibrated power there.
         resolution = UNRESOLVED_INSUFFICIENT_PERIODS
         reasons.append(f"DESCRIPTIVE_ONLY:{n}<{MINIMUM_CLASSIFICATION_PERIODS}")
-    if rho_upper >= MAXIMUM_PERSISTENCE:
+    elif rho_upper >= MAXIMUM_PERSISTENCE:
         resolution = UNRESOLVED_HIGH_PERSISTENCE
         reasons.append(f"PERSISTENCE_BOUND:{rho_upper:.4f}>={MAXIMUM_PERSISTENCE}")
     return {

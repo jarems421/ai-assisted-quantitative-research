@@ -16,6 +16,8 @@ from . import jev as J
 from . import knowledge as K
 from . import lifecycle as L
 from . import providers as P
+from . import rating_io as RIO
+from . import smoke as S
 from . import taxonomy as T
 
 
@@ -29,6 +31,13 @@ def _load(path):
         import sys
         return json.loads(sys.stdin.read())
     return json.loads(Path(path).read_text(encoding="utf-8"))
+
+
+def _write(path, value):
+    """Write one CLI output once. The shared writer refuses an overwrite."""
+    from src.research.artifact_v1 import write_json_once
+    write_json_once(Path(path), value)
+    return str(path)
 
 
 def main(argv=None):
@@ -59,6 +68,34 @@ def main(argv=None):
     loop = sub.add_parser("loop-demo", help="run the two-investigation feedback demonstration")
     loop.add_argument("--out", required=True)
     sub.add_parser("check", help="verify the package boundaries and registry")
+    smoke = sub.add_parser("smoke", help="run one provider activation smoke")
+    smoke.add_argument("--routing", required=True, help="PROVIDER_ROUTING_V002 JSON")
+    smoke.add_argument("--role", default="GENERATION")
+    smoke.add_argument("--out", help="create-once smoke receipt path")
+    smoke.add_argument("--reply", help="fixture replies JSON (list or one object)")
+    smoke.add_argument("--replay", help="replay store directory or replay rows JSON")
+    smoke.add_argument("--live", action="store_true", help="guarded live path")
+    smoke.add_argument("--authorisation", help="owner smoke authorisation JSON")
+    rating_sheet = sub.add_parser("rating-sheet", help="write one blinded rating sheet")
+    rating_sheet.add_argument("--cards", required=True, help="cards JSON file or -")
+    rating_sheet.add_argument("--secret", required=True, help="HMAC secret, never written")
+    rating_sheet.add_argument("--out", required=True)
+    rating_ingest = sub.add_parser("rating-ingest", help="validate closed rating rows")
+    rating_ingest.add_argument("--sheet", required=True)
+    rating_ingest.add_argument("--rows", required=True)
+    rating_ingest.add_argument("--arms", required=True)
+    rating_ingest.add_argument("--out", required=True)
+    rating_evaluate = sub.add_parser("rating-evaluate", help="run the ITT rating analysis")
+    rating_evaluate.add_argument("--sheet", required=True)
+    rating_evaluate.add_argument("--rows", required=True)
+    rating_evaluate.add_argument("--assignment", required=True)
+    rating_evaluate.add_argument("--arms", required=True)
+    rating_evaluate.add_argument("--contrasts")
+    rating_evaluate.add_argument("--seed", type=int, default=7)
+    rating_evaluate.add_argument("--permutations", type=int, default=2000)
+    rating_evaluate.add_argument("--out", required=True)
+    rating_report = sub.add_parser("rating-report", help="summarise one stored evaluation")
+    rating_report.add_argument("--evaluation", required=True)
     args = parser.parse_args(argv)
     try:
         if args.command == "taxonomy":
@@ -85,6 +122,36 @@ def main(argv=None):
             return _print(C.design(args.protocol, batches=args.batches))
         if args.command == "loop-demo":
             return _print(C.demo_loop(args.out))
+        if args.command == "smoke":
+            routing_value = _load(args.routing)
+            auth = _load(args.authorisation) if args.authorisation else None
+            replies = S.load_replies(args.reply) if args.reply else None
+            replay = S.load_replay(args.replay) if args.replay else None
+            return _print(S.smoke(routing_value, role=args.role, replies=replies,
+                                  replay=replay, live=args.live,
+                                  authorisation_value=auth, out=args.out))
+        if args.command == "rating-sheet":
+            value = RIO.sheet(_load(args.cards), args.secret)
+            _write(args.out, value)
+            return _print({**value, "out": args.out})
+        if args.command == "rating-ingest":
+            value = RIO.ingest(_load(args.rows), sheet_value=_load(args.sheet),
+                               arms=_load(args.arms))
+            _write(args.out, value)
+            return _print({**value, "out": args.out})
+        if args.command == "rating-evaluate":
+            contrasts = _load(args.contrasts) if args.contrasts else None
+            rows_value = _load(args.rows)
+            if isinstance(rows_value, dict) and isinstance(rows_value.get("rows"), list):
+                rows_value = rows_value["rows"]
+            value = RIO.evaluate(rows_value, sheet_value=_load(args.sheet),
+                                 assignment=_load(args.assignment), arms=_load(args.arms),
+                                 contrasts=contrasts, seed=args.seed,
+                                 permutations=args.permutations)
+            _write(args.out, value)
+            return _print({**value, "out": args.out})
+        if args.command == "rating-report":
+            return _print(RIO.report(_load(args.evaluation)))
         if args.command == "check":
             import src.research.intelligence_v1 as package
             rows = [P.resolve(model_id, as_of=P.VERIFIED_AT) for model_id in sorted(P.MODELS)]

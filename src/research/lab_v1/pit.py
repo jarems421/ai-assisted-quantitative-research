@@ -29,20 +29,38 @@ from . import DATASET_SCHEMA, LabError, need
 from . import quality as Q
 
 SCHEMA = "LAB_DATASET_V002"
+SCHEMA_V003 = "LAB_DATASET_V003"
 SPEC_SCHEMA = "LAB_PIT_SPEC_V001"
+SPEC_SCHEMA_V002 = "LAB_PIT_SPEC_V002"
 POLICIES = ("LAB_PIT_POLICY_V001",)
 FIXTURES = {"SYNTHETIC", "PUBLIC", "LICENSED", "RETROSPECTIVE"}
 KINDS = {"SYNTHETIC_FIXTURE", "PUBLIC_DOCUMENT", "PUBLIC_MARKET", "LICENSED_VENDOR", "UNKNOWN"}
 DELISTING_POLICIES = {"REQUIRE_RETURN", "DECLARED_ABSENT"}
+IMPUTATIONS = {"ZERO", "MARKET", "DECLARED"}
 CLOCKS = {"AVAILABLE_AT", "INGESTED_AT"}
+# The class a fixture can honestly claim. A synthetic panel cannot become a
+# public or licensed panel by editing a label (S05-F03).
+FIXTURE_CLASS = {"SYNTHETIC": "SYNTHETIC", "RETROSPECTIVE": "RETROSPECTIVE",
+                "PUBLIC": "PUBLIC", "LICENSED": "LICENSED_VENDOR"}
+PROVENANCE_CLASSES = set(FIXTURE_CLASS.values())
+RETURN_BASES = {"TOTAL_RETURN", "PRICE_ONLY"}
+LIVE_CLASSES = {"PUBLIC", "LICENSED_VENDOR"}
+PROVENANCE_KEYS = {"fixture_class", "licence_ref", "custody_sha256", "vendor",
+                  "extract_sha256", "terms_sha256"}
 PANEL_COLUMNS = ["date", "entity", "sec_id", "price", "price_adjusted", "return", "signal",
                  "signal_available_at", "delisting_return", "target", "target_realised_at",
                  "available_at"]
+# A V003 panel names the distribution that entered the return and the fiscal
+# period that supplied the signal. V002 panel bytes stay unchanged.
+PANEL_COLUMNS_V003 = ["date", "entity", "sec_id", "price", "price_adjusted", "return",
+                      "distribution", "signal", "signal_available_at", "signal_period_end",
+                      "delisting_return", "target", "target_realised_at", "available_at"]
 PRICE_COLUMNS = ("date", "entity", "sec_id", "price", "available_at", "ingested_at")
 MASTER_COLUMNS = ("entity", "sec_id", "symbol", "valid_from", "valid_to")
 ACTION_COLUMNS = ("entity", "ex_date", "split_ratio")
 DELIST_COLUMNS = ("entity", "delist_date", "delisting_return")
 FUNDAMENTAL_COLUMNS = ("entity", "period_end", "published_at", "vintage", "value")
+DISTRIBUTION_COLUMNS = ("entity", "ex_date", "distribution")
 
 
 def _now():
@@ -85,7 +103,7 @@ def _num(value, places=12):
     return format(value, f".{places}g")
 
 
-def _csv_rows(text, where, required):
+def _csv_rows(text, where, required, allow_empty=False):
     reader = __import__("csv").DictReader(io.StringIO(text))
     header = reader.fieldnames or []
     need(header, f"{where}: header required")
@@ -97,13 +115,39 @@ def _csv_rows(text, where, required):
         if not any((value or "").strip() for value in row.values() if isinstance(value, str)):
             continue
         rows.append((index, row))
-    need(rows, f"{where}: no data rows")
+    if not allow_empty:
+        need(rows, f"{where}: no data rows")
     return header, rows
+
+
+def _is_v3_spec(value):
+    return isinstance(value, dict) and value.get("schema") == SPEC_SCHEMA_V002
+
+
+def _hex(value, where):
+    need(value is None or (isinstance(value, str) and len(value) == 64
+                           and all(char in "0123456789abcdef" for char in value)), where)
+    return value
+
+
+def _provenance_shape(value, fixture):
+    need(isinstance(value, dict), "PROVENANCE_REQUIRED")
+    need(set(value) == PROVENANCE_KEYS, "PROVENANCE_REQUIRED")
+    need(value.get("fixture_class") in PROVENANCE_CLASSES, "PROVENANCE_REQUIRED")
+    if value["fixture_class"] != FIXTURE_CLASS.get(fixture):
+        raise LabError("LIVE_LABEL_REFUSED: a fixture cannot claim another provenance class")
+    for key in ("licence_ref", "vendor"):
+        need(value.get(key) is None or (isinstance(value[key], str) and len(value[key]) <= 500),
+             "PROVENANCE_REQUIRED")
+    for key in ("custody_sha256", "extract_sha256", "terms_sha256"):
+        _hex(value.get(key), f"CUSTODY_HASH:{key}")
+    return value
 
 
 def _spec(value):
     need(isinstance(value, dict), "SPEC_OBJECT")
-    need(value.get("schema") == SPEC_SCHEMA, "SPEC_SCHEMA")
+    need(value.get("schema") in (SPEC_SCHEMA, SPEC_SCHEMA_V002), "SPEC_SCHEMA")
+    v3 = value.get("schema") == SPEC_SCHEMA_V002
     need(isinstance(value.get("dataset_id"), str) and value["dataset_id"], "DATASET_ID")
     need(value.get("fixture") in FIXTURES, "FIXTURE")
     source = value.get("source")
@@ -143,6 +187,19 @@ def _spec(value):
          "KNOWN_DEFECT_TEXT")
     for key in Q.LIMITS:
         need(key in policy, f"QUALITY_LIMIT_MISSING:{key}")
+    if v3:
+        _provenance_shape(value.get("provenance"), value.get("fixture"))
+        need(value.get("return_basis") in RETURN_BASES, "RETURN_BASIS")
+        need(policy.get("adjust_prices", True) is True or value["return_basis"] == "PRICE_ONLY",
+             "PRICE_ADJUSTED_REQUIRED")
+        if policy.get("delisting") == "DECLARED_ABSENT":
+            need(policy.get("delisting_imputation") in IMPUTATIONS, "DELISTING_POLICY")
+        inputs = value.get("inputs") or {}
+        need(isinstance(inputs.get("distributions"), (str, type(None))), "INPUT_DISTRIBUTIONS")
+        if value["return_basis"] == "TOTAL_RETURN":
+            need(bool(inputs.get("distributions")), "RETURN_BASIS:TOTAL_RETURN_NEEDS_DISTRIBUTIONS")
+        else:
+            need(not inputs.get("distributions"), "RETURN_BASIS:PRICE_ONLY_WITH_DISTRIBUTIONS")
     return value
 
 
@@ -206,6 +263,68 @@ def _fundamentals(rows):
     return {key: sorted(events) for key, events in out.items()}
 
 
+def _distributions(rows):
+    """Cash distribution per share by entity and ex-date. Never inferred."""
+    out = {}
+    for index, row in rows:
+        entity = _text(row.get("entity"), f"DIST_ROW_{index}_ENTITY", 80)
+        ex_date = _date(row.get("ex_date"), f"DIST_ROW_{index}_EX_DATE")
+        amount = _float(row.get("distribution"), f"DIST_ROW_{index}_AMOUNT")
+        key = (entity, ex_date)
+        need(key not in out, f"DIST_ROW_{index}_DUPLICATE_KEY")
+        out[key] = amount
+    return out
+
+
+def _provenance(spec, record_raw, record):
+    """Resolve a V003 provenance claim against the custody record.
+
+    The custody record is the evidence. A label alone is refused. The returned
+    block is written into the hashed spec and the manifest, so a later edit of
+    either the record or the label is visible to ``verify``.
+    """
+    provenance = dict(spec["provenance"])
+    fixture_class = provenance["fixture_class"]
+    expected = FIXTURE_CLASS[spec["fixture"]]
+    if fixture_class != expected:
+        raise LabError("LIVE_LABEL_REFUSED: fixture and provenance class differ")
+    if fixture_class != "SYNTHETIC" and spec["source"]["kind"] == "SYNTHETIC_FIXTURE":
+        raise LabError("LIVE_LABEL_REFUSED: synthetic bytes cannot carry a live class")
+    if record_raw is None or record is None:
+        if fixture_class != "SYNTHETIC":
+            raise LabError("PROVENANCE_REQUIRED: a non-synthetic class needs a custody record")
+        if provenance["custody_sha256"] is not None:
+            raise LabError("CUSTODY_HASH: a custody hash has no custody record")
+        return provenance
+    actual = hashlib.sha256(record_raw).hexdigest()
+    if provenance["custody_sha256"] not in (None, actual):
+        raise LabError("CUSTODY_HASH: the declared custody hash does not match the record")
+    provenance["custody_sha256"] = actual
+    if fixture_class == "SYNTHETIC":
+        return provenance
+    vendor = record.get("vendor") or {}
+    licence = record.get("licence") or {}
+    receipt = record.get("receipt") or {}
+    if provenance["vendor"] not in (None, vendor.get("name")):
+        raise LabError("PROVENANCE_REQUIRED: the vendor does not match the custody record")
+    provenance["vendor"] = vendor.get("name")
+    if provenance["licence_ref"] not in (None, licence.get("name")):
+        raise LabError("PROVENANCE_REQUIRED: the licence does not match the custody record")
+    provenance["licence_ref"] = licence.get("name")
+    if provenance["extract_sha256"] not in (None, receipt.get("sha256")):
+        raise LabError("CUSTODY_HASH: the extract hash does not match the receipt")
+    provenance["extract_sha256"] = receipt.get("sha256")
+    terms = licence.get("terms_sha256")
+    if terms not in (None, "UNKNOWN"):
+        if provenance["terms_sha256"] not in (None, terms):
+            raise LabError("CUSTODY_HASH: the terms hash does not match the record")
+        provenance["terms_sha256"] = terms
+    if fixture_class in LIVE_CLASSES:
+        need(provenance["licence_ref"] and provenance["terms_sha256"] not in (None, "UNKNOWN"),
+             "LICENCE_REQUIRED: a live class needs a licence reference and a terms hash")
+    return provenance
+
+
 def _prices(header, rows, columns, spec):
     clock = spec["policy"].get("decision_clock", "INGESTED_AT")
     seen, parsed = {}, []
@@ -232,11 +351,15 @@ def _prices(header, rows, columns, spec):
 
 
 def _inputs(spec):
-    policy = spec["policy"]
-    return {"prices": spec["inputs"]["prices"], "security_master": spec["inputs"]["security_master"],
-            "corporate_actions": spec["inputs"].get("corporate_actions"),
-            "delistings": spec["inputs"].get("delistings"),
-            "fundamentals": spec["inputs"].get("fundamentals")}
+    values = {"prices": spec["inputs"]["prices"], "security_master": spec["inputs"]["security_master"],
+              "corporate_actions": spec["inputs"].get("corporate_actions"),
+              "delistings": spec["inputs"].get("delistings"),
+              "fundamentals": spec["inputs"].get("fundamentals")}
+    # A V002 spec keeps its frozen input set. A distributions key is a V003
+    # input and must not change a V002 build or replay.
+    if spec.get("schema") == SPEC_SCHEMA_V002:
+        values["distributions"] = spec["inputs"].get("distributions")
+    return values
 
 
 def _mapping(spec):
@@ -251,20 +374,30 @@ def _derive(spec, raws):
     """Pure derivation from the spec and the retained input bytes.
 
     ``raws`` maps input name to bytes. No clock, path or environment is read.
+
+    The V002 rule is frozen: a V002 dataset replays byte for byte. A V003 spec
+    uses the corrected as-of selection, listing-window missingness, a declared
+    return basis and the delisting return in the forward return.
     """
     spec = _spec(spec)
+    v3 = spec["schema"] == SPEC_SCHEMA_V002
+    total_return = v3 and spec.get("return_basis") == "TOTAL_RETURN"
     columns = _mapping(spec)
-    keep = set(PRICE_COLUMNS) | set(MASTER_COLUMNS) | set(ACTION_COLUMNS) | set(DELIST_COLUMNS) | set(FUNDAMENTAL_COLUMNS)
+    keep = (set(PRICE_COLUMNS) | set(MASTER_COLUMNS) | set(ACTION_COLUMNS) | set(DELIST_COLUMNS)
+            | set(FUNDAMENTAL_COLUMNS) | set(DISTRIBUTION_COLUMNS))
     required = {
         "prices": tuple(columns[key] for key in ("date", "entity", "sec_id", "price",
                                                 "available_at", "ingested_at")),
         "security_master": MASTER_COLUMNS, "corporate_actions": ACTION_COLUMNS,
         "delistings": DELIST_COLUMNS, "fundamentals": FUNDAMENTAL_COLUMNS,
     }
+    if v3:
+        required["distributions"] = DISTRIBUTION_COLUMNS
     ignored = {}
-    def table(name):
+    def table(name, allow_empty=False):
         need(name in raws, f"INPUT_MISSING:{name}")
-        header, rows = _csv_rows(raws[name].decode("utf-8-sig"), name.upper(), required[name])
+        header, rows = _csv_rows(raws[name].decode("utf-8-sig"), name.upper(), required[name],
+                                 allow_empty=allow_empty)
         extra = sorted(set(header) - keep - set(required[name]))
         if extra:
             ignored[name] = extra
@@ -274,6 +407,8 @@ def _derive(spec, raws):
     actions = _actions(*table("corporate_actions")) if "corporate_actions" in raws else {}
     delistings = _delistings(table("delistings")[1]) if "delistings" in raws else {}
     fundamentals = _fundamentals(table("fundamentals")[1]) if "fundamentals" in raws else {}
+    distributions = (_distributions(table("distributions", allow_empty=True)[1])
+                     if v3 and "distributions" in raws else {})
     prices, clock = _prices(*table("prices"), columns, spec)
     policy = spec["policy"]
     lag = timedelta(days=policy.get("feature_lag_days", 1))
@@ -319,29 +454,57 @@ def _derive(spec, raws):
                 pointer += 1
             factor = cumulative / total if adjust else 1.0
             adjusted_series.append(row["price"] * factor)
+        # A total-return index compounds each distribution. V002 has no such
+        # input; its index is the adjusted price itself, so its bytes do not move.
+        index_series = [adjusted_series[0]]
+        for position in range(1, len(series)):
+            cash = distributions.get((entity, series[position]["date"]), 0.0)
+            index_series.append(index_series[-1] * (adjusted_series[position] + cash)
+                                / adjusted_series[position - 1])
+        delisted = entity in delistings and delistings[entity][0] <= panel_last
+        last_index = len(series) - 1
         for index, row in enumerate(series):
             when = row["date"]
             adjusted = adjusted_series[index]
-            ret = "" if index == 0 else _num(adjusted / adjusted_series[index - 1] - 1.0)
+            cash = distributions.get((entity, when), 0.0) if total_return else 0.0
+            ret = "" if index == 0 else _num(index_series[index] / index_series[index - 1] - 1.0)
+            if v3 and delisted and index == last_index and index > 0:
+                # The last observed close is followed by the delisting payoff.
+                # The forward return from the previous close includes it.
+                base_return = index_series[index] / index_series[index - 1] - 1.0
+                ret = _num((1.0 + base_return) * (1.0 + delistings[entity][1]) - 1.0)
             target, realised = "", ""
             if index + horizon < len(series):
                 target_row = series[index + horizon]
-                target = _num(adjusted_series[index + horizon] / adjusted - 1.0)
-                # The target is realised only when the price that defines it was
-                # available under the declared decision clock. A later ingestion
-                # cannot be moved back to the target date.
-                target_clock = (target_row["ingested_at"] if clock == "INGESTED_AT"
-                                else target_row["available_at"])
-                realised = max(target_row["date"], target_row["available_at"], target_clock)
-            signal, signal_at = "", ""
+                if v3 and delisted and index + horizon == last_index:
+                    target = _num(index_series[last_index] * (1.0 + delistings[entity][1])
+                                  / index_series[index] - 1.0)
+                    realised = delistings[entity][0]
+                else:
+                    target = _num(index_series[index + horizon] / index_series[index] - 1.0)
+                    # The target is realised only when the price that defines it was
+                    # available under the declared decision clock. A later ingestion
+                    # cannot be moved back to the target date.
+                    target_clock = (target_row["ingested_at"] if clock == "INGESTED_AT"
+                                    else target_row["available_at"])
+                    realised = max(target_row["date"], target_row["available_at"], target_clock)
+            signal, signal_at, signal_period = "", "", ""
             decision = date.fromisoformat(when) - lag
+            candidates = [item for item in fund_by_entity.get(entity, [])
+                          if date.fromisoformat(item[0]) <= decision]
             best = None
-            for published, vintage, value, _period in fund_by_entity.get(entity, []):
-                if date.fromisoformat(published) <= decision:
-                    if best is None or (published, vintage) > (best[0], best[1]):
-                        best = (published, vintage, value)
+            if candidates:
+                if v3:
+                    # Latest fiscal period first, then the latest vintage of that
+                    # period. A restatement of an older period cannot override a
+                    # newer period (S05-F02).
+                    latest_period = max(item[3] for item in candidates)
+                    pool = [item for item in candidates if item[3] == latest_period]
+                    best = max(pool, key=lambda item: (item[0], item[1]))
+                else:
+                    best = max(candidates, key=lambda item: (item[0], item[1]))
             if best is not None:
-                signal, signal_at = _num(best[2]), best[0]
+                signal, signal_at, signal_period = _num(best[2]), best[0], best[3]
             clock_value = row["ingested_at"] if clock == "INGESTED_AT" else row["available_at"]
             row_available = max(row["available_at"], clock_value,
                                 signal_at or row["available_at"])
@@ -350,16 +513,19 @@ def _derive(spec, raws):
             # entity and an unexplained disappearance stay blank: filling 0 would
             # recreate the exact Shumway bias the gate reports.
             delisting = ""
-            if (index == len(series) - 1 and entity in delistings
-                    and delistings[entity][0] <= panel_last):
+            if index == last_index and delisted:
                 delisting = _num(delistings[entity][1])
-            rows_out.append({
+            item = {
                 "date": when, "entity": entity, "sec_id": row["sec_id"],
                 "price": _num(row["price"], 10), "price_adjusted": _num(adjusted, 10),
                 "return": ret, "signal": signal, "signal_available_at": signal_at,
                 "delisting_return": delisting, "target": target,
                 "target_realised_at": realised, "available_at": row_available,
-            })
+            }
+            if v3:
+                item["distribution"] = _num(cash, 10) if cash else ""
+                item["signal_period_end"] = signal_period
+            rows_out.append(item)
     need(rows_out, "PANEL_EMPTY")
     rows_out.sort(key=lambda item: (item["date"], item["entity"]))
 
@@ -373,13 +539,26 @@ def _derive(spec, raws):
         "link_windows": windows, "restatements": restatements,
         "custody_sha256": (spec.get("custody") or {}).get("record_sha256"),
         "delisting_policy": policy.get("delisting", "REQUIRE_RETURN"),
+        "delisting_imputation": policy.get("delisting_imputation"),
+        "schema_version": spec["schema"],
+        "missingness_basis": "LISTING_WINDOW" if v3 else "GLOBAL_GRID",
+        "return_basis": spec.get("return_basis"),
+        "feature_lag_days": policy.get("feature_lag_days", 1),
+        "fundamentals": ({entity: [{"published_at": published, "period_end": period_end,
+                                    "vintage": vintage, "value": value}
+                                   for published, vintage, value, period_end in items]
+                         for entity, items in fund_by_entity.items()} if v3 else {}),
     }
-    report = Q.evaluate(rows_out, {"date": "date", "entity": "entity", "price": "price",
-                                   "available_at": "available_at", "return": "return",
-                                   "sec_id": "sec_id", "signal": "signal", "target": "target"},
-                        policy, context)
+    quality_columns = {"date": "date", "entity": "entity", "price": "price",
+                       "available_at": "available_at", "return": "return",
+                       "sec_id": "sec_id", "signal": "signal", "target": "target"}
+    if v3:
+        quality_columns["signal_period_end"] = "signal_period_end"
+        quality_columns["distribution"] = "distribution"
+    report = Q.evaluate(rows_out, quality_columns, policy, context)
     buffer = io.StringIO()
-    writer = csv.DictWriter(buffer, fieldnames=PANEL_COLUMNS, lineterminator="\n")
+    writer = csv.DictWriter(buffer, fieldnames=PANEL_COLUMNS_V003 if v3 else PANEL_COLUMNS,
+                            lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows_out)
     panel = buffer.getvalue().encode("utf-8")
@@ -388,6 +567,7 @@ def _derive(spec, raws):
         "range": {"start": min(dates), "end": max(dates)},
         "restated_periods": len(restatements), "delisted_entities": len(delistings),
         "vintages": sum(len(versions) for versions in fundamentals.values()),
+        "distribution_rows": len(distributions),
         "ignored_columns": ignored,
     }
     return panel, json.dumps(report, indent=2, sort_keys=True, allow_nan=False).encode() + b"\n", facts
@@ -408,12 +588,13 @@ def build(spec_path, out_dir):
     """Write one panel, one quality report and one manifest. Create-once."""
     spec_path, out_dir = Path(spec_path), Path(out_dir)
     spec = _spec(read_json(spec_path))
+    v3 = spec["schema"] == SPEC_SCHEMA_V002
     need(not out_dir.exists(), "OUTPUT_EXISTS")
     custody = spec.get("custody") or {}
     custody_path = (spec_path.parent / custody["record"]).resolve() if custody.get("record") else None
     need(spec["source"]["kind"] != "LICENSED_VENDOR" or custody_path is not None,
          "LICENSED_VENDOR_CUSTODY_RECORD")
-    record_raw = None
+    record_raw, record = None, None
     if custody_path is not None:
         from src.research.quarry_v1 import dataset_custody as DC
         record_raw = custody_path.read_bytes()
@@ -426,7 +607,11 @@ def build(spec_path, out_dir):
                            "record_sha256": hashlib.sha256(record_raw).hexdigest()}
     else:
         spec.pop("custody", None)
+    if v3:
+        spec["provenance"] = _provenance(spec, record_raw, record)
     raws = _read_inputs(spec, spec_path.parent)
+    if v3 and spec["return_basis"] == "TOTAL_RETURN":
+        need("distributions" in raws, "RETURN_BASIS:TOTAL_RETURN_NEEDS_DISTRIBUTIONS")
     panel, quality, facts = _derive(spec, raws)
     out_dir.mkdir(parents=True, exist_ok=False)
     (out_dir / "inputs").mkdir()
@@ -438,7 +623,7 @@ def build(spec_path, out_dir):
     write_once(out_dir / "panel.csv", panel)
     write_once(out_dir / "quality.json", quality)
     manifest = {
-        "schema": SCHEMA, "dataset_id": spec["dataset_id"],
+        "schema": SCHEMA_V003 if v3 else SCHEMA, "dataset_id": spec["dataset_id"],
         "version": _text(str(spec.get("version", "001")), "VERSION", 40),
         "fixture": spec["fixture"], "source": spec["source"],
         "licence": spec["source"]["licence"], "columns": spec["columns"],
@@ -454,11 +639,14 @@ def build(spec_path, out_dir):
         "custody": ({"custody_id": spec["custody"]["custody_id"],
                      "record_sha256": spec["custody"]["record_sha256"]}
                     if custody_path is not None else None),
-        "builder": {"name": "lab_v1.pit", "version": "001",
+        "builder": {"name": "lab_v1.pit", "version": "002" if v3 else "001",
                     "rule": "AS_OF_JOIN_ADJUST_AND_VERIFY_ONLY"},
         "deterministic": True, "known_defects": spec["known_defects"],
         "scope": "PANEL", "created_at_utc": _now(), "authorises": [],
     }
+    if v3:
+        manifest["provenance"] = spec["provenance"]
+        manifest["return_basis"] = spec["return_basis"]
     write_json_once(out_dir / "manifest.json", manifest)
     verify(out_dir / "manifest.json")
     return manifest, out_dir / "manifest.json"
@@ -466,7 +654,27 @@ def build(spec_path, out_dir):
 
 def _schema(value):
     need(isinstance(value, dict), "MANIFEST_OBJECT")
-    need(value.get("schema") == SCHEMA, "MANIFEST_SCHEMA")
+    need(value.get("schema") in (SCHEMA, SCHEMA_V003), "MANIFEST_SCHEMA")
+
+
+def require_return_panel(manifest_path):
+    """Refuse a panel that has no adjusted price for a return study.
+
+    A raw-price-only legacy panel is not a return panel, even if its bytes
+    verify. News of this refusal belongs to the consumer; it never edits the
+    panel.
+    """
+    manifest_path = Path(manifest_path)
+    manifest = read_json(manifest_path)
+    need(isinstance(manifest, dict) and manifest.get("panel"), "MANIFEST_OBJECT")
+    panel_path = manifest_path.parent / manifest["panel"]
+    need(panel_path.is_file(), "PANEL_MISSING")
+    with panel_path.open("r", encoding="utf-8") as handle:
+        header = handle.readline().strip().split(",")
+    need("price_adjusted" in header, "PRICE_ADJUSTED_REQUIRED")
+    return {"status": "RETURN_READY", "schema": manifest.get("schema"),
+            "return_basis": manifest.get("return_basis", "PRICE_ONLY"),
+            "columns": header, "authorises": []}
 
 
 def verify(manifest_path):
@@ -499,6 +707,11 @@ def verify(manifest_path):
     need(manifest["policy"] == spec["policy"], "MANIFEST_POLICY_CHANGED")
     need(manifest["known_defects"] == spec["known_defects"], "MANIFEST_DEFECTS_CHANGED")
     need(manifest["version"] == str(spec.get("version", "001")), "MANIFEST_VERSION_CHANGED")
+    if manifest.get("schema") == SCHEMA_V003:
+        need(manifest.get("provenance") == spec.get("provenance"),
+             "MANIFEST_PROVENANCE_CHANGED")
+        need(manifest.get("return_basis") == spec.get("return_basis"),
+             "MANIFEST_RETURN_BASIS_CHANGED")
     raws = {}
     for name, expected in manifest["inputs"].items():
         path = root / "inputs" / name
@@ -524,12 +737,16 @@ def verify(manifest_path):
             need(record_file.is_file(), "CUSTODY_RECORD_MISSING")
             need(hash_file(record_file) == manifest["custody"]["record_sha256"],
                  "CUSTODY_RECORD_CHANGED")
-        return {"status": "VERIFIED", "schema": SCHEMA, "scope": "SLICE",
+        base = {"status": "VERIFIED", "schema": manifest["schema"], "scope": "SLICE",
                 "dataset_id": manifest["dataset_id"], "sha256": manifest["sha256"],
                 "rows": manifest["rows"], "entities": manifest["entities"],
                 "range": manifest["range"], "fixture": manifest["fixture"],
                 "quality_status": "NOT_COMPUTED", "parent_sha256": parent.get("sha256"),
                 "deterministic": True, "authorises": []}
+        if manifest.get("schema") == SCHEMA_V003:
+            base["return_basis"] = manifest.get("return_basis")
+            base["provenance_class"] = (manifest.get("provenance") or {}).get("fixture_class")
+        return base
     panel, quality, facts = _derive(spec, raws)
     need(panel == panel_path.read_bytes(), "PANEL_REDERIVATION_MISMATCH")
     need(quality == quality_path.read_bytes(), "QUALITY_REDERIVATION_MISMATCH")
@@ -546,13 +763,18 @@ def verify(manifest_path):
         need(record_root.is_file(), "CUSTODY_RECORD_MISSING")
         need(hash_file(record_root) == manifest["custody"]["record_sha256"],
              "CUSTODY_RECORD_CHANGED")
-    return {"status": "VERIFIED", "schema": SCHEMA, "scope": "PANEL",
-            "dataset_id": manifest["dataset_id"], "sha256": manifest["sha256"],
-            "rows": facts["rows"], "entities": facts["entities"], "range": facts["range"],
-            "fixture": manifest["fixture"], "quality_status": report["status"],
-            "quality_sha256": manifest["quality_sha256"],
-            "gates": {gate["id"]: gate["status"] for gate in report["gates"]},
-            "deterministic": True, "authorises": []}
+    result = {"status": "VERIFIED", "schema": manifest["schema"], "scope": "PANEL",
+              "dataset_id": manifest["dataset_id"], "sha256": manifest["sha256"],
+              "rows": facts["rows"], "entities": facts["entities"], "range": facts["range"],
+              "fixture": manifest["fixture"], "quality_status": report["status"],
+              "quality_sha256": manifest["quality_sha256"],
+              "gates": {gate["id"]: gate["status"] for gate in report["gates"]},
+              "deterministic": True, "authorises": []}
+    if manifest.get("schema") == SCHEMA_V003:
+        result["return_basis"] = manifest.get("return_basis")
+        result["provenance_class"] = (manifest.get("provenance") or {}).get("fixture_class")
+        result["custody_sha256"] = (manifest.get("provenance") or {}).get("custody_sha256")
+    return result
 
 
 def _slice_bytes(parent, parent_root, start, end):
@@ -628,4 +850,6 @@ def slice_panel(manifest_path, start, end, out_dir):
     return child, out_dir / "manifest.json"
 
 
-__all__ = ["SCHEMA", "SPEC_SCHEMA", "build", "verify", "slice_panel", "PANEL_COLUMNS"]
+__all__ = ["SCHEMA", "SCHEMA_V003", "SPEC_SCHEMA", "SPEC_SCHEMA_V002",
+           "build", "verify", "slice_panel", "require_return_panel", "PANEL_COLUMNS",
+           "PANEL_COLUMNS_V003"]

@@ -17,14 +17,51 @@ campaign decision. Every output carries ``authorises: []`` and
 """
 from __future__ import annotations
 
+import json
+
 from src.research.spec import digest
+from src.research.lab_v1 import contracts_v003 as CT
 
 from . import IntelligenceError, need
+from . import disclosure as DISC
 from . import taxonomy as T
 
 SCHEMA = "JEV_RESEARCH_DIAGNOSIS_V002"
 ADVISORY_SCHEMA = "JEV_ADVISORY_RESPONSE_V001"
+REQUEST_SCHEMA = "ADVISORY_REQUEST_V002"
+RESPONSE_SCHEMA = "ADVISORY_RESPONSE_V002"
+RUN_SCHEMA = "JEV_ADVISORY_RUN_V001"
+# The legacy TypeSafe navigation client is historical. This layer never reads
+# its credential variable and never dispatches through that client.
+LEGACY_PROVIDER_STATUS = "HISTORICAL"
 CONSUMERS = ("CAMPAIGN_REPORT", "SCOUT_BRIEF", "OWNER_REVIEW_QUEUE", "MEMORY_UPDATE_PROPOSAL")
+ALLOWED_CLAIMS = [
+    "an alternative explanation consistent with the recorded evidence",
+    "a limitation visible in the recorded design fields",
+    "a bounded follow-up that would separate two explanations",
+]
+FORBIDDEN_CLAIMS = [
+    "a new deterministic classification",
+    "a changed outcome_class or failure_class",
+    "a confirmation, campaign or spend authority",
+    "a claim not linked to a recorded evidence hash",
+]
+_RESPONSE_PROPERTIES = {
+    "interpretation": {"type": "string"},
+    "competing_explanations": {"type": "array", "items": {"type": "string"}},
+    "evidence_refs": {"type": "array", "items": {"type": "string"}},
+    "confidence": {"type": "string", "enum": ["LOW", "MEDIUM", "HIGH", "UNKNOWN"]},
+    "limitations": {"type": "array", "items": {"type": "string"}},
+    "suggested_follow_ups": {"type": "array", "items": {"type": "string"}},
+    "advisory_only": {"type": "boolean"},
+    "payload_sha256": {"type": "string"},
+}
+RESPONSE_OUTPUT_SCHEMA = {
+    "type": "object", "properties": _RESPONSE_PROPERTIES,
+    "required": ["interpretation", "competing_explanations", "evidence_refs",
+                 "confidence", "limitations", "suggested_follow_ups", "advisory_only"],
+    "additionalProperties": False,
+}
 
 
 def _valid_hash(value):
@@ -345,26 +382,151 @@ def compare(rows, human_labels):
             "authorises": []}
 
 
-def prepare_advisory_request(diagnosis):
-    """Build a payload a future provider adapter may send. It calls nothing."""
-    need(isinstance(diagnosis, dict) and diagnosis.get("diagnosis_sha256"), "JEV_DIAGNOSIS")
-    payload = {"schema": ADVISORY_SCHEMA,
-               "diagnosis_sha256": diagnosis["diagnosis_sha256"],
-               "question": ("Which competing interpretation is most consistent with the recorded "
-                            "evidence, and which evidence would separate it?"),
-               "context": {"failure": diagnosis["failure"],
-                           "design_weaknesses": diagnosis["design_weaknesses"],
-                           "follow_ups": diagnosis["follow_ups"],
-                           "evidence": diagnosis["evidence"]},
-               "provider_activation": False, "model": "NOT_SELECTED",
-               "advisory_only": True, "authorises": []}
+def advisory_request(diagnosis):
+    """Build one ADVISORY_REQUEST_V002. It calls nothing.
+
+    The diagnosis fields below are stored memory and recorded evidence. They
+    enter the request inside an ``UNTRUSTED_MEMORY`` wrapper: a record cannot
+    become an instruction to the interpreting model.
+    """
+    need(isinstance(diagnosis, dict) and diagnosis.get("status") == "DIAGNOSED",
+         "JEV_DIAGNOSIS")
+    need(isinstance(diagnosis.get("diagnosis_sha256"), str), "JEV_DIAGNOSIS_HASH")
+    evidence = [row["sha256"] for row in diagnosis.get("evidence", [])
+                if isinstance(row, dict) and _valid_hash(row.get("sha256"))]
+    need(evidence, "JEV_EVIDENCE_MISSING")
+    context = {"failure": diagnosis["failure"],
+               "design_weaknesses": diagnosis["design_weaknesses"],
+               "follow_ups": diagnosis["follow_ups"],
+               "evidence": diagnosis["evidence"]}
+    payload = {
+        "schema": REQUEST_SCHEMA,
+        "record_sha256": diagnosis["diagnosis_sha256"],
+        "evidence_refs": evidence,
+        "question": ("Which competing interpretation is most consistent with the recorded "
+                     "evidence, and which evidence would separate it?"),
+        "allowed_claims": list(ALLOWED_CLAIMS),
+        "forbidden_claims": list(FORBIDDEN_CLAIMS),
+        "output_schema": json.loads(json.dumps(RESPONSE_OUTPUT_SCHEMA)),
+        "context": context,
+        "context_untrusted": DISC.wrap_untrusted(
+            json.dumps(context, sort_keys=True, default=str), "UNTRUSTED_MEMORY"),
+        "untrusted_rule": DISC.RULE,
+        "provider_activation": False, "model": "NOT_SELECTED",
+        "advisory_only": True, "authorises": [],
+    }
+    CT.validate(REQUEST_SCHEMA, payload)
     payload["payload_sha256"] = digest(payload)
     return payload
 
 
+def prepare_advisory_request(diagnosis):
+    """Backward-compatible name for the one V002 request shape."""
+    return advisory_request(diagnosis)
+
+
+def advisory_prompt(request):
+    """One provider prompt. Recorded data is wrapped and never becomes a rule."""
+    need(isinstance(request, dict) and request.get("schema") == REQUEST_SCHEMA,
+         "JEV_REQUEST_SCHEMA")
+    body = {"question": request["question"],
+            "allowed_claims": request["allowed_claims"],
+            "forbidden_claims": request["forbidden_claims"],
+            "output_schema": request["output_schema"],
+            "record": request["context"]}
+    return ("Interpret the recorded research outcome. Return strict JSON matching the output "
+            "schema. Do not classify the outcome, do not change a failure class, do not claim "
+            "authority, and cite only the supplied evidence hashes.\n"
+            + DISC.wrap_untrusted(json.dumps(body, sort_keys=True, default=str),
+                                  "UNTRUSTED_MEMORY")
+            + "\n" + DISC.RULE)
+
+
+def import_advisory_v2(reply, request):
+    """Validate one ADVISORY_RESPONSE_V002 against its request.
+
+    The deterministic classification is read-only. A reply that restates it, a
+    fabricated evidence ref, a false advisory flag or an authority claim is a
+    classified refusal.
+    """
+    need(isinstance(request, dict) and request.get("schema") == REQUEST_SCHEMA,
+         "JEV_REQUEST_SCHEMA")
+    need(isinstance(reply, dict), "JEV_SCHEMA:reply")
+    DISC.guard_model_reply(reply)
+    need(reply.get("advisory_only") is True, "JEV_ADVISORY_ONLY")
+    for key in ("classification", "primary_failure_class", "failure_class",
+                "mechanism_status", "outcome_class"):
+        need(key not in reply, f"JEV_CLASSIFICATION_CHANGE:{key}")
+    # A closed reply schema: an unknown field is refused, never dropped. A
+    # dropped field is how a weakened confirmation or a false headline would
+    # enter the record without a trace.
+    allowed = {"schema", "interpretation", "competing_explanations", "evidence_refs",
+               "confidence", "limitations", "suggested_follow_ups", "advisory_only",
+               "payload_sha256", "record_sha256", "authorises"}
+    extra = sorted(set(reply) - allowed)
+    need(not extra, "JEV_SCHEMA:unknown_fields:" + ",".join(extra))
+    need(not reply.get("authorises") and not reply.get("authority"), "JEV_AUTHORITY")
+    if reply.get("payload_sha256") is not None:
+        need(reply["payload_sha256"] == request.get("payload_sha256"),
+             "JEV_SCHEMA:payload_sha256")
+    refs = reply.get("evidence_refs")
+    need(isinstance(refs, list) and all(isinstance(ref, str) for ref in refs),
+         "JEV_SCHEMA:evidence_refs")
+    known = set(request["evidence_refs"])
+    unknown = sorted(ref for ref in refs if ref not in known)
+    need(not unknown, "JEV_EVIDENCE_UNKNOWN:" + ",".join(unknown[:3]))
+    interpretation = reply.get("interpretation")
+    need(isinstance(interpretation, str) and interpretation.strip(),
+         "JEV_SCHEMA:interpretation")
+    for field in ("competing_explanations", "limitations", "suggested_follow_ups"):
+        value = reply.get(field)
+        need(isinstance(value, list) and all(isinstance(item, str) for item in value),
+             f"JEV_SCHEMA:{field}")
+    confidence = str(reply.get("confidence") or "UNKNOWN").upper()
+    need(confidence in {"LOW", "MEDIUM", "HIGH", "UNKNOWN"}, "JEV_SCHEMA:confidence")
+    body = {
+        "schema": RESPONSE_SCHEMA,
+        "interpretation": interpretation.strip()[:8000],
+        "competing_explanations": [item[:2000] for item in reply["competing_explanations"]],
+        "evidence_refs": list(dict.fromkeys(refs)),
+        "confidence": confidence,
+        "limitations": [item[:2000] for item in reply["limitations"]],
+        "suggested_follow_ups": [item[:2000] for item in reply["suggested_follow_ups"]],
+        "advisory_only": True,
+        "payload_sha256": request.get("payload_sha256"),
+        "record_sha256": request["record_sha256"],
+        "authorises": [],
+    }
+    CT.validate(RESPONSE_SCHEMA, body)
+    return {**body, "status": "ADVISORY_ONLY_NOT_EVIDENCE",
+            "scientific_conclusion_changed": False,
+            "note": "Never append this to Armoury as a fact or a human judgment."}
+
+
+def run_advisory(diagnosis, providers):
+    """Run one advisory request through the V002 provider layer.
+
+    ``providers`` is a ProviderSet with an authorised JEV_INTERPRETATION route.
+    The reply is validated as ADVISORY_RESPONSE_V002 and never becomes evidence.
+    """
+    need(hasattr(providers, "complete"), "JEV_NOT_AUTHORISED")
+    request = advisory_request(diagnosis)
+    reply = providers.complete(advisory_prompt(request), role="JEV_INTERPRETATION")
+    response = import_advisory_v2(reply, request)
+    return {"schema": RUN_SCHEMA, "status": response["status"],
+            "request_sha256": digest(request), "response_sha256": digest(response),
+            "response": response,
+            "provider_records": list(getattr(providers, "records", [])),
+            "advisory_only": True, "scientific_conclusion_changed": False,
+            "authorises": []}
+
+
 def import_advisory(reply, payload):
-    """Validate an advisory reply. It stays advisory and is never a record."""
+    """Validate a legacy claim-shaped advisory reply. It is never a record."""
     need(isinstance(reply, dict) and reply.get("advisory_only") is True, "JEV_ADVISORY_FLAG")
+    # A reply is data. A tool request, a schema override or a model path is a
+    # classified refusal, never an action.
+    DISC.guard_model_reply(reply)
     need(isinstance(payload, dict) and reply.get("payload_sha256") == payload.get("payload_sha256"),
          "JEV_ADVISORY_PAYLOAD")
     claims = reply.get("claims", [])

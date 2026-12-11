@@ -42,6 +42,21 @@ from . import dataset as D
 SCHEMA = "LAB_REPRODUCIBILITY_V001"
 CLASSES = ("IDENTICAL", "RUNTIME_METADATA_ONLY", "BINDINGS_ONLY", "DIFFERS",
            "ONLY_LEFT", "ONLY_RIGHT")
+# A reproduction must know which campaign summaries it can verify. V002 is
+# retained for replay; V003 is current. An unknown summary schema is a failure,
+# never a file that is silently skipped.
+CAMPAIGN_SUMMARY_SCHEMAS = {
+    "LAB_CAMPAIGN_SUMMARY_V002": ("campaign_id", "plan_sha256", "status", "dataset",
+                                  "experiments", "candidates", "confirmation", "pbo",
+                                  "budget", "ledger"),
+    "LAB_CAMPAIGN_SUMMARY_V003": ("campaign_id", "plan_sha256", "status", "dataset",
+                                  "experiments", "candidates", "confirmation", "pbo",
+                                  "budget", "ledger", "selection_family_trials",
+                                  "trial_accounting", "target_semantics"),
+}
+# The only runtime keys a new artifact may carry. Historical artifacts use the
+# wider VOLATILE_KEYS set below; a strict comparison names this set explicitly.
+RUNTIME_KEYS = ("written_at", "elapsed_s", "host", "pid")
 # Fields written by the wall clock or the host. A result may not depend on them
 # for its meaning. A new volatile field must be added here with a reason.
 # Fields written by the wall clock or the host. A result may not depend on them
@@ -96,7 +111,7 @@ def _locate(text, patterns):
     return text
 
 
-def _project(value, level, patterns=()):
+def _project(value, level, patterns=(), volatile=VOLATILE_KEYS):
     """Drop volatile keys (level 1), raw-byte bindings (level 2), and locate paths.
 
     The tree root is replaced by ``<TREE>`` at every level. A resolved stage plan
@@ -106,15 +121,16 @@ def _project(value, level, patterns=()):
     """
     if isinstance(value, dict):
         out = {}
+        paired = isinstance(value.get("path"), str) and isinstance(value.get("sha256"), str)
         for key in sorted(value):
-            if key in VOLATILE_KEYS:
+            if key in volatile:
                 continue
-            if level >= 2 and _is_binding(key):
+            if level >= 2 and (_is_binding(key) or (key == "sha256" and paired)):
                 continue
-            out[key] = _project(value[key], level, patterns)
+            out[key] = _project(value[key], level, patterns, volatile)
         return out
     if isinstance(value, list):
-        return [_project(item, level, patterns) for item in value]
+        return [_project(item, level, patterns, volatile) for item in value]
     if isinstance(value, str):
         text = _locate(value, patterns)
         if level >= 2 and HEX_DIGEST.fullmatch(text):
@@ -154,13 +170,21 @@ def _render_text(text, level, patterns):
     return _locate(text, patterns)
 
 
-def _canonical_digest(value, level, patterns=()):
-    body = json.dumps(_project(value, level, patterns), sort_keys=True,
+def _canonical_digest(value, level, patterns=(), volatile=VOLATILE_KEYS):
+    body = json.dumps(_project(value, level, patterns, volatile), sort_keys=True,
                       separators=(",", ":"), allow_nan=False).encode("utf-8")
     return hashlib.sha256(body).hexdigest()
 
 
-def digest_file(path, root=None):
+def runtime_policy(keys):
+    """Return a strict runtime-field whitelist, or refuse an undeclared key."""
+    keys = tuple(keys)
+    unknown = sorted({key for key in keys if key not in RUNTIME_KEYS})
+    need(not unknown, "REPRO_RUNTIME_FIELD: " + ",".join(unknown))
+    return keys
+
+
+def digest_file(path, root=None, volatile=VOLATILE_KEYS):
     """Return the three digests of one artifact. Structured files can relax."""
     path = Path(path)
     patterns = _root_patterns(root)
@@ -174,9 +198,9 @@ def digest_file(path, root=None):
                           "structured": False})
             return entry
         entry["structured"] = True
-        entry["canonical_sha256"] = _canonical_digest(value, 1, patterns)
-        entry["binding_sha256"] = _canonical_digest(value, 2, patterns)
-        entry["substantive_fields"] = _leaves(_project(value, 2, patterns))
+        entry["canonical_sha256"] = _canonical_digest(value, 1, patterns, volatile)
+        entry["binding_sha256"] = _canonical_digest(value, 2, patterns, volatile)
+        entry["substantive_fields"] = _leaves(_project(value, 2, patterns, volatile))
     elif path.suffix in (".md", ".txt"):
         text = raw.decode("utf-8", errors="replace")
         entry["structured"] = True
@@ -191,14 +215,14 @@ def digest_file(path, root=None):
     return entry
 
 
-def scan(root):
+def scan(root, volatile=VOLATILE_KEYS):
     """Describe every file in one tree. Deterministic; no clock; no absolute path."""
     root = Path(root)
     need(root.is_dir(), "REPRO_ROOT")
     files = {}
     for path in sorted(p for p in root.rglob("*") if p.is_file()):
         relative = path.relative_to(root).as_posix()
-        files[relative] = digest_file(path, root)
+        files[relative] = digest_file(path, root, volatile)
     need(files, "REPRO_EMPTY_TREE")
     return {"files": files, "counts": _counts(files)}
 
@@ -224,12 +248,78 @@ def _classify(left, right):
     return "DIFFERS"
 
 
-def compare(left, right):
-    """Compare two scanned trees. Read-only and order-independent."""
+BINDING_PAIRS = (("result_path", "result_sha256"), ("spec_path", "spec_sha256"),
+                 ("dataset_path", "dataset_sha256"), ("handoff_path", "handoff_sha256"),
+                 ("manifest_path", "manifest_sha256"))
+
+
+def _binding_pairs(value):
+    """Every (hash key, relative artifact path) pair a structured file declares."""
+    if isinstance(value, dict):
+        for path_key, hash_key in BINDING_PAIRS:
+            if isinstance(value.get(path_key), str) and isinstance(value.get(hash_key), str):
+                yield hash_key, value[path_key]
+        dataset = value.get("dataset")
+        if isinstance(dataset, dict):
+            for path_key in ("path", "manifest"):
+                if isinstance(dataset.get(path_key), str) and isinstance(dataset.get("sha256"), str):
+                    yield "dataset.sha256", dataset[path_key]
+        if isinstance(value.get("path"), str) and isinstance(value.get("sha256"), str):
+            yield "sha256", value["path"]
+        if isinstance(value.get("plan_sha256"), str):
+            yield "plan_sha256", "plan.json"
+        for item in value.values():
+            yield from _binding_pairs(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _binding_pairs(item)
+
+
+def _binding_digests(name, root):
+    """Resolve the bindings a file strips, using artifacts in its own tree.
+
+    A BINDINGS_ONLY comparison previously ignored every declared digest. That
+    certified a summary whose bound result or dataset had changed. Here each
+    declared path is resolved inside the same tree and its substantive digest
+    is returned. A path outside the tree or an absent artifact resolves to
+    nothing and is reported, never guessed.
+    """
+    root = Path(root).resolve()
+    path = (root / name).resolve()
+    if not path.is_file() or not path.is_relative_to(root):
+        return {}
+    try:
+        value = _parse(path.read_bytes(), path.suffix)
+    except (ValueError, UnicodeDecodeError, OSError):
+        return {}
+    resolved = {}
+    for key, relative in _binding_pairs(value):
+        target = (root / relative).resolve()
+        if not target.is_relative_to(root) or not target.is_file():
+            continue
+        try:
+            identity = target.relative_to(root).as_posix()
+            resolved[f"{key}:{identity}"] = digest_file(target, root)["canonical_sha256"]
+        except (OSError, ValueError):
+            continue
+    return resolved
+
+
+def compare(left, right, *, runtime_keys=None):
+    """Compare two scanned trees. Read-only and order-independent.
+
+    ``runtime_keys`` selects a strict runtime whitelist for new artifacts. Only
+    the declared RUNTIME_KEYS are accepted; an undeclared key is
+    ``REPRO_RUNTIME_FIELD``. The default keeps the historical field policy so a
+    V001/V002 tree stays comparable.
+    """
+    volatile = VOLATILE_KEYS if runtime_keys is None else runtime_policy(runtime_keys)
+    left_root = Path(left).resolve() if isinstance(left, (str, Path)) else None
+    right_root = Path(right).resolve() if isinstance(right, (str, Path)) else None
     if isinstance(left, (str, Path)):
-        left = scan(left)
+        left = scan(left, volatile)
     if isinstance(right, (str, Path)):
-        right = scan(right)
+        right = scan(right, volatile)
     rows, counts = [], {name: 0 for name in CLASSES}
     for name in sorted(set(left["files"]) | set(right["files"])):
         a, b = left["files"].get(name), right["files"].get(name)
@@ -237,8 +327,23 @@ def compare(left, right):
             kind = "ONLY_LEFT" if b is None else "ONLY_RIGHT"
         else:
             kind = _classify(a, b)
+            resolved = 0
+            if kind == "BINDINGS_ONLY" and left_root is not None and right_root is not None:
+                left_bindings = _binding_digests(name, left_root)
+                right_bindings = _binding_digests(name, right_root)
+                if left_bindings or right_bindings:
+                    if set(left_bindings) != set(right_bindings):
+                        kind = "DIFFERS"
+                    elif any(left_bindings[key] != right_bindings[key]
+                             for key in left_bindings):
+                        kind = "DIFFERS"
+                    else:
+                        resolved = len(left_bindings)
         counts[kind] += 1
-        rows.append({"path": name, "class": kind})
+        row = {"path": name, "class": kind}
+        if kind == "BINDINGS_ONLY" and left_root is not None and right_root is not None:
+            row["resolved_bindings"] = resolved
+        rows.append(row)
     substantive = counts["DIFFERS"] + counts["ONLY_LEFT"] + counts["ONLY_RIGHT"]
     status = "SUBSTANTIVE_MATCH" if substantive == 0 else "SUBSTANTIVE_DIFFERENCE"
     return {
@@ -271,8 +376,43 @@ def _dataset_manifests(root):
     return out
 
 
-def reproduce(root):
-    """Re-verify every dataset and campaign run under one tree. Read-only."""
+def _verify_v002(folder, summary):
+    """Structural replay of a retained V002 campaign.
+
+    V002 has no artifact-level status re-derivation (WP-03 added that for V003).
+    It is still a known schema: its plan hash, dataset binding, ledger count and
+    experiment list are re-derived. The weaker verification is named, not
+    hidden, so a reader cannot mistake it for a full replay.
+    """
+    from src.research.spec import digest
+    from . import ledger as L
+
+    plan = read_json(Path(folder) / "plan.json")
+    body = {key: value for key, value in plan.items()
+            if key not in {"plan_sha256", "owner", "created_at_utc"}}
+    need(digest(body) == summary.get("plan_sha256"), "PLAN_HASH_MISMATCH")
+    need(summary.get("status") == "COMPLETE", "SUMMARY_STATUS_CHANGED")
+    need((summary.get("dataset") or {}).get("sha256") == plan["dataset"]["sha256"],
+         "SUMMARY_DATASET_CHANGED")
+    counted = L.Ledger(Path(folder) / "trials.jsonl").count(summary["campaign_id"])
+    declared = summary.get("ledger") or {}
+    need(declared.get("configurations") == counted["configurations"],
+         "LEDGER_COUNT_MISMATCH")
+    need(isinstance(summary.get("experiments"), list), "SUMMARY_EXPERIMENT_SET_CHANGED")
+    return {"status": "VERIFIED", "verification": "STRUCTURAL_ONLY",
+            "plan_sha256": summary["plan_sha256"],
+            "configurations": counted["configurations"],
+            "confirmation": (summary.get("confirmation") or {}).get("status", "NOT_RUN"),
+            "limitations": ["V002 is a retained schema. Outcome re-derivation exists only for V003."]}
+
+
+def reproduce(root, *, require_campaign=False):
+    """Re-verify every dataset and campaign run under one tree. Read-only.
+
+    ``require_campaign`` is the acceptance mode: a tree that holds a verified
+    dataset but no campaign is ``NO_CAMPAIGN``, not a successful reproduction.
+    The historical default keeps the read-only dataset replay used before WP-19.
+    """
     root = Path(root)
     need(root.is_dir(), "REPRO_ROOT")
     datasets, campaigns, failures = [], [], []
@@ -292,32 +432,54 @@ def reproduce(root):
             summary = read_json(path)
         except (OSError, ValueError):
             continue
-        if not (isinstance(summary, dict)
-                and summary.get("schema") == "LAB_CAMPAIGN_SUMMARY_V002"):
+        if not isinstance(summary, dict):
+            continue
+        schema = summary.get("schema")
+        if not str(schema).startswith("LAB_CAMPAIGN_SUMMARY_"):
             continue
         folder = path.parent
+        relative = folder.relative_to(root).as_posix()
+        if schema not in CAMPAIGN_SUMMARY_SCHEMAS:
+            failures.append({"artifact": relative,
+                             "reason": f"REPRO_UNKNOWN_SCHEMA:{schema}"})
+            continue
         try:
-            checked = C.status(folder)
+            if schema == "LAB_CAMPAIGN_SUMMARY_V003":
+                checked = C.status(folder)
+                verification = "FULL"
+            else:
+                checked = _verify_v002(folder, summary)
+                verification = "STRUCTURAL_ONLY"
         except (LabError, OSError, ValueError, KeyError, TypeError) as error:
-            failures.append({"artifact": folder.relative_to(root).as_posix(),
-                             "reason": str(error)[:200]})
+            failures.append({"artifact": relative, "reason": str(error)[:200]})
             continue
         if checked.get("status") != "VERIFIED":
-            failures.append({"artifact": folder.relative_to(root).as_posix(),
+            failures.append({"artifact": relative,
                              "reason": str(checked.get("reason", checked.get("status")))[:200]})
             continue
-        campaigns.append({"run": folder.relative_to(root).as_posix(),
+        campaigns.append({"run": relative, "schema": schema,
+                          "verification": verification,
                           "plan_sha256": checked["plan_sha256"],
                           "configurations": checked["configurations"],
                           "confirmation": checked["confirmation"]})
+    if require_campaign and not campaigns:
+        failures.append({"artifact": ".", "reason": "NO_CAMPAIGN"})
     need(datasets or campaigns or failures, "REPRO_NOTHING_TO_VERIFY")
     return {
         "schema": SCHEMA, "status": "REPRODUCED" if not failures else "FAILED",
+        "require_campaign": bool(require_campaign),
         "datasets": datasets, "campaigns": campaigns, "failures": failures,
         "variable_metadata": list(VOLATILE_KEYS),
-        "limitations": ["Re-verification proves construction, not correctness."],
+        "runtime_metadata": list(RUNTIME_KEYS),
+        "limitations": ["Re-verification proves construction, not correctness.",
+                        "V002 replay is structural only; V003 replay re-derives outcomes."],
         "authorises": [],
     }
+
+
+def reproduce_campaign(root):
+    """Acceptance-mode reproduction: at least one campaign must verify."""
+    return reproduce(root, require_campaign=True)
 
 
 def record(root, out):

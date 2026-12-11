@@ -135,6 +135,15 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
     quality, _parent = _inherit_quality(verified, manifest, manifest_path)
     checks["verification"] = "PASS"
 
+    # A raw-price panel cannot support a return study. The panel is not edited;
+    # the pilot is refused until a return panel is built.
+    panel_path = manifest_path.parent / manifest["panel"]
+    with panel_path.open("r", encoding="utf-8") as handle:
+        columns = handle.readline().strip().split(",")
+    checks["price_adjusted"] = "PRESENT" if "price_adjusted" in columns else "MISSING"
+    if purpose != "DEMO" and "price_adjusted" not in columns:
+        _refuse("PRICE_ADJUSTED_REQUIRED", refusals)
+
     # 1. The declared fixture must be able to serve the purpose.
     if fixture not in _ACCEPTED_FIXTURES[purpose]:
         _refuse(f"FIXTURE_NOT_ELIGIBLE:{fixture}", refusals)
@@ -143,7 +152,8 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
 
     # 2. A legacy panel cannot re-derive its own metadata. Its bytes verify, but
     #    its fixture, licence and universe labels are asserted, not bound.
-    legacy = schema_version != pit.SCHEMA
+    pit_bound = schema_version in (pit.SCHEMA, pit.SCHEMA_V003)
+    legacy = not pit_bound
     if legacy:
         checks["metadata_binding"] = "LEGACY_V001_UNBOUND"
         if purpose != "DEMO":
@@ -152,6 +162,26 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
             warnings.append("LEGACY_V001_METADATA_UNBOUND")
     else:
         checks["metadata_binding"] = "SPEC_BOUND"
+
+    # 2b. V003 binds the provenance class, licence, custody record and return
+    #     basis in the hashed spec. A label that disagrees with the class, or a
+    #     live claim with no rights evidence, is refused (S05-F03, S05-F08).
+    provenance = manifest.get("provenance") or {}
+    if schema_version == pit.SCHEMA_V003:
+        expected_class = pit.FIXTURE_CLASS.get(fixture)
+        checks["provenance"] = provenance.get("fixture_class")
+        if provenance.get("fixture_class") != expected_class:
+            _refuse("PROVENANCE_LABEL_MISMATCH", refusals)
+        if fixture != "SYNTHETIC" and not provenance.get("custody_sha256"):
+            _refuse("PROVENANCE_REQUIRED", refusals)
+        if fixture in ("PUBLIC", "LICENSED") and not (
+                provenance.get("licence_ref") and provenance.get("terms_sha256")):
+            _refuse("LICENCE_REQUIRED", refusals)
+        checks["return_basis"] = manifest.get("return_basis")
+        if purpose == "LIVE_PILOT" and manifest.get("return_basis") != "TOTAL_RETURN":
+            _refuse("RETURN_BASIS_NOT_TOTAL", refusals)
+    else:
+        checks["provenance"] = "V002_NOT_BOUND"
 
     # 3. Quality must be computed and must not have failed.
     if quality == "FAIL":

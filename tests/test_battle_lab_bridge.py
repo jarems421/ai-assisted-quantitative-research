@@ -180,7 +180,11 @@ class BridgeTests(unittest.TestCase):
         self.root = build_campaign(Path(self.temp.name) / "campaign")
 
     def build(self, **overrides):
-        options = {"review": deepcopy(REVIEW), "paper_notional": 1_000_000.0}
+        # This module is an interface fixture, not a campaign. The default
+        # production path re-verifies a real run; the fixture declares itself so
+        # the gate is not exercised with fabricated stage hashes.
+        options = {"review": deepcopy(REVIEW), "paper_notional": 1_000_000.0,
+                   "source_verification": False}
         options.update(overrides)
         return BRIDGE.build(self.root, **options)
 
@@ -276,7 +280,7 @@ class LifecycleTests(unittest.TestCase):
     def test_lifecycle_keeps_the_forward_failure_visible(self):
         summary = LIFE.run(self.root, review=deepcopy(REVIEW), paper_notional=1_000_000.0,
                            panel=self.panel, meta=self.meta,
-                           out=Path(self.temp.name) / "battle")
+                           out=Path(self.temp.name) / "battle", source_verification=False)
         self.assertEqual(summary["status"], "LIFECYCLE_COMPLETE")
         self.assertEqual(summary["fixture"], "SYNTHETIC")
         self.assertEqual(summary["evidential_status"], "SYNTHETIC_ONLY")
@@ -306,7 +310,7 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(packet["strategy_state_hash"], summary["strategy_state_hash"])
         with self.assertRaisesRegex(LabError, "LIFECYCLE_OUTPUT_EXISTS"):
             LIFE.run(self.root, review=deepcopy(REVIEW), paper_notional=1_000_000.0,
-                     panel=self.panel, meta=self.meta, out=out)
+                     panel=self.panel, meta=self.meta, out=out, source_verification=False)
 
     def test_panel_that_reaches_the_decision_date_is_refused(self):
         back = Path(self.temp.name) / "back"
@@ -325,7 +329,7 @@ class LifecycleTests(unittest.TestCase):
         with self.assertRaisesRegex(LabError, "LIFECYCLE_PANEL_NOT_FORWARD"):
             LIFE.run(self.root, review=deepcopy(REVIEW), paper_notional=1_000_000.0,
                      panel=panel, meta=back / "meta.json",
-                     out=Path(self.temp.name) / "battle-back")
+                     out=Path(self.temp.name) / "battle-back", source_verification=False)
 
 
 class ForwardPanelTests(unittest.TestCase):

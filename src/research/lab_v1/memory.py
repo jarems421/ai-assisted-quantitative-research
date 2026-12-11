@@ -1,28 +1,51 @@
 """Deterministic cross-campaign memory over existing append-only records.
 
-The index is derived, read-only and rebuildable. It reads Armoury entries and
-trial-ledger records; it never rewrites them. Ranking is lexical, tag-based and
-recency-based. No model score chooses an experiment.
+The index is derived, read-only and rebuildable. It reads Armoury entries, typed
+memory records and trial-ledger records; it never rewrites them. Ranking is
+lexical, tag-based and recency-based. No model score chooses an experiment.
 
-A future Jev or retrieval layer can read this index, but cannot change its
-facts or promote a model opinion into a record.
+WP-08 adds one typed record. ``MEMORY_RECORD_V002`` carries the mechanism, the
+claim hash, the outcome class and the conditions for reconsideration. Its
+semantics are strict:
+
+* ``CONFIRMED`` and ``SUPPORTED`` are success. Neither is a prior failure.
+* ``SUPPORTED`` is an association. It does not close a mechanism.
+* Only ``CONTRADICTED`` together with an observed falsifier closes one.
+* ``REJECTED``, ``UNINFORMATIVE``, ``UNRESOLVED`` and ``OPERATIONAL_FAILURE``
+  stay distinct, because they ask for different follow-up work.
+
+The one retrieval implementation is ``intelligence_v1.knowledge``. The helpers
+below are adapters over it; no second ranking algorithm is added here.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
 
 from . import LabError, need
+from . import contracts_v003 as CT
 
+RECORD_SCHEMA = "MEMORY_RECORD_V002"
+RECORDS_FILE = "records.jsonl"
 SUCCESS = {"SUPPORTED_ASSOCIATION", "INCREMENTAL_SKILL_SUPPORTED",
            "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
+SUCCESS_OUTCOMES = {"SUPPORTED", "CONFIRMED"}
+OUTCOMES = {"SUPPORTED", "CONTRADICTED", "UNINFORMATIVE", "UNRESOLVED",
+            "CONFIRMED", "REJECTED", "OPERATIONAL_FAILURE"}
+RECONSIDER = {"NEW_DATASET", "NEW_PERIOD", "NEW_MEASUREMENT", "REGIME_CHANGE", "COST_REGIME"}
 WORD = re.compile(r"[a-z0-9_]{3,}")
 
 
 def _words(text):
     return set(WORD.findall((text or "").lower()))
+
+
+def _now():
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 def fingerprint(mechanism, predictor, outcome):
@@ -60,19 +83,43 @@ def load(root):
         for entry in _load_jsonl(path):
             hypothesis = entry.get("hypothesis_id")
             if not isinstance(hypothesis, str) or not hypothesis:
+                # A typed record names its investigation instead of a
+                # hypothesis id. It is retained under that name.
+                hypothesis = entry.get("investigation_id")
+            if not isinstance(hypothesis, str) or not hypothesis:
                 continue
             records.append({
                 "hypothesis_id": hypothesis,
                 "fingerprint": entry.get("fingerprint"),
                 "stage": entry.get("stage", "UNKNOWN"),
-                "classification": entry.get("classification", "UNKNOWN"),
+                "classification": entry.get("classification") or entry.get("outcome_class", "UNKNOWN"),
+                "outcome_class": entry.get("outcome_class"),
+                "failure_class": entry.get("failure_class"),
                 "lesson": entry.get("lesson", ""),
                 "tags": [tag for tag in entry.get("tags", []) if isinstance(tag, str)],
-                "failure_class": entry.get("failure_class"),
                 "result_sha256": entry.get("result_sha256"),
                 "source": str(path.relative_to(root)),
             })
     return records
+
+
+def load_records(root):
+    """Read the typed records in one memory root. Read-only."""
+    path = Path(root) / RECORDS_FILE
+    if not path.is_file():
+        return []
+    rows = []
+    for index, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise LabError(f"MEMORY_RECORD_JSON:{index}") from error
+        need(isinstance(value, dict) and value.get("schema") == RECORD_SCHEMA,
+             f"MEMORY_RECORD_SCHEMA:{index}")
+        rows.append(value)
+    return rows
 
 
 def query(records, text="", tags=(), limit=8):
@@ -98,22 +145,264 @@ def query(records, text="", tags=(), limit=8):
 
 
 def brief(records, hypothesis_fingerprint, tags=(), limit=8):
-    """Prior failures and blockers that may inform a new attempt."""
-    need(isinstance(hypothesis_fingerprint, str) and len(hypothesis_fingerprint) == 64,
+    """Legacy adapter over the one knowledge retrieval implementation.
+
+    The old shape is retained for callers that still read ``prior_outcomes``
+    and ``exact_prior_failures``. The facts come from ``knowledge.Index`` so a
+    supported association is not listed as a failure and is not closed.
+    """
+    from src.research.intelligence_v1 import knowledge as K
+
+    need(hypothesis_fingerprint is None
+         or (isinstance(hypothesis_fingerprint, str) and len(hypothesis_fingerprint) == 64),
          "BRIEF_FINGERPRINT")
-    failed = [record for record in records if record["classification"] not in SUCCESS]
-    exact = [record for record in failed if record["fingerprint"] == hypothesis_fingerprint]
-    related = query(failed, tags=tags, limit=limit)["rows"] if tags else []
-    merged, seen = [], set()
-    for record in exact + related:
-        key = (record["hypothesis_id"], record["stage"], record["classification"])
-        if key not in seen:
-            seen.add(key)
-            merged.append(record)
-    return {"fingerprint": hypothesis_fingerprint, "exact_prior_failures": len(exact),
-            "prior_outcomes": merged[:limit], "count": len(merged), "authorises": [],
+    rows = [row for row in records
+            if isinstance(row.get("hypothesis_id"), str) and row["hypothesis_id"]]
+    index = K.Index(rows)
+    value = index.brief({"text": "", "tags": list(tags)},
+                        fingerprint=hypothesis_fingerprint, budget=limit)
+    exact = [row for row in value["prior_failures"]
+             if row.get("fingerprint") == hypothesis_fingerprint]
+    return {**value, "exact_prior_failures": len(exact),
+            "prior_outcomes": value["prior_failures"],
             "note": "Prior records inform design. They do not prove a hypothesis true or false."}
+
+
+def brief_root(root, hypothesis_fingerprint, tags=(), limit=8):
+    """The campaign brief. It is derived from the declared memory root."""
+    from src.research.intelligence_v1 import knowledge as K
+
+    index = K.Index.from_root(Path(root))
+    return index.brief({"text": "", "tags": list(tags)},
+                       fingerprint=hypothesis_fingerprint, budget=limit)
 
 
 def duplicates(records, hypothesis_fingerprint):
     return [record for record in records if record["fingerprint"] == hypothesis_fingerprint]
+
+
+def _hash_of(value):
+    return CT.content_sha256(value)
+
+
+def _claim_hash(experiment):
+    declared = experiment.get("claim_sha256")
+    if isinstance(declared, str) and CT.HASH_PATTERN.fullmatch(declared):
+        return declared
+    # No reviewed claim hash exists. The content hash names the declared
+    # hypothesis; it does not claim that a human reviewed it.
+    hypothesis = experiment.get("hypothesis") or {}
+    return _hash_of({"hypothesis_id": experiment.get("hypothesis_id"), "hypothesis": hypothesis})
+
+
+def _sample(result):
+    sample = result.get("sample") if isinstance(result.get("sample"), dict) else {}
+    n = sample.get("rows_used", sample.get("n", sample.get("observations", 0)))
+    periods = sample.get("periods", sample.get("dates", 0))
+    return {"n": int(n) if type(n) is int and n >= 0 else 0,
+            "periods": int(periods) if type(periods) is int and periods >= 0 else 0}
+
+
+def _mechanism(experiment):
+    hypothesis = experiment.get("hypothesis") or {}
+    return {
+        "actor": "UNSPECIFIED_IN_EXPERIMENT_DECLARATION",
+        "friction": str(hypothesis.get("mechanism") or "UNSPECIFIED"),
+        "information_channel": "UNSPECIFIED_IN_EXPERIMENT_DECLARATION",
+        "transmission": str(hypothesis.get("predictor") or "UNSPECIFIED"),
+        "sign": "DECLARED_POSITIVE",
+        "horizon": "DECLARED_IN_STAGE_SPEC",
+    }
+
+
+def _stage_mapping(stage, classification):
+    """Map one recorded stage outcome to (outcome_class, failure_class)."""
+    from src.research.intelligence_v1 import taxonomy as T
+
+    stage = str(stage or "").upper()
+    classification = str(classification or "UNKNOWN").upper()
+    success = {"CRUCIBLE": "SUPPORTED_ASSOCIATION",
+               "WHETSTONE": "INCREMENTAL_SKILL_SUPPORTED",
+               "TEMPER": "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
+    if classification in {"ERROR", "INTERRUPTED", "STOPPED", "NOT_RUN", "UNKNOWN"}:
+        return "OPERATIONAL_FAILURE", T.OPERATIONAL_FAILURE
+    if stage in success and classification == success[stage]:
+        return "SUPPORTED", None
+    if stage == "CRUCIBLE" and classification == "CONTRADICTED":
+        return "CONTRADICTED", T.MECHANISM_FALSIFIED
+    if classification in {"NOT_SUPPORTED", "UNRESOLVED_INSUFFICIENT_PERIODS"}:
+        return "UNRESOLVED", T.INSUFFICIENT_STATISTICAL_EVIDENCE
+    if classification in {"NO_INCREMENTAL_SKILL", "POSITIVE_BUT_NOT_DEFLATED",
+                          "NO_POSITIVE_NET_PERFORMANCE"}:
+        specific = {"NO_INCREMENTAL_SKILL": T.MODEL_FAILURE,
+                    "POSITIVE_BUT_NOT_DEFLATED": T.SELECTION_OVERFITTING,
+                    "NO_POSITIVE_NET_PERFORMANCE": T.PORTFOLIO_COST_FAILURE}[classification]
+        return "UNINFORMATIVE", specific
+    try:
+        return "UNRESOLVED", T.classify(stage, classification)["primary"]
+    except ValueError:
+        return "UNRESOLVED", T.INSUFFICIENT_STATISTICAL_EVIDENCE
+
+
+def _reconsider(outcome):
+    if outcome in {"SUPPORTED", "CONFIRMED"}:
+        return ["NEW_PERIOD"]
+    if outcome == "CONTRADICTED":
+        return ["NEW_DATASET", "NEW_MEASUREMENT", "REGIME_CHANGE"]
+    if outcome == "REJECTED":
+        return ["NEW_PERIOD", "NEW_MEASUREMENT", "COST_REGIME"]
+    if outcome == "OPERATIONAL_FAILURE":
+        return ["NEW_DATASET"]
+    return ["NEW_PERIOD", "NEW_MEASUREMENT"]
+
+
+def memory_record(context, experiment, stage, result):
+    """Build one typed record from a terminal stage result.
+
+    ``context`` carries the campaign identity and the declared dataset facts.
+    The function writes nothing; ``write_record`` does that once.
+    """
+    need(isinstance(context, dict), "MEMORY_CONTEXT")
+    need(isinstance(result, dict), "MEMORY_RESULT")
+    outcome, failure = _stage_mapping(stage, result.get("classification"))
+    hypothesis = experiment.get("hypothesis") or {}
+    result_hash = result.get("result_sha256")
+    dataset = result.get("dataset") if isinstance(result.get("dataset"), dict) else {}
+    dataset_hash = dataset.get("sha256") or context.get("dataset_sha256")
+    need(isinstance(dataset_hash, str) and CT.HASH_PATTERN.fullmatch(dataset_hash),
+         "MEMORY_DATASET_HASH")
+    identity = "|".join([str(context.get("campaign_id")), str(experiment.get("id")),
+                         str(stage).upper(), str(result_hash), outcome])
+    record = {
+        "schema": RECORD_SCHEMA,
+        "record_id": "MEM-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32],
+        "programme_id": str(context.get("programme_id") or "UNBOUND_PROGRAMME"),
+        "investigation_id": str(experiment.get("hypothesis_id") or experiment.get("id")),
+        "claim_sha256": _claim_hash(experiment),
+        "mechanism": _mechanism(experiment),
+        "predictor": str(hypothesis.get("predictor") or "UNSPECIFIED"),
+        "outcome": str(hypothesis.get("outcome") or "UNSPECIFIED"),
+        "population": "DECLARED_IN_DATASET_MANIFEST",
+        "dataset_sha256": dataset_hash,
+        "stage": str(stage).upper(),
+        "outcome_class": outcome,
+        "failure_class": failure,
+        "evidence_grade": str(context.get("fixture") or "SYNTHETIC"),
+        "blockers": [],
+        "sample": _sample(result),
+        "cost_sensitivity": str(result.get("cost_sensitivity") or "NOT_COMPUTED"),
+        "reconsider_if": _reconsider(outcome),
+        "source_refs": [result_hash] if isinstance(result_hash, str) and CT.HASH_PATTERN.fullmatch(result_hash) else [],
+        "created_at": _now(),
+        "authorises": [],
+    }
+    declared_fingerprint = _fingerprint_or_none(experiment)
+    if declared_fingerprint is not None:
+        record["fingerprint"] = declared_fingerprint
+    return seal(record)
+
+
+def confirmation_record(context, experiment, confirmation):
+    """Build the one record for a confirmation outcome."""
+    need(isinstance(confirmation, dict), "MEMORY_CONFIRMATION")
+    status = str(confirmation.get("status") or "NOT_RUN").upper()
+    if status == "CONFIRMED":
+        outcome, failure = "CONFIRMED", None
+    elif status == "EXPLORATORY_CONFIRMED":
+        # An exploratory pass is an association at the exploratory grade. It is
+        # not a confirmatory result and it does not close a mechanism.
+        outcome, failure = "SUPPORTED", None
+    elif status == "UNDERPOWERED":
+        outcome, failure = "UNRESOLVED", "INSUFFICIENT_STATISTICAL_EVIDENCE"
+    elif status == "REJECTED":
+        outcome, failure = "REJECTED", "INSUFFICIENT_STATISTICAL_EVIDENCE"
+    else:
+        outcome, failure = "OPERATIONAL_FAILURE", "OPERATIONAL_FAILURE"
+    dataset = confirmation.get("confirmation_dataset_sha256") or context.get("dataset_sha256")
+    need(isinstance(dataset, str) and CT.HASH_PATTERN.fullmatch(dataset),
+         "MEMORY_CONFIRMATION_DATASET")
+    refs = [value for value in (confirmation.get("result_sha256"),
+                                confirmation.get("whetstone_result_sha256"),
+                                confirmation.get("temper_result_sha256"))
+            if isinstance(value, str) and CT.HASH_PATTERN.fullmatch(value)]
+    identity = "|".join([str(context.get("campaign_id")), str(experiment.get("id")),
+                         "CONFIRMATION", str(confirmation.get("result_sha256")), outcome])
+    record = {
+        "schema": RECORD_SCHEMA,
+        "record_id": "MEM-" + hashlib.sha256(identity.encode("utf-8")).hexdigest()[:32],
+        "programme_id": str(context.get("programme_id") or "UNBOUND_PROGRAMME"),
+        "investigation_id": str(experiment.get("hypothesis_id") or experiment.get("id")),
+        "claim_sha256": _claim_hash(experiment),
+        "mechanism": _mechanism(experiment),
+        "predictor": str((experiment.get("hypothesis") or {}).get("predictor") or "UNSPECIFIED"),
+        "outcome": str((experiment.get("hypothesis") or {}).get("outcome") or "UNSPECIFIED"),
+        "population": "DECLARED_IN_CONFIRMATION_PANEL",
+        "dataset_sha256": dataset,
+        "stage": "CONFIRMATION",
+        "outcome_class": outcome,
+        "failure_class": failure,
+        "evidence_grade": str(context.get("fixture") or "SYNTHETIC"),
+        "blockers": [],
+        "sample": {"n": int(confirmation.get("handoff_rows") or 0), "periods": 0},
+        "cost_sensitivity": "DECLARED_IN_CONFIRMATION_SPEC",
+        "reconsider_if": _reconsider(outcome),
+        "source_refs": refs,
+        "created_at": _now(),
+        "authorises": [],
+    }
+    declared_fingerprint = _fingerprint_or_none(experiment)
+    if declared_fingerprint is not None:
+        record["fingerprint"] = declared_fingerprint
+    return seal(record)
+
+
+def _fingerprint_or_none(experiment):
+    hypothesis = experiment.get("hypothesis") or {}
+    if all(hypothesis.get(key) for key in ("mechanism", "predictor", "outcome")):
+        value = fingerprint(hypothesis["mechanism"], hypothesis["predictor"], hypothesis["outcome"])
+        return value
+    declared = experiment.get("fingerprint")
+    if isinstance(declared, str) and CT.HASH_PATTERN.fullmatch(declared):
+        return declared
+    return None
+
+
+def seal(record):
+    """Return the record with its content hash. The hash field is not hashed."""
+    body = {key: value for key, value in record.items() if key != "record_sha256"}
+    value = {**body, "record_sha256": CT.content_sha256(body)}
+    CT.validate(RECORD_SCHEMA, value)
+    return value
+
+
+def write_record(root, record):
+    """Append one typed record once. Return RECORDED or ALREADY_RECORDED.
+
+    A record id is write-once. A second record with the same id and different
+    content is refused, never merged.
+    """
+    root = Path(root)
+    need(root.is_dir(), "MEMORY_ROOT_UNWRITABLE")
+    value = seal(dict(record))
+    path = root / RECORDS_FILE
+    lock = root / (RECORDS_FILE + ".lock")
+    try:
+        fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except FileExistsError as error:
+        raise LabError("MEMORY_LOCKED: inspect the interrupted writer; never remove the lock blindly") from error
+    try:
+        existing = load_records(root)
+        for row in existing:
+            if row.get("record_id") == value["record_id"]:
+                if row == value:
+                    return "ALREADY_RECORDED"
+                raise LabError(f"MEMORY_RECORD_CHANGED:{value['record_id']}")
+        raw = (json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n").encode("utf-8")
+        with path.open("ab") as handle:
+            handle.write(raw)
+            handle.flush()
+            os.fsync(handle.fileno())
+    finally:
+        os.close(fd)
+        lock.unlink()
+    return "RECORDED"

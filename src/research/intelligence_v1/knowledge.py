@@ -93,8 +93,11 @@ def derive(record):
     need(isinstance(record, dict), "KNOWLEDGE_RECORD_OBJECT")
     hypothesis = (_text(record.get("hypothesis_id"), 200)
                   or _text(record.get("experiment_id"), 200)
+                  or _text(record.get("investigation_id"), 200)
                   or _text(record.get("native_id"), 200))
     need(hypothesis, "KNOWLEDGE_HYPOTHESIS_ID")
+    if record.get("schema") == "MEMORY_RECORD_V002":
+        return _derive_memory(record, hypothesis)
     stage = _text(record.get("stage"), 40).upper() or "CAMPAIGN"
     parameters = record.get("parameters") if isinstance(record.get("parameters"), dict) else {}
     # A Lab ledger row names the scientific classification inside parameters.
@@ -172,6 +175,73 @@ def derive(record):
         "source_file": _text(record.get("source_file"), 400) or None,
         "at": _text(at, 60) or None,
         "success": classification in _SUCCESS,
+        "closed_mechanism": False,
+        "claim_sha256": _text(record.get("claim_sha256"), 64) or None,
+        "reconsider_if": _unique(record.get("reconsider_if", [])
+                                 if isinstance(record.get("reconsider_if"), list) else []),
+    }
+
+
+def _derive_memory(record, hypothesis):
+    """Derive one typed view of MEMORY_RECORD_V002.
+
+    The typed record states its outcome class. It does not go through a stage
+    table, because CONFIRMED and SUPPORTED are different objects from a stage
+    PASS and must not be re-labelled as failures.
+    """
+    outcome = _text(record.get("outcome_class"), 40).upper()
+    need(outcome in {"SUPPORTED", "CONTRADICTED", "UNINFORMATIVE", "UNRESOLVED",
+                     "CONFIRMED", "REJECTED", "OPERATIONAL_FAILURE"}, "KNOWLEDGE_OUTCOME")
+    failure_class = record.get("failure_class")
+    if failure_class is not None:
+        failure_class = _text(failure_class, 80).upper()
+        need(failure_class in T.FAILURE_CLASSES, "KNOWLEDGE_FAILURE_CLASS")
+    closed = outcome == "CONTRADICTED" and failure_class == T.MECHANISM_FALSIFIED
+    success = outcome in {"SUPPORTED", "CONFIRMED"}
+    mechanism = record.get("mechanism") if isinstance(record.get("mechanism"), dict) else {}
+    mechanism_text = "; ".join(
+        f"{key}: {value}" for key, value in sorted(mechanism.items())
+        if isinstance(value, str) and value and not value.startswith("UNSPECIFIED")) or None
+    primary = failure_class or T.NO_FAILURE_RECORDED
+    status = ("MECHANISM_CONTRADICTED_BY_THIS_TEST" if closed
+              else "MECHANISM_NOT_CONTRADICTED" if success else "MECHANISM_NOT_TESTED")
+    failure = {"schema": T.VERSION, "stage": _text(record.get("stage"), 40).upper(),
+               "classification": outcome, "primary": primary,
+               "failure_classes": [] if failure_class is None else [failure_class],
+               "mechanism_status": status,
+               "explanation": ("The typed record states a contradiction with an observed "
+                               "falsifier." if closed else
+                               "The typed record states no observed mechanism falsifier."),
+               "direction_contradicted": outcome == "CONTRADICTED",
+               "mechanism_falsified": closed, "falsifier_observed": closed,
+               "authorises": []}
+    return {
+        "schema": SCHEMA, "hypothesis_id": hypothesis,
+        "native_id": _text(record.get("record_id"), 200) or None,
+        "stage": _text(record.get("stage"), 40).upper() or "CAMPAIGN",
+        "classification": outcome, "outcome_class": outcome,
+        "fingerprint": _text(record.get("fingerprint"), 64) or None,
+        "mechanism": mechanism_text, "predictor": _text(record.get("predictor"), 600) or None,
+        "outcome_variable": _text(record.get("outcome"), 600) or None,
+        "family": _family_of([tag for tag in record.get("tags", []) if isinstance(tag, str)]) or None,
+        "failure": failure, "failure_class": primary,
+        "recorded_failure_class": failure_class, "failure_class_mismatch": False,
+        "mechanism_status": status,
+        "measurement_blockers": [value for value in record.get("blockers", [])
+                                 if value in _BLOCKER_SET],
+        "lesson": _text(record.get("cost_sensitivity"), 2000),
+        "tags": _unique(record.get("tags", []) if isinstance(record.get("tags"), list) else []),
+        "config": None, "trials": None,
+        "dataset_sha256": _text(record.get("dataset_sha256"), 64) or None,
+        "result_sha256": (record.get("source_refs") or [None])[0],
+        "parent": None, "source": "MEMORY_RECORD_V002", "source_file": None,
+        "at": _text(record.get("created_at"), 60) or None,
+        "success": success, "closed_mechanism": closed,
+        "claim_sha256": _text(record.get("claim_sha256"), 64) or None,
+        "reconsider_if": _unique(record.get("reconsider_if", [])
+                                 if isinstance(record.get("reconsider_if"), list) else []),
+        "source_refs": _unique(record.get("source_refs", [])
+                               if isinstance(record.get("source_refs"), list) else []),
     }
 
 
@@ -222,7 +292,7 @@ class Index:
         for path in paths:
             for row in load_jsonl(path):
                 if not (row.get("hypothesis_id") or row.get("experiment_id")
-                        or row.get("native_id")):
+                        or row.get("investigation_id") or row.get("native_id")):
                     skipped += 1
                     continue
                 try:
@@ -330,11 +400,16 @@ class Index:
             if key not in seen:
                 seen.add(key)
                 merged.append(row)
-        failures = [row for row in merged if not row["success"]]
+        # A successful association is not a closed mechanism. Only a typed
+        # CONTRADICTED record with an observed falsifier closes one.
         closed = [{"fingerprint": row["fingerprint"], "hypothesis_id": row["hypothesis_id"],
                    "stage": row["stage"], "classification": row["classification"],
+                   "mechanism": row["mechanism"], "claim_sha256": row.get("claim_sha256"),
+                   "reconsider_if": row.get("reconsider_if", []),
                    "result_sha256": row["result_sha256"]}
-                  for row in merged if row["success"]][:budget]
+                  for row in merged if row.get("closed_mechanism")][:budget]
+        failures = [row for row in merged
+                    if not row["success"] and not row.get("closed_mechanism")]
         blockers = {}
         for row in failures:
             for blocker in row["measurement_blockers"]:
@@ -357,12 +432,31 @@ class Index:
             "schema": BRIEF_SCHEMA,
             "hypothesis_fingerprint": fingerprint,
             "closed_mechanisms": closed,
+            # A supported or confirmed result is prior evidence, not a failure.
+            # It is carried with its mechanism so a later campaign can build on
+            # what was learned, not only on what failed.
+            "prior_evidence": [{"hypothesis_id": row["hypothesis_id"], "stage": row["stage"],
+                                "classification": row["classification"],
+                                "outcome_class": row.get("outcome_class") or row["classification"],
+                                "mechanism": row.get("mechanism"),
+                                "predictor": row.get("predictor"),
+                                "outcome": row.get("outcome"),
+                                "claim_sha256": row.get("claim_sha256"),
+                                "result_sha256": row["result_sha256"],
+                                "reconsider_if": row.get("reconsider_if", [])}
+                               for row in merged
+                               if row["success"] and not row.get("closed_mechanism")][:budget],
             "prior_failures": [{"hypothesis_id": row["hypothesis_id"], "stage": row["stage"],
                                 "classification": row["classification"],
+                                "outcome_class": row.get("outcome_class") or row["classification"],
                                 "failure_class": row["failure_class"],
                                 "mechanism_status": row["mechanism_status"],
                                 "measurement_blockers": row["measurement_blockers"],
-                                "lesson": row["lesson"], "result_sha256": row["result_sha256"]}
+                                "lesson": row["lesson"], "result_sha256": row["result_sha256"],
+                                "fingerprint": row.get("fingerprint"),
+                                "claim_sha256": row.get("claim_sha256"),
+                                "reconsider_if": row.get("reconsider_if", []),
+                                "source_refs": row.get("source_refs", [])}
                                for row in failures[:budget]],
             "recurring_blockers": blocker_rows,
             "blocked_sources": source_rows,

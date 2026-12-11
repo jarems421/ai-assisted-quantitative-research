@@ -12,5 +12,13 @@ lake-results/
 .ruff_cache/
 .matplotlib/
 .research/
+# Local agent and editor state. These are workstation preferences, not repository rules.
+.mcp.json
+.vscode/
+.claude/worktrees/
+.claude/settings.local.json
+# Local scratch; temporary files belong in the system temp folder
+scratch/
+*.local
 # Discovery Lab writer claims; reconcile a stale one by hand, never commit it
 *.writer.lock

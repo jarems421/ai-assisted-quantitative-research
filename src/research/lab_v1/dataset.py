@@ -182,7 +182,7 @@ def verify(manifest_path):
     manifest_path = Path(manifest_path)
     manifest = read_json(manifest_path)
     need(isinstance(manifest, dict), "MANIFEST_OBJECT")
-    if manifest.get("schema") == "LAB_DATASET_V002":
+    if manifest.get("schema") in ("LAB_DATASET_V002", "LAB_DATASET_V003"):
         from . import pit
         return pit.verify(manifest_path)
     need(manifest.get("schema") == DATASET_SCHEMA, "MANIFEST_SCHEMA")
@@ -211,7 +211,7 @@ def slice_panel(manifest_path, start, end, out_dir):
     traceable. The slice is synthetic or retrospective exactly as its parent.
     """
     parent = read_json(Path(manifest_path))
-    if isinstance(parent, dict) and parent.get("schema") == "LAB_DATASET_V002":
+    if isinstance(parent, dict) and parent.get("schema") in ("LAB_DATASET_V002", "LAB_DATASET_V003"):
         from . import pit
         return pit.slice_panel(manifest_path, start, end, out_dir)
     verified = verify(manifest_path)

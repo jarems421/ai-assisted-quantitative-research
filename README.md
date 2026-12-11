@@ -7,6 +7,22 @@ Turning unconventional economic observations into reproducible, independently ev
 
 [Architecture & roadmap](docs/strategy/forging_an_edge_roadmap.md) · [Research results](#evidence-and-research-results) · [Offline quick start](#running-the-project) · [Operating contracts](docs/research_os.md)
 
+## Owner path: seven commands
+
+```bash
+python -m src.research.lab_v1 programme --root programme --action init --id PROG-001 --owner OWNER --question "QUESTION" --claim-grade EXPLORATORY
+python -m src.research.lab_v1 objective --path objective.json
+python -m src.research.lab_v1 scout --batch batch.json --reply reply.json --out scout
+python -m src.research.lab_v1 init --plan plan.json --out run
+python -m src.research.lab_v1 check --manifest run/campaign.json
+python -m src.research.lab_v1 run --manifest run/campaign.json --out run/output --owner OWNER --confirm PLAN
+python -m src.research.lab_v1 status --out run/output
+```
+
+`init` writes the three stage specs, the rules copy and a programme-bound
+campaign, then calls `check`. A refused plan writes no campaign manifest. The
+seven commands need no network, credential or live provider.
+
 ## At a glance
 
 A plausible story is cheap; reliable evidence is harder. Research OS separates discovery, measurement, economics, prediction and investment evaluation. AI helps formulate and criticise ideas; versioned records, deterministic checks and human approvals govern their advancement.

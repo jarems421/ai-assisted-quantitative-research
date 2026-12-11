@@ -85,13 +85,58 @@ def _sharpe(sums, squares, count):
     return np.divide(mean, sd, out=np.zeros_like(mean), where=sd > 1e-12)
 
 
-def compute(matrix, blocks=12):
-    """Deterministic CSCV. Every split is evaluated; no random seed."""
-    need(isinstance(blocks, int) and blocks >= 4 and blocks % 2 == 0, "BLOCKS_EVEN_MIN_4")
+def select_blocks(periods, *, minimum_block=2, minimum_splits=200, maximum_blocks=12,
+                  allow_truncate=False):
+    """The largest even block count that keeps a usable split count.
+
+    A CSCV with 6 blocks and 20 splits cannot separate a PBO of 0.4 from 0.5.
+    The campaign asks for at least 200 splits; the largest even block count in
+    ``4..maximum_blocks`` that divides the period count and keeps at least
+    ``minimum_block`` rows per block is used. A matrix too short for 200 splits
+    reports ``NOT_COMPUTED``; the caller must not confirm from it.
+    """
+    need(isinstance(periods, int) and periods >= 4, "MATRIX_TOO_SHORT")
+    need(type(minimum_block) is int and minimum_block >= 2, "MINIMUM_BLOCK")
+    need(type(minimum_splits) is int and minimum_splits >= 1, "MINIMUM_SPLITS")
+    need(isinstance(maximum_blocks, int) and maximum_blocks >= 4 and maximum_blocks % 2 == 0,
+         "BLOCKS_EVEN_MIN_4")
+    best = None
+    for blocks in range(maximum_blocks, 3, -2):
+        usable = periods - (periods % blocks) if allow_truncate else periods
+        if usable % blocks:
+            continue
+        size = usable // blocks
+        if size < minimum_block:
+            continue
+        splits = math.comb(blocks, blocks // 2)
+        if best is None or splits > best["splits"]:
+            best = {"blocks": blocks, "splits": splits, "block_size": size,
+                    "usable_periods": usable, "minimum_splits": minimum_splits}
+    if best is None:
+        return {"status": "NOT_COMPUTED", "reason": "NO_USABLE_BLOCK_COUNT",
+                "minimum_splits": minimum_splits}
+    if best["splits"] < minimum_splits:
+        return {"status": "NOT_COMPUTED", "reason": "TOO_FEW_SPLITS", **best}
+    return {"status": "OK", **best}
+
+
+def compute(matrix, blocks=None):
+    """Deterministic CSCV. Every split is evaluated; no random seed.
+
+    ``blocks=None`` selects the largest even block count that supports at least
+    200 splits. An explicit count keeps the historical behaviour, so a stored
+    result can be reproduced byte for byte.
+    """
     matrix = np.asarray(matrix, dtype=float)
     need(matrix.ndim == 2 and matrix.shape[1] >= 2, "MATRIX_SHAPE")
     need(np.all(np.isfinite(matrix)), "MATRIX_NONFINITE")
     t, n = matrix.shape
+    selected = None
+    if blocks is None:
+        selected = select_blocks(t)
+        need(selected["status"] == "OK", f"PBO_SPLITS:{selected.get('reason')}")
+        blocks = selected["blocks"]
+    need(isinstance(blocks, int) and blocks >= 4 and blocks % 2 == 0, "BLOCKS_EVEN_MIN_4")
     need(t >= 2 * blocks, "MATRIX_TOO_SHORT")
     need(n >= 2 and np.unique(matrix, axis=1).shape[1] == n, "DEGENERATE_MATRIX: need distinct configurations")
     column_sd = np.std(matrix, axis=0, ddof=1)
@@ -118,14 +163,22 @@ def compute(matrix, blocks=12):
     is_values = np.asarray([r["is_sharpe"] for r in records])
     oos_values = np.asarray([r["oos_sharpe"] for r in records])
     slope = float(np.polyfit(is_values, oos_values, 1)[0]) if np.ptp(is_values) > 0 else None
+    pbo = float(np.mean(lambdas <= 0))
+    # Binomial split standard error and a one-sided upper bound. The point PBO
+    # is still the gate; the bound shows how much the finite split count can move it.
+    split_se = math.sqrt(pbo * (1.0 - pbo) / len(records)) if records else None
+    pbo_upper = (min(1.0, pbo + 1.6448536269514722 * split_se)
+                 if split_se is not None else None)
     return {
-        "schema": "TEMPER_PBO_V001",
+        "schema": "TEMPER_PBO_V002",
         "status": "COMPUTED",
         "periods": int(t),
         "strategies": int(n),
         "blocks": blocks,
         "splits": len(records),
-        "pbo": float(np.mean(lambdas <= 0)),
+        "split_se": split_se,
+        "pbo": pbo,
+        "pbo_upper": pbo_upper,
         "prob_loss": float(np.mean(oos_values < 0)),
         "lambda_mean": float(np.mean(lambdas)),
         "lambda_sd": float(np.std(lambdas, ddof=1)) if len(lambdas) > 1 else None,

@@ -18,6 +18,7 @@ from __future__ import annotations
 from src.research.spec import digest
 
 from . import need
+from . import disclosure as DISC
 from . import lifecycle
 from . import taxonomy as T
 
@@ -116,7 +117,10 @@ def scout_feedback(diagnosis, brief=None):
             "diagnosis_sha256": diagnosis["diagnosis_sha256"],
             "avoid_design_weaknesses": avoid, "recurring_blockers": blockers,
             "closed_mechanisms": closed, "open_questions": open_questions,
-            "prompt_note": " ".join(parts)[:2000],
+            # Stored memory is data. It enters a generation prompt inside the
+            # untrusted wrapper and cannot change a generation rule.
+            "prompt_note": DISC.wrap_untrusted(" ".join(parts)[:2000], "UNTRUSTED_MEMORY"),
+            "trust": "UNTRUSTED_MEMORY",
             "advisory_only": True, "scientific_conclusion_changed": False,
             "does_not": ["change a card", "reject a card", "choose a mechanism",
                          "authorise a run"],
@@ -206,6 +210,25 @@ def memory_proposal(diagnosis, *, hypothesis_id, lesson, tags=(), fingerprint=No
                                   measurement_blockers=measurement_blockers)
 
 
+def armoury_proposal(diagnosis, *, hypothesis_id=None, lesson=None, tags=(),
+                     fingerprint=None):
+    """The Armoury consumer for one diagnosis. It writes nothing.
+
+    The proposed append is a deterministic memory record, not a model reading.
+    It stays a proposal: the caller owns the append, and the body carries no
+    authority. A missing lesson is derived from the recorded stage and label; it
+    is not a new scientific claim.
+    """
+    diagnosis = _diagnosed(diagnosis)
+    identity = hypothesis_id or diagnosis.get("hypothesis_id") or "UNKNOWN"
+    text = lesson or f"{diagnosis['stage']} {diagnosis['classification']}."
+    proposal = memory_proposal(diagnosis, hypothesis_id=str(identity), lesson=str(text)[:2000],
+                               tags=tags, fingerprint=fingerprint)
+    return {**proposal, "schema": SCHEMA + "_ARMOURY_PROPOSAL", "source": SOURCE,
+            "advisory_only": True, "scientific_conclusion_changed": False,
+            "does_not": ["append a record", "change a label", "authorise a run"]}
+
+
 def _walk(value, path, problems, allowed_evidence, expected_class=None):
     if isinstance(value, dict):
         for key, item in value.items():
@@ -226,6 +249,17 @@ def _walk(value, path, problems, allowed_evidence, expected_class=None):
             if key == "evidence_sha256" and item is not None:
                 if item not in allowed_evidence:
                     problems.append(f"{here}: evidence hash is not in the record")
+            if key == "evidence_refs" and isinstance(item, list):
+                for ref in item:
+                    if ref not in allowed_evidence:
+                        problems.append(f"{here}: evidence ref is not in the record")
+            if key == "evidence" and isinstance(item, list):
+                for ref in item:
+                    if (isinstance(ref, dict) and isinstance(ref.get("sha256"), str)
+                            and ref["sha256"] not in allowed_evidence):
+                        problems.append(f"{here}: evidence hash is not in the record")
+            if key in {"authority", "approval", "required_action"} and item:
+                problems.append(f"{here}: an advisory output cannot claim authority")
             _walk(item, here, problems, allowed_evidence, expected_class)
     elif isinstance(value, list):
         for index, item in enumerate(value):

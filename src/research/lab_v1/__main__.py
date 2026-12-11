@@ -13,6 +13,7 @@ from src.research.spec import digest
 from . import LabError, need
 from . import campaign as C
 from . import dataset as D
+from . import init as I
 from . import ledger as L
 from . import memory as M
 from . import policy as P
@@ -376,8 +377,43 @@ def main(argv=None):
     p.add_argument("--experiments", type=int, default=3)
     p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("doctor")
+    p = sub.add_parser("init"); p.add_argument("--plan", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("objective"); p.add_argument("--path", required=True)
+    p = sub.add_parser("scout")
+    p.add_argument("--batch", required=True); p.add_argument("--reply", required=True)
+    p.add_argument("--stage1"); p.add_argument("--out", required=True)
+    p.add_argument("--lane", default="FORGE_CONTROL"); p.add_argument("--live", action="store_true")
+    p = sub.add_parser("interpret"); p.add_argument("--out", required=True)
+    p.add_argument("--write-memory", action="store_true"); p.add_argument("--memory")
+    p = sub.add_parser("progress"); p.add_argument("--programme", required=True)
+    p = sub.add_parser("next"); p.add_argument("--programme", required=True)
+    p = sub.add_parser("programme"); p.add_argument("--root", required=True)
+    p.add_argument("--action", required=True, choices=("init", "status", "close", "list"))
+    p.add_argument("--id"); p.add_argument("--owner"); p.add_argument("--question")
+    p.add_argument("--claim-grade", choices=("EXPLORATORY", "CONFIRMATORY"))
+    p.add_argument("--run"); p.add_argument("--status", choices=("COMPLETE", "FAILED", "ABANDONED"))
+    p.add_argument("--trials", type=int, default=0); p.add_argument("--reason")
     args = parser.parse_args(argv)
     try:
+        if args.command == "init":
+            return _print(I.build(args.plan, args.out))
+        if args.command == "objective":
+            return _print(I.validate_objective(args.path))
+        if args.command == "scout":
+            return _print(I.scout_offline(args.batch, args.reply, args.out, args.lane,
+                                          args.stage1, args.live))
+        if args.command == "interpret":
+            return _print(I.interpret_run(args.out, write_memory=args.write_memory,
+                                          memory_root=args.memory))
+        if args.command == "progress":
+            return _print(I.progress(args.programme))
+        if args.command == "next":
+            return _print(I.next_action(args.programme))
+        if args.command == "programme":
+            return _print(I.programme_command(
+                args.root, args.action, programme_id=args.id, owner=args.owner,
+                question=args.question, claim_grade=args.claim_grade, run_id=args.run,
+                status=args.status, trials=args.trials, reason=args.reason))
         if args.command == "dataset-build":
             manifest, path = D.build(args.raw, args.meta, args.out)
             return _print({"status": "BUILT", "manifest": str(path), "sha256": manifest["sha256"],

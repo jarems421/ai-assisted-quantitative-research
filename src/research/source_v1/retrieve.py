@@ -22,7 +22,7 @@ from src.research.spec import canonical, digest
 from src.research.quarry_v1 import io as Q
 from src.research.quarry_v1.acquisition import plan as quarry_plan
 from . import contracts as C, store as S, stops as T
-from .transport import ROBOTS_AGENT, HttpsTransport
+from .transport import ROBOTS_AGENT, HttpsTransport, default_transport
 
 CHUNK = 64 * 1024
 MAX_ANSWERS = 16
@@ -389,7 +389,7 @@ def run(request_path, base=None, *, transport=None, clock=S.now, ticks=time.mono
                                            'snapshot_sha256': request['stops']['snapshot']['sha256'],
                                            'implementation_sha256': S.implementation()})
         register = T.register(base, clock)
-        retrieve(request, ctx, attempt, journal, ledger, register, transport or HttpsTransport(), clock, ticks, sleep)
+        retrieve(request, ctx, attempt, journal, ledger, register, transport or default_transport(), clock, ticks, sleep)
         events = journal.load()
         result = derive(attempt, request, request_sha, events, receipts_of(attempt, events), 'FINISHED',
                         lambda core: T.ensure(register, core, request['attempt_id'], clock), routes=ctx['routes'])

@@ -439,8 +439,12 @@ def access_confirmation(root, run_id, observed):
 
 
 def record_confirmation(root, run_id, status, basis=None):
-    need(status in {"CONFIRMED", "REJECTED", "INTERRUPTED", "ABANDONED",
-                    "OPERATIONAL_FAILURE"}, "PROGRAMME_CONFIRMATION_STATUS")
+    # WP-04 adds the exploratory pass and the underpowered outcome. They are
+    # distinct outcomes: an exploratory pass is not a confirmatory result, and
+    # an underpowered test is not a rejection. Old rows stay valid.
+    need(status in {"CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED", "UNDERPOWERED",
+                    "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"},
+         "PROGRAMME_CONFIRMATION_STATUS")
     state = load(root)
     exposure = next((item for item in state["exposures"].values()
                      if item["run_id"] == run_id), None)

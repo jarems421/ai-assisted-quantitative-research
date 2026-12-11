@@ -85,8 +85,11 @@ _register(Schema(
     required={"schema": STR, "exposure_id": STR, "run_id": STR, "dataset_sha256": STR,
               "observation": DICT, "state": STR, "outcome": STR, "created_at": STR},
     enums={"state": {"RESERVED", "ACCESSED", "RELEASED"},
-           "outcome": {"PENDING", "CONFIRMED", "REJECTED", "INTERRUPTED", "ABANDONED",
-                       "OPERATIONAL_FAILURE"}},
+           # WP-04 adds two compatible outcome values. They do not change the
+           # meaning of an existing row; a reader that knows only the old values
+           # still validates every old record.
+           "outcome": {"PENDING", "CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
+                       "UNDERPOWERED", "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"}},
     purpose="One confirmation panel bound to one run. ACCESSED is permanent."))
 
 _register(Schema(
@@ -133,6 +136,92 @@ _register(Schema(
     required={"schema": STR, "keys": DICT},
     optional={"authorises": LIST},
     purpose="Owner-controlled key fingerprints kept outside the run tree."))
+
+_register(Schema(
+    "SELECTION_ACCOUNTING_V002", version=2,
+    required={"schema": STR, "family": STR, "family_sha256": STR,
+              "trial_count_method": STR, "trial_count": INT, "trial_ids": LIST,
+              "dispersion": ANY, "dispersion_unit": STR, "dispersion_method": STR,
+              "cost_stress_count": INT, "tuning_count": INT, "record_sha256": STR,
+              "authorises": LIST},
+    optional={"members": LIST, "dispersion_status": STR},
+    enums={"trial_count_method": {"DISTINCT_BASE_TEMPER_CONFIGURATION"},
+           "dispersion_unit": {"PER_PERIOD"}},
+    purpose="One selection count and dispersion, read by the candidate and the confirmation (WP-17)."))
+
+_register(Schema(
+    "LAB_CONFIRMATION_V003", version=3,
+    required={"schema": STR, "campaign_id": STR, "experiment_id": STR,
+              "candidate_configuration_id": STR, "status": STR, "claim_grade": STR,
+              "confirmation_dataset_sha256": STR, "deflation_basis": DICT,
+              "selection_accounting_sha256": STR, "dsr": ANY, "gate": ANY, "mde": ANY,
+              "one_use": BOOL, "selection_range": DICT, "confirmation_range": DICT,
+              "result_sha256": STR, "recorded_at_utc": STR,
+              "temper_deflation_basis": ANY, "authorises": LIST},
+    optional={"fixture": STR, "programme_id": ANY, "procedure": STR, "model": ANY,
+              "tuning": ANY, "whetstone_classification": STR, "temper_classification": STR,
+              "whetstone_result_sha256": STR, "temper_result_sha256": STR,
+              "handoff_sha256": STR, "handoff_rows": INT},
+    enums={"status": {"CONFIRMED", "REJECTED", "NOT_RUN"},
+           "claim_grade": {"EXPLORATORY", "CONFIRMATORY"}},
+    purpose="One one-use confirmation whose basis is the selection record (WP-17)."))
+
+_register(Schema(
+    "LAB_PBO_V004", version=4,
+    required={"schema": STR, "status": STR, "screen": STR, "maximum": ANY, "gate": ANY,
+              "minimum_group_size": INT, "claim_grade": STR, "blocks": ANY,
+              "minimum_splits": INT, "groups": LIST, "authorises": LIST},
+    enums={"status": {"COMPUTED", "NOT_COMPUTED"},
+           "screen": {"PASS", "FAIL", "NOT_COMPUTED", "NOT_APPLICABLE"},
+           "claim_grade": {"EXPLORATORY", "CONFIRMATORY"}},
+    purpose="One grouped PBO screen with split uncertainty (WP-17)."))
+
+_register(Schema(
+    "TEMPER_PBO_V002", version=2,
+    required={"schema": STR, "status": STR, "periods": INT, "strategies": INT,
+              "blocks": INT, "splits": INT, "split_se": ANY, "pbo": ANY, "pbo_upper": ANY,
+              "prob_loss": ANY, "lambda_mean": ANY, "lambda_sd": ANY, "is_oos_slope": ANY,
+              "selected_is_mean": ANY, "selected_oos_mean": ANY, "note": STR,
+              "authorises": LIST},
+    optional={"strategy_names": LIST},
+    enums={"status": {"COMPUTED"}},
+    purpose="One deterministic CSCV result with its split standard error (WP-17)."))
+
+
+_register(Schema(
+    "MEMORY_RECORD_V002", version=2,
+    required={"schema": STR, "record_id": STR, "programme_id": STR,
+              "investigation_id": STR, "claim_sha256": STR, "mechanism": DICT,
+              "predictor": STR, "outcome": STR, "population": STR,
+              "dataset_sha256": STR, "stage": STR, "outcome_class": STR,
+              "failure_class": ANY, "evidence_grade": STR, "blockers": LIST,
+              "sample": DICT, "cost_sensitivity": STR, "reconsider_if": LIST,
+              "source_refs": LIST, "created_at": STR},
+    optional={"authorises": LIST, "record_sha256": STR, "brief_sha256": STR,
+              "fingerprint": STR},
+    enums={"outcome_class": {"SUPPORTED", "CONTRADICTED", "UNINFORMATIVE", "UNRESOLVED",
+                              "CONFIRMED", "REJECTED", "OPERATIONAL_FAILURE"}},
+    purpose="One typed memory record carrying the mechanism and its outcome (WP-08)."))
+
+
+_register(Schema(
+    "ADVISORY_REQUEST_V002", version=2,
+    required={"schema": STR, "record_sha256": STR, "evidence_refs": LIST,
+              "question": STR, "allowed_claims": LIST, "forbidden_claims": LIST,
+              "output_schema": DICT},
+    optional={"context": DICT, "context_untrusted": STR, "untrusted_rule": STR,
+              "payload_sha256": STR, "advisory_only": BOOL, "provider_activation": BOOL,
+              "model": STR, "authorises": LIST},
+    purpose="One bounded advisory request over a recorded diagnosis (WP-11)."))
+
+_register(Schema(
+    "ADVISORY_RESPONSE_V002", version=2,
+    required={"schema": STR, "interpretation": STR, "competing_explanations": LIST,
+              "evidence_refs": LIST, "confidence": STR, "limitations": LIST,
+              "suggested_follow_ups": LIST, "advisory_only": BOOL},
+    optional={"authorises": LIST, "payload_sha256": STR, "record_sha256": STR},
+    enums={"confidence": {"LOW", "MEDIUM", "HIGH", "UNKNOWN"}},
+    purpose="One advisory reading. It is never evidence and never changes a label (WP-11)."))
 
 
 def schema(name):
@@ -204,15 +293,39 @@ def hash_text(value, where="HASH"):
     return value
 
 
+def _case_collision(base, relative):
+    """Refuse a component that differs from an existing name only by case.
+
+    Windows resolves two such names to one file, so a manifest that names
+    ``E01`` can read or overwrite ``e01`` without the hash changing. The check
+    is unconditional: a campaign must give the same answer on a case-sensitive
+    filesystem and on the owner's Windows host.
+    """
+    current = base
+    for part in relative.parts:
+        if part in ("", "."):
+            continue
+        try:
+            names = [entry.name for entry in current.iterdir()]
+        except OSError:
+            names = []
+        for name in names:
+            if name != part and name.casefold() == part.casefold():
+                refuse("PATH_CASE_COLLISION", f"{name}!={part}")
+        current = current / part
+
+
 def safe_relative(base, value):
     """Resolve a declared relative path under base, or refuse.
 
     An absolute path, a drive letter, a UNC path, a parent traversal, a link or
-    a junction on any existing component is refused. The check runs on the
-    joined path before resolution, because resolution follows the link.
+    a junction on any existing component, and a casefold collision with an
+    existing name are refused. The check runs on the joined path before
+    resolution, because resolution follows the link.
     """
     base = Path(base).resolve()
-    if not isinstance(value, str) or not value.strip() or "\x00" in value:
+    if (not isinstance(value, str) or not value.strip() or "\x00" in value
+            or value != value.strip()):
         refuse("PATH_INVALID", str(value)[:80])
     raw = Path(value)
     if (raw.is_absolute() or DRIVE_PATTERN.match(value)
@@ -235,29 +348,63 @@ def safe_relative(base, value):
         refuse("PATH_ESCAPE", value[:80])
     if resolved == base:
         refuse("PATH_INVALID", value[:80])
+    # Compare the names the caller declared, not the names the filesystem
+    # reports. Windows resolve() returns the existing lowercase name, and that
+    # would hide the collision the caller must see.
+    declared = []
+    for part in raw.parts:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not declared:
+                refuse("PATH_ESCAPE", value[:80])
+            declared.pop()
+        else:
+            declared.append(part)
+    if declared:
+        _case_collision(base, Path(*declared))
     return resolved
+
+
+def _unlink(path):
+    try:
+        path.unlink()
+    except OSError:
+        pass
 
 
 def atomic_write_once(path, raw):
     """Create a file once. A second different write refuses; a crash leaves none.
 
+    The bytes go to ``<name>.partial`` first, are flushed and fsynced, and then
+    become the final name through a hard link. The link fails if the final name
+    already exists, so create-once holds under a race. A crash before the link
+    leaves only the partial file, never a manifest with half its bytes.
+
     Returns True when this call created the file and False when identical bytes
-    already existed. A partially written file is removed, so no manifest can
-    appear from a failed write.
+    already existed.
     """
     path = Path(path)
+    if path.is_symlink():
+        refuse("PATH_SYMLINK", path.name)
     if path.exists():
         if path.is_file() and path.read_bytes() == raw:
             return False
         refuse("WRITE_EXISTS", path.name)
+    if not path.name:
+        refuse("WRITE_PARTIAL", str(path)[:120])
     if not path.parent.is_dir():
         refuse("WRITE_PARENT", str(path.parent)[:120])
+    partial = path.with_name(path.name + ".partial")
+    if partial.exists() or partial.is_symlink():
+        # A stale partial is evidence of a crash. Do not delete it and do not
+        # write a second version over it; the owner decides which is real.
+        refuse("WRITE_PARTIAL", partial.name)
     try:
-        handle = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | getattr(os, "O_BINARY", 0))
+        handle = os.open(partial, os.O_CREAT | os.O_EXCL | os.O_WRONLY
+                         | getattr(os, "O_BINARY", 0))
     except FileExistsError:
-        if path.is_file() and path.read_bytes() == raw:
-            return False
-        refuse("WRITE_EXISTS", path.name)
+        refuse("WRITE_PARTIAL", partial.name)
     try:
         view = memoryview(raw)
         while view:
@@ -268,13 +415,112 @@ def atomic_write_once(path, raw):
         os.fsync(handle)
     except BaseException:
         os.close(handle)
-        try:
-            path.unlink()
-        except OSError:
-            pass
+        _unlink(partial)
         raise
     os.close(handle)
+    try:
+        try:
+            os.link(partial, path)
+        except FileExistsError:
+            if path.is_file() and path.read_bytes() == raw:
+                return False
+            refuse("WRITE_EXISTS", path.name)
+        except OSError:
+            # A filesystem without hard links still gets one atomic rename.
+            # The pre-check above narrows the race; create-once under a race
+            # is only claimed where the link works.
+            os.replace(partial, path)
+    finally:
+        _unlink(partial)
+    try:
+        if os.name != "nt":
+            directory = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
+    except OSError:
+        pass
     return True
+
+
+_register(Schema(
+    "SCOUT_OBJECTIVE_V001", version=1,
+    required={"schema": STR},
+    optional={"objective_id": STR, "question": STR, "lane": STR, "constraints": DICT,
+              "authorises": LIST},
+    purpose="One Scout objective. It grants no authority (WP-05)."))
+
+_register(Schema(
+    "SCOUT_TO_LAB_HANDOFF_V001", version=1,
+    required={"schema": STR},
+    optional={"batch_id": STR, "cards": LIST, "provider": DICT, "entered": INT,
+              "authorises": LIST},
+    purpose="One historical Scout-to-Lab handoff (WP-05)."))
+
+_register(Schema(
+    "JEV_RESEARCH_DIAGNOSIS_V002", version=1,
+    required={"schema": STR},
+    optional={"diagnosis_sha256": STR, "evidence": LIST, "classification": STR,
+              "authorises": LIST},
+    purpose="One deterministic Jev diagnosis. It is not a conclusion (WP-11)."))
+
+_register(Schema(
+    "JEV_ADVISORY_RESPONSE_V001", version=1,
+    required={"schema": STR},
+    optional={"claims": LIST, "advisory_only": BOOL, "payload_sha256": STR,
+              "authorises": LIST},
+    purpose="One legacy claim-shaped advisory reply. Never a record (WP-11)."))
+
+_register(Schema(
+    "JEV_ADVISORY_RUN_V001", version=1,
+    required={"schema": STR},
+    optional={"status": STR, "request_sha256": STR, "response_sha256": STR,
+              "authorises": LIST},
+    purpose="One legacy advisory run record (WP-11)."))
+
+_register(Schema(
+    "INTELLIGENCE_OPERATIONAL_SCOUT_V001", version=1,
+    required={"schema": STR},
+    optional={"lane": STR, "batch_id": STR, "handoff": DICT, "prompts": DICT,
+              "memory": DICT, "provider_calls": INT, "authorises": LIST},
+    purpose="One recorded Scout session. It is a record, not an authority (WP-05)."))
+
+_register(Schema(
+    "DATA_DISCLOSURE_DECISION_V001", version=1,
+    required={"schema": STR, "status": STR, "code": ANY, "licence_class": STR,
+              "provider": STR, "payload_sha256": STR, "bytes": INT, "chars": INT,
+              "owner_decision_sha256": ANY, "zero_retention": BOOL,
+              "body_retained": BOOL, "store": STR, "authorises": LIST},
+    optional={"reason": STR},
+    enums={"status": {"ALLOWED", "REFUSED"},
+           "licence_class": {"SYNTHETIC", "PUBLIC", "LICENSED", "UNKNOWN"}},
+    purpose="One disclosure decision. Hashes and counts only; no body (WP-22)."))
+
+_register(Schema(
+    "LAB_INIT_PLAN_V001", version=1,
+    required={"schema": STR, "campaign_id": STR, "question": STR, "fixture": STR,
+              "dataset": DICT, "programme": DICT, "selection": DICT, "folds": LIST,
+              "experiments": LIST, "rules": DICT},
+    optional={"notes": STR},
+    purpose="One declared scaffold plan. Every default enters the plan hash (WP-20)."))
+
+_register(Schema(
+    "RESEARCH_OBJECTIVE_V001", version=1,
+    required={"schema": STR, "objective_id": STR, "question": STR, "motivation": STR,
+              "claim_grade": STR, "lane": STR, "datasets": LIST, "constraints": DICT,
+              "authorises": LIST},
+    enums={"claim_grade": {"EXPLORATORY", "CONFIRMATORY"}},
+    purpose="One owner objective. It grants no authority (WP-20)."))
+
+_register(Schema(
+    "LAB_INTERPRETATION_V001", version=1,
+    required={"schema": STR, "status": STR, "run": STR, "plan_sha256": STR,
+              "records": LIST, "provider": STR, "advisory_only": BOOL,
+              "authorises": LIST},
+    optional={"memory_rows": INT, "path": STR},
+    enums={"status": {"INTERPRETED"}},
+    purpose="One deterministic local interpretation. Advisory only (WP-20)."))
 
 
 def unregistered_schemas(paths):

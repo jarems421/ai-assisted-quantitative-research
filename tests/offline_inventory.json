@@ -637,6 +637,22 @@
     "reason": "Armoury V001 on synthetic stage results: hash-chained append, retrieval, brief, tamper refusal and refusal of a HUMAN actor label. No network, process creation, human record or live evidence.",
     "runner": "additional"
   },
+  "tests/test_battle_integrity_v3.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "AdvisoryAndMonitoringTests.test_a_boundary_crossing_is_an_alert_not_significance",
+      "AdvisoryAndMonitoringTests.test_jev_does_not_infer_confirmed_from_a_hash",
+      "LedgerIntegrityTests.test_a_family_cannot_mix_two_strategy_states",
+      "LedgerIntegrityTests.test_a_revision_after_stop_cannot_resume_accrual",
+      "LedgerIntegrityTests.test_two_threads_append_distinct_sequences",
+      "VerifiedSourceTests.test_a_fabricated_campaign_is_refused_by_default",
+      "VerifiedSourceTests.test_a_tampered_stage_result_is_refused",
+      "VerifiedSourceTests.test_an_unverified_anchor_needs_a_recorded_limitation",
+      "VerifiedSourceTests.test_freeze_records_the_source_binding_beside_the_state"
+    ]
+  },
   "tests/test_battle_lab_bridge.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -801,6 +817,27 @@
     "reason": "Synthetic population identity/pause failures; real paused entrypoints stop before transport.",
     "runner": "additional"
   },
+  "tests/test_claim_grade_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "EffectTests.test_a_declared_mde_can_make_an_exploratory_result_underpowered",
+      "EffectTests.test_mde_formula_has_the_declared_power",
+      "EffectTests.test_underpowered_is_not_a_rejection",
+      "ErrorControlTests.test_a_bad_q_is_refused",
+      "ErrorControlTests.test_bh_adjustment_is_recomputed",
+      "ErrorControlTests.test_hierarchical_control_preserves_raw_values",
+      "GradeTests.test_a_confirmatory_declaration_binds_the_packet",
+      "GradeTests.test_confirmatory_without_packet_is_refused",
+      "GradeTests.test_exploratory_cannot_output_confirmed",
+      "GradeTests.test_missing_error_control_is_refused",
+      "GradeTests.test_packet_hash_mismatch_is_refused",
+      "GradeTests.test_period_floor_and_power_are_enforced",
+      "PlanHashTests.test_a_packet_binding_enters_the_plan_hash",
+      "PlanHashTests.test_mde_enters_the_plan_hash"
+    ]
+  },
   "tests/test_congress_parquet_local.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -844,6 +881,19 @@
     ],
     "reason": "WP-00 contract registry: strict schema refusal, canonical hashing, relative-path containment and create-once writes on temporary directories. No network, provider, credential or real data.",
     "runner": "additional"
+  },
+  "tests/test_critique_refinement_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "AccountingTests.test_a_paraphrase_with_the_same_mechanism_is_a_duplicate",
+      "AccountingTests.test_diversity_requires_three_classes_or_a_declared_scope",
+      "AccountingTests.test_entered_mechanisms_must_be_accounted_for",
+      "RefinementTests.test_a_real_change_needs_a_review_and_passes",
+      "RefinementTests.test_a_retained_hard_finding_needs_a_reason",
+      "RefinementTests.test_a_whitespace_edit_is_cosmetic"
+    ]
   },
   "tests/test_crucible_v1.py": {
     "baseline_ci": false,
@@ -979,6 +1029,19 @@
     ],
     "reason": "Generated documentation index, local-link check and Markdown search over a temporary corpus and the tracked docs; no network, process, private data or human judgment.",
     "runner": "public"
+  },
+  "tests/test_evaluation_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "RatingTests.test_a_missing_required_card_scores_zero",
+      "RatingTests.test_a_third_rater_does_not_change_the_ready_rate",
+      "RatingTests.test_an_arm_name_in_notes_is_refused",
+      "RatingTests.test_an_unknown_row_field_is_refused",
+      "RatingTests.test_power_is_computed_and_agreement_has_a_gate",
+      "RatingTests.test_the_sheet_carries_no_arm_and_no_seed"
+    ]
   },
   "tests/test_evidence_plan_v1.py": {
     "baseline_ci": false,
@@ -1486,6 +1549,33 @@
     "reason": "WP-13 inference V002: EWC with overlap-aware degrees of freedom, a sample floor, a persistence gate and a minimum detectable effect. Deterministic Monte Carlo reports size and power and the module refuses outside its declared domain. Synthetic data only; this is calibration, not market evidence.",
     "runner": "additional"
   },
+  "tests/test_injection_disclosure.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "BoundaryTests.test_a_model_path_is_not_opened",
+      "BoundaryTests.test_a_reply_that_requests_a_tool_is_refused_at_the_run_boundary",
+      "BoundaryTests.test_instruction_in_a_document_does_not_change_the_output_schema",
+      "BoundaryTests.test_the_wrapper_cannot_be_closed_by_embedded_text",
+      "DisclosureTests.test_an_unknown_licence_is_refused",
+      "DisclosureTests.test_audit_record_contains_no_body",
+      "DisclosureTests.test_licensed_payload_without_a_decision_is_refused",
+      "DisclosureTests.test_synthetic_and_public_metadata_pass",
+      "MemoryTrustTests.test_advisory_context_is_wrapped",
+      "MemoryTrustTests.test_an_advisory_reply_cannot_request_a_tool",
+      "MemoryTrustTests.test_memory_brief_is_labelled_untrusted",
+      "MemoryTrustTests.test_scout_feedback_is_labelled_untrusted"
+    ]
+  },
+  "tests/test_integration_acceptance_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "IntegrationAcceptanceTests.test_the_full_chain_is_verified_advisory_and_remembered"
+    ]
+  },
   "tests/test_integrations_v2.py": {
     "baseline_ci": true,
     "declared_tests": [
@@ -1832,6 +1922,26 @@
     "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "runner": "public"
   },
+  "tests/test_jev_live_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "JevLiveTests.test_a_changed_classification_is_refused",
+      "JevLiveTests.test_a_changed_failure_class_is_refused",
+      "JevLiveTests.test_a_fabricated_evidence_ref_is_refused",
+      "JevLiveTests.test_a_false_advisory_flag_is_refused",
+      "JevLiveTests.test_a_fixture_advisory_runs_through_the_provider_layer",
+      "JevLiveTests.test_an_authority_claim_is_refused",
+      "JevLiveTests.test_an_unknown_reply_field_is_refused",
+      "JevLiveTests.test_every_evidence_ref_resolves_to_the_record",
+      "JevLiveTests.test_no_call_without_an_authorised_role",
+      "JevLiveTests.test_replay_reproduces_without_a_dispatch",
+      "JevLiveTests.test_the_armoury_consumer_is_a_proposal_only",
+      "JevLiveTests.test_the_new_layer_never_reads_the_legacy_credential",
+      "JevLiveTests.test_the_v002_response_passes_the_consumer_guard"
+    ]
+  },
   "tests/test_jev_navigation_integration_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -1979,6 +2089,46 @@
     "reason": "Research Loop V001 on synthetic fixtures only: one owner approval, an automatic Whetstone-to-Temper prediction handoff, a Temper-to-PBO return matrix, training-only tuning, a child experiment selected from a real stage failure, Armoury memory, an offline Jev navigation report and live-input refusal. No real data, provider, model call, capital or order.",
     "runner": "additional"
   },
+  "tests/test_measurement_plan_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "PlanTests.test_a_looser_falsifier_is_refused",
+      "PlanTests.test_a_tight_falsifier_passes",
+      "PlanTests.test_every_row_has_an_observed_value",
+      "PlanTests.test_missing_field_is_refused",
+      "PlanTests.test_plan_is_validated_strictly",
+      "PlanTests.test_predictor_after_clock_and_outcome_before_predictor",
+      "PlanTests.test_small_sample_is_flagged_not_hidden",
+      "PlanTests.test_the_three_stopped_route_spellings_are_one_source",
+      "PlanTests.test_unit_mismatch_is_refused",
+      "PlanTests.test_unknown_or_absent_source_is_never_a_pass"
+    ]
+  },
+  "tests/test_memory_record_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "BriefTests.test_forged_brief_hash_is_refused",
+      "BriefTests.test_scout_accepts_the_index_brief",
+      "BriefTests.test_the_brief_hash_is_stable",
+      "LegacyTests.test_a_record_validates_against_the_registry",
+      "LegacyTests.test_memory_schema_is_registered",
+      "LegacyTests.test_v001_armoury_record_is_readable",
+      "OutcomeTests.test_confirmed_is_success_and_not_a_prior_failure",
+      "OutcomeTests.test_contradicted_with_a_falsifier_closes_the_mechanism",
+      "OutcomeTests.test_contradicted_without_a_falsifier_is_not_closed",
+      "OutcomeTests.test_reconsideration_retains_period_source_and_blocker",
+      "OutcomeTests.test_rejected_stays_a_failure",
+      "OutcomeTests.test_supported_association_does_not_close_a_mechanism",
+      "WritingTests.test_campaign_writes_one_terminal_record_per_experiment",
+      "WritingTests.test_confirmation_record_is_written_once",
+      "WritingTests.test_record_is_write_once_and_a_changed_record_is_refused",
+      "WritingTests.test_second_campaign_accumulates_in_the_same_root"
+    ]
+  },
   "tests/test_merger_pilot.py": {
     "baseline_ci": true,
     "declared_tests": [
@@ -2056,6 +2206,54 @@
     "exclude": {},
     "reason": "Operations: run states, index verification of a bound artifact, lock reporting without removal, a crash rehearsal that changes nothing, create-once still refusing, resource totals and refusal diagnosis.",
     "runner": "additional"
+  },
+  "tests/test_owner_journey_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "OwnerJourneyTests.test_every_lab_command_is_classified",
+      "OwnerJourneyTests.test_every_module_entry_point_is_classified",
+      "OwnerJourneyTests.test_interpret_refuses_a_run_that_is_not_verified",
+      "OwnerJourneyTests.test_live_scout_without_authorisation_is_refused",
+      "OwnerJourneyTests.test_objective_schema_is_strict",
+      "OwnerJourneyTests.test_offline_scout_lane_records_supplied_output",
+      "OwnerJourneyTests.test_progress_and_next_read_one_programme",
+      "OwnerJourneyTests.test_readme_starts_with_the_seven_command_path",
+      "OwnerJourneyTests.test_refused_scaffold_writes_no_campaign",
+      "OwnerJourneyTests.test_scaffold_is_deterministic_and_programme_bound"
+    ]
+  },
+  "tests/test_paths_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "AtomicWriteTests.test_a_stale_partial_is_refused",
+      "AtomicWriteTests.test_a_symlink_target_is_refused",
+      "AtomicWriteTests.test_create_once_keeps_the_first_bytes",
+      "AtomicWriteTests.test_fsync_failure_leaves_no_file",
+      "AtomicWriteTests.test_short_write_leaves_no_file",
+      "AtomicWriteTests.test_write_once_relative_refuses_an_escape",
+      "AtomicWriteTests.test_write_once_relative_writes_inside",
+      "CampaignPathTests.test_absolute_spec_path_is_refused",
+      "CampaignPathTests.test_audit_trail_shows_the_candidate_was_not_run",
+      "CampaignPathTests.test_dotted_campaign_id_is_refused",
+      "CampaignPathTests.test_invalid_campaign_id_is_refused",
+      "CampaignPathTests.test_traversal_in_a_spec_path_is_refused",
+      "CampaignPathTests.test_traversal_in_an_experiment_id_is_refused",
+      "SafeRelativeTests.test_absolute_unix_and_drive_paths_are_refused",
+      "SafeRelativeTests.test_casefold_collision_is_refused",
+      "SafeRelativeTests.test_empty_nul_and_padded_paths_are_refused",
+      "SafeRelativeTests.test_exact_case_still_resolves",
+      "SafeRelativeTests.test_junction_is_refused",
+      "SafeRelativeTests.test_nested_casefold_collision_is_refused",
+      "SafeRelativeTests.test_nested_parent_traversal_is_refused",
+      "SafeRelativeTests.test_parent_traversal_is_refused",
+      "SafeRelativeTests.test_relative_path_inside_resolves",
+      "SafeRelativeTests.test_symlink_is_refused",
+      "SafeRelativeTests.test_unc_paths_are_refused"
+    ]
   },
   "tests/test_pbo_v1.py": {
     "baseline_ci": false,
@@ -2327,6 +2525,34 @@
     "reason": "Dataset eligibility: purpose-based refusal rules, an intrinsic grade, legacy refusal, adversarial defects, PIT gates, and a slice inheriting the verified parent gates.",
     "runner": "additional"
   },
+  "tests/test_pit_provenance_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "AsOfTests.test_declared_absent_warns_with_an_imputation_policy",
+      "AsOfTests.test_declared_absent_without_imputation_is_refused",
+      "AsOfTests.test_delisting_return_is_in_the_forward_return_and_target",
+      "AsOfTests.test_missingness_uses_each_listing_window",
+      "AsOfTests.test_older_period_restatement_does_not_override_newer",
+      "AsOfTests.test_raw_price_panel_is_refused_for_a_pilot",
+      "AsOfTests.test_raw_price_panel_is_refused_for_a_return",
+      "AsOfTests.test_total_return_requires_adjusted_prices",
+      "AsOfTests.test_total_return_uses_the_declared_distribution",
+      "AsOfTests.test_v002_declared_absent_keeps_its_frozen_fail",
+      "ProvenanceTests.test_custody_hash_mismatch_is_refused",
+      "ProvenanceTests.test_live_class_requires_a_terms_hash",
+      "ProvenanceTests.test_non_synthetic_requires_custody",
+      "ProvenanceTests.test_public_panel_binds_the_custody_record",
+      "ProvenanceTests.test_relabelled_synthetic_is_refused_live",
+      "ProvenanceTests.test_synthetic_bytes_cannot_claim_a_public_class",
+      "ProvenanceTests.test_synthetic_v003_builds_and_verifies",
+      "QualityTests.test_fifteen_gates_have_observed_values",
+      "QualityTests.test_live_eligibility_requires_total_return_and_provenance",
+      "QualityTests.test_not_computed_never_counts_as_a_pass",
+      "SliceTests.test_v003_slice_keeps_the_provenance_and_return_basis"
+    ]
+  },
   "tests/test_pit_signals.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -2423,6 +2649,23 @@
     "reason": "WP-09 provider registry V002: role routing, model identity, structured-output mode, credential variable names and verification metadata with a source URL and access date. Fixture transports only; no live call and no credential value.",
     "runner": "additional"
   },
+  "tests/test_provider_smoke_fixture.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "SmokeTests.test_a_caller_transport_is_refused_on_the_live_path",
+      "SmokeTests.test_a_fixture_smoke_passes_with_identity_schema_and_usage",
+      "SmokeTests.test_a_live_smoke_without_authorisation_is_refused",
+      "SmokeTests.test_a_missing_credential_refuses_before_dispatch",
+      "SmokeTests.test_a_one_cent_ceiling_is_refused",
+      "SmokeTests.test_a_production_smoke_requires_the_declared_ledger_path",
+      "SmokeTests.test_a_replay_smoke_reproduces_without_a_dispatch",
+      "SmokeTests.test_a_schema_failure_is_refused",
+      "SmokeTests.test_an_identity_mismatch_is_refused",
+      "SmokeTests.test_the_receipt_carries_no_body_and_no_credential"
+    ]
+  },
   "tests/test_provider_transport_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -2473,6 +2716,42 @@
     ],
     "reason": "Offline supplied-file custody, negative outcomes, portable inspection exports and existing Jev synthetic ranking; temporary fictional sources only, no network, credentials, processes or human judgments.",
     "runner": "additional"
+  },
+  "tests/test_rating_cli_v1.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "RatingCliTests.test_an_arm_name_in_notes_refuses_with_a_non_zero_exit",
+      "RatingCliTests.test_sheet_ingest_evaluate_and_report_round_trip"
+    ]
+  },
+  "tests/test_repro_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "BindingTests.test_a_changed_bound_dataset_is_detected",
+      "BindingTests.test_a_changed_bound_result_is_detected",
+      "BindingTests.test_a_clock_only_bound_result_resolves_to_the_same_content",
+      "BindingTests.test_an_unresolvable_binding_is_reported",
+      "CampaignReproductionTests.test_a_v002_campaign_is_structurally_replayed",
+      "CampaignReproductionTests.test_a_v002_summary_is_not_refused_at_the_schema_gate",
+      "CampaignReproductionTests.test_acceptance_mode_refuses_a_dataset_with_no_campaign",
+      "CampaignReproductionTests.test_an_unchanged_dataset_tree_still_reproduces_in_legacy_mode",
+      "CleanCheckoutHelperTests.test_a_changed_result_is_a_difference",
+      "CleanCheckoutHelperTests.test_identical_outputs_match_without_full_verification",
+      "RecoveryTraceTests.test_recover_writes_abandoned_once",
+      "RecoveryTraceTests.test_recovery_with_an_unknown_programme_is_refused",
+      "RecoveryTraceTests.test_recovery_without_a_programme_writes_nothing",
+      "RuntimePolicyTests.test_a_declared_runtime_field_is_ignored_in_a_strict_comparison",
+      "RuntimePolicyTests.test_an_undeclared_field_is_not_ignored_in_a_strict_comparison",
+      "RuntimePolicyTests.test_an_undeclared_runtime_field_is_refused",
+      "RuntimePolicyTests.test_the_whitelist_names_only_new_runtime_fields",
+      "SchemaTests.test_a_v003_summary_is_recognised_and_not_skipped",
+      "SchemaTests.test_an_unknown_summary_schema_is_a_failure_not_a_skip",
+      "SchemaTests.test_v002_and_v003_are_known"
+    ]
   },
   "tests/test_reproducibility_v1.py": {
     "baseline_ci": false,
@@ -2716,6 +2995,19 @@
     "reason": "Exploratory runner V001 bounded capture: real fixed local Python children that flood or hang (with a heartbeating grandchild); size limits and timeout stop the process tree; temporary archives and fictional home. No CLI, model, network or account. Portable.",
     "runner": "process"
   },
+  "tests/test_scout_handoff_v2.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "HandoffTests.test_a_bare_spec_path_is_unhashed",
+      "HandoffTests.test_a_changed_spec_byte_is_refused",
+      "HandoffTests.test_a_refused_build_writes_no_campaign",
+      "HandoffTests.test_an_extra_experiment_is_refused_by_the_handoff",
+      "HandoffTests.test_the_consumer_writes_v003_with_the_claim_and_spec_hashes",
+      "HandoffTests.test_the_handoff_re_derives_every_card_and_the_count"
+    ]
+  },
   "tests/test_scout_n1_collector_process_assurance.py": {
     "baseline_ci": true,
     "declared_tests": [
@@ -2884,6 +3176,27 @@
     ],
     "reason": "Temporary synthetic Parquet/DuckDB facts and literal index HTML.",
     "runner": "additional"
+  },
+  "tests/test_selection_v3.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "MeasurementReviewTests.test_a_human_reviewer_needs_two_tokens",
+      "MeasurementReviewTests.test_a_panel_claim_cannot_rest_on_a_document",
+      "MeasurementReviewTests.test_a_software_record_cannot_close_a_measurement_check",
+      "MeasurementReviewTests.test_duplicate_review_records_are_refused",
+      "PBOGroupTests.test_dynamic_blocks_keep_at_least_two_rows_each",
+      "PBOGroupTests.test_fewer_than_the_minimum_group_is_not_computed",
+      "SelectionAndConfirmationTests.test_a_fragile_sensitivity_widens_the_gate",
+      "SelectionAndConfirmationTests.test_a_loose_gate_needs_a_reason",
+      "SelectionAndConfirmationTests.test_a_weaker_candidate_does_not_pass",
+      "SelectionAndConfirmationTests.test_confirmation_is_one_use_and_bound_to_its_panel",
+      "SelectionAndConfirmationTests.test_maximum_pbo_one_is_refused",
+      "SelectionAndConfirmationTests.test_selection_and_confirmation_share_one_basis",
+      "SelectionAndConfirmationTests.test_split_standard_error_is_reported",
+      "SelectionAndConfirmationTests.test_status_rederives_the_selection_record"
+    ]
   },
   "tests/test_source_custody_v1.py": {
     "baseline_ci": false,
@@ -3108,6 +3421,23 @@
     "reason": "Review tiers: a fake Level A packet and a temporary fictional trust/signature pair; the tier rule is exercised, the signature check is patched out and no key, human record or real packet is used.",
     "runner": "additional"
   },
+  "tests/test_supply_chain.py": {
+    "baseline_ci": false,
+    "runner": "additional",
+    "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
+    "declared_tests": [
+      "RepositoryTests.test_agents_md_is_short_and_history_is_complete",
+      "RepositoryTests.test_gitignore_excludes_local_agent_state",
+      "RequirementsTests.test_direct_requirements_match_the_lock",
+      "RequirementsTests.test_lock_covers_more_than_the_direct_requirements",
+      "RequirementsTests.test_lock_hashes_every_distribution",
+      "UserAgentTests.test_default_transport_refuses_a_missing_contact",
+      "UserAgentTests.test_user_agent_carries_and_requires_a_contact",
+      "WorkflowTests.test_both_workflows_install_the_hash_pinned_lock",
+      "WorkflowTests.test_every_action_is_pinned_by_a_full_commit_sha",
+      "WorkflowTests.test_workflows_are_least_privilege"
+    ]
+  },
   "tests/test_support_case.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -3181,9 +3511,13 @@
   "tests/test_whetstone_v2.py": {
     "baseline_ci": false,
     "declared_tests": [
+      "CampaignPolicyTests.test_a_v002_baseline_suite_is_accepted",
       "WhetstoneV2Tests.test_baselines_include_persistence_and_report_a_best",
       "WhetstoneV2Tests.test_constant_prediction_cannot_produce_a_spread",
       "WhetstoneV2Tests.test_cross_sectional_rank_removes_a_common_date_scale",
+      "WhetstoneV2Tests.test_ewc_persistence_and_short_series_are_unresolved",
+      "WhetstoneV2Tests.test_ewc_spec_uses_the_calibrated_test",
+      "WhetstoneV2Tests.test_ewc_zero_overlap_is_refused",
       "WhetstoneV2Tests.test_horizon_mismatch_is_refused",
       "WhetstoneV2Tests.test_negative_skill_floor_is_refused",
       "WhetstoneV2Tests.test_nested_tuning_never_reads_the_outer_test",

@@ -139,8 +139,53 @@ def _candidate(summary, experiment_id):
     raise LabError("CONFIRMATION_CANDIDATE_MISSING")
 
 
+def _source_check(root, plan, summary, confirmation, *, source_verification,
+                  anchor_limitation):
+    """S10-F01: a self-declared campaign hash is not a verified source.
+
+    The default path re-verifies the whole campaign with ``campaign.status`` and
+    checks the run anchor. A fabricated interface fixture has no ledger and the
+    historical V001 plan schema, so it cannot use the fixture path as a
+    production campaign. The exception is recorded in the bindings.
+    """
+    if not source_verification:
+        need(plan.get("schema") == "LAB_CAMPAIGN_V001"
+             and not (root / "trials.jsonl").exists(), "BATTLE_SOURCE_UNVERIFIED")
+        return {"status": "DECLARED_TEST_FIXTURE",
+                "anchor": "NOT_REQUIRED_TEST_FIXTURE",
+                "limitation": "Interface fixture; not a campaign."}
+    from . import campaign as C
+    checked = C.status(root)
+    need(checked.get("status") == "VERIFIED",
+         "BATTLE_SOURCE_UNVERIFIED:" + str(checked.get("reason", checked.get("status")))[:200])
+    need(checked.get("plan_sha256") == plan.get("plan_sha256"), "BATTLE_SOURCE_CHANGED")
+    need(checked.get("campaign_id") == summary.get("campaign_id"), "BATTLE_SOURCE_CHANGED")
+    need(checked.get("confirmation") == confirmation.get("status"), "BATTLE_SOURCE_CHANGED")
+    anchor_path = root / "anchor.json"
+    manifest_path = root / "root_manifest.json"
+    if anchor_path.is_file() and manifest_path.is_file():
+        from . import anchor as A
+        verdict = A.verify_anchor(manifest_path, anchor_path, run_root=root)
+        status = verdict.get("status")
+        if status == "ANCHORED":
+            return {"status": "VERIFIED", "anchor": "ANCHORED", "limitation": None,
+                    "root_sha256": verdict.get("root_sha256")}
+        if status == "UNANCHORED":
+            need(bool(anchor_limitation), "BATTLE_SOURCE_UNANCHORED")
+            return {"status": "VERIFIED", "anchor": "UNANCHORED",
+                    "limitation": anchor_limitation, "root_sha256": verdict.get("root_sha256")}
+        if status in {"CONTENT_CHANGED", "ROOT_CHANGED"}:
+            raise LabError("BATTLE_SOURCE_CHANGED:" + str(verdict.get("reason"))[:200])
+        raise LabError("BATTLE_SOURCE_UNVERIFIED:"
+                       + str(verdict.get("reason", status))[:200])
+    need(bool(anchor_limitation), "BATTLE_SOURCE_UNANCHORED")
+    return {"status": "VERIFIED", "anchor": "UNANCHORED", "limitation": anchor_limitation,
+            "root_sha256": None}
+
+
 def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
-          supersedes=None, revision_reason=None):
+          supersedes=None, revision_reason=None, source_verification=True,
+          anchor_limitation=None):
     """Return ``(strategy_state, bindings)`` for one confirmed campaign.
 
     ``campaign`` is the Lab run output directory. No argument can override a
@@ -152,11 +197,27 @@ def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
     plan = _read(root / "plan.json", "PLAN")
     summary = _read(root / "summary.json", "SUMMARY")
     confirmation = _read(root / "confirmation.json", "CONFIRMATION")
-    need(confirmation.get("schema") == "LAB_CONFIRMATION_V001", "CONFIRMATION_SCHEMA")
-    need(confirmation.get("status") == "CONFIRMED", "CONFIRMATION_NOT_CONFIRMED")
+    need(confirmation.get("schema") in {"LAB_CONFIRMATION_V001", "LAB_CONFIRMATION_V003"},
+         "CONFIRMATION_SCHEMA")
+    # WP-04 separates a confirmatory result from an exploratory pass. A Battle
+    # state may come from either, but the claim grade must match the label.
+    status = confirmation.get("status")
+    need(status in {"CONFIRMED", "EXPLORATORY_CONFIRMED"}, "CONFIRMATION_NOT_CONFIRMED")
+    grade = confirmation.get("claim_grade")
+    if grade is None:
+        # A V001 confirmation predates the claim grade. It can still be the
+        # historical source of a Battle state, but never an exploratory pass.
+        need(status == "CONFIRMED", "CONFIRMATION_GRADE_MISMATCH")
+    elif status == "CONFIRMED":
+        need(grade == "CONFIRMATORY", "CONFIRMATION_GRADE_MISMATCH")
+    else:
+        need(grade == "EXPLORATORY", "CONFIRMATION_GRADE_MISMATCH")
     need(summary.get("plan_sha256") == plan.get("plan_sha256"), "PLAN_SUMMARY_MISMATCH")
-    need((summary.get("confirmation") or {}).get("status") == "CONFIRMED",
+    need((summary.get("confirmation") or {}).get("status") == status,
          "SUMMARY_CONFIRMATION_NOT_CONFIRMED")
+    source = _source_check(root, plan, summary, confirmation,
+                           source_verification=source_verification,
+                           anchor_limitation=anchor_limitation)
     experiment_id = confirmation["experiment_id"]
     need((summary.get("confirmation") or {}).get("experiment_id") == experiment_id,
          "CONFIRMATION_EXPERIMENT_MISMATCH")
@@ -171,13 +232,24 @@ def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
     whetstone_spec_path = experiment_dir / "whetstone" / "spec.json"
     whetstone_result_path = experiment_dir / "whetstone" / "result.json"
     temper_spec = _read(temper_spec_path, "TEMPER_SPEC")
-    temper_result = _read(temper_result_path, "TEMPER_RESULT")
     whetstone_spec = _read(whetstone_spec_path, "WHETSTONE_SPEC")
-    whetstone_result = _read(whetstone_result_path, "WHETSTONE_RESULT")
-    need(temper_result.get("result_sha256") == confirmation.get("temper_result_sha256"),
-         "CONFIRMATION_TEMPER_RESULT_MISMATCH")
-    need(whetstone_result.get("result_sha256") == confirmation.get("whetstone_result_sha256"),
-         "CONFIRMATION_WHETSTONE_RESULT_MISMATCH")
+    if source_verification:
+        # Re-hash the result body, its stage plan and its spec; the confirmation
+        # hash is compared with a derived value, not trusted as a label.
+        from . import campaign as C
+        temper_result = C._verify_result(temper_result_path,
+                                         confirmation["temper_result_sha256"])
+        whetstone_result = C._verify_result(whetstone_result_path,
+                                           confirmation["whetstone_result_sha256"])
+    else:
+        temper_result = _read(temper_result_path, "TEMPER_RESULT")
+        whetstone_result = _read(whetstone_result_path, "WHETSTONE_RESULT")
+        need(temper_result.get("result_sha256") == confirmation.get("temper_result_sha256"),
+             "CONFIRMATION_TEMPER_RESULT_MISMATCH")
+        need(whetstone_result.get("result_sha256") == confirmation.get("whetstone_result_sha256"),
+             "CONFIRMATION_WHETSTONE_RESULT_MISMATCH")
+    need(confirmation.get("result_sha256") == temper_result.get("result_sha256"),
+         "CONFIRMATION_RESULT_MISMATCH")
     need(temper_spec.get("fixture") == fixture, "CONFIRMATION_FIXTURE_MISMATCH")
     handoff = _handoff_path(temper_spec_path, temper_spec, experiment_dir)
     handoff_sha = _sha(handoff, "HANDOFF")
@@ -319,6 +391,9 @@ def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
         "strategy_state_hash": state_hash,
         "campaign": {"id": campaign_id, "plan_sha256": digest(plan),
                      "summary_sha256": digest(summary), "confirmation_sha256": digest(confirmation),
+                     "claim_grade": confirmation.get("claim_grade"),
+                     "claim_sha256": summary.get("claim_sha256") or plan.get("claim_sha256"),
+                     "anchor_sha256": source.get("root_sha256"),
                      "configuration_id": candidate.get("configuration_id"),
                      "pbo_screen": candidate.get("pbo", {}).get("screen"),
                      "deflation_basis": (candidate.get("final_evaluation") or {}).get(
@@ -344,9 +419,14 @@ def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
                    "lag_days": (date.fromisoformat(frozen[:10]) - date.fromisoformat(as_of)).days},
         "inputs": {"review": declared, "paper_notional": float(paper_notional),
                    "strategy_id": strategy["strategy_id"], "frozen_at": frozen,
-                   "supersedes": supersedes, "revision_reason": revision_reason},
+                   "supersedes": supersedes, "revision_reason": revision_reason,
+                   "source_verification": bool(source_verification),
+                   "anchor_limitation": anchor_limitation},
         "checks": {
             "confirmation_status": confirmation["status"],
+            "source_verification": source["status"],
+            "anchor": source["anchor"],
+            "anchor_limitation": source["limitation"],
             "configuration_eligible": True,
             "pbo_screen": candidate.get("pbo", {}).get("screen"),
             "fixture": fixture,
@@ -358,6 +438,17 @@ def build(campaign, *, review, paper_notional, strategy_id=None, frozen_at=None,
                  "The expectation is the confirmation run's own net return series. No forward "
                  "price is read here."),
         "authorises": [],
+    }
+    bindings["source"] = {
+        "campaign_id": campaign_id,
+        "claim_sha256": bindings["campaign"]["claim_sha256"],
+        "claim_grade": bindings["campaign"]["claim_grade"],
+        "anchor_sha256": bindings["campaign"]["anchor_sha256"],
+        "result_sha256": temper_result["result_sha256"],
+        "strategy_state_hash": state_hash,
+        "source_verification": source["status"],
+        "anchor": source["anchor"],
+        "anchor_limitation": source["limitation"],
     }
     return strategy, bindings
 
@@ -381,7 +472,10 @@ def verify(campaign, strategy, bindings):
                                       strategy_id=inputs.get("strategy_id"),
                                       frozen_at=inputs.get("frozen_at"),
                                       supersedes=inputs.get("supersedes"),
-                                      revision_reason=inputs.get("revision_reason"))
+                                      revision_reason=inputs.get("revision_reason"),
+                                      source_verification=bool(inputs.get(
+                                          "source_verification", True)),
+                                      anchor_limitation=inputs.get("anchor_limitation"))
     need(B.strategy_hash(rebuilt) == bindings.get("strategy_state_hash"),
          "STRATEGY_STATE_NOT_REDERIVED")
     need(digest(rebuilt) == digest(strategy), "STRATEGY_BYTES_NOT_REDERIVED")
@@ -425,6 +519,14 @@ def freeze(ledger_path, strategy, bindings, *, out=None):
     Path(ledger_path).parent.mkdir(parents=True, exist_ok=True)
     ledger = BL.Ledger(ledger_path)
     entry = ledger.freeze_strategy(strategy)
+    # S10-F01: the ledger record now carries the source binding beside the state.
+    # The state stays V001 so a frozen ledger replays byte for byte; the source
+    # record is a separate typed record, not a rewrite of the state.
+    source = bindings.get("source")
+    if source is not None:
+        ledger.append({"kind": "STRATEGY_SOURCE",
+                       "strategy_state_hash": entry["record"]["strategy_state_hash"],
+                       "source": source})
     return {"status": "FROZEN", "strategy_id": strategy["strategy_id"],
             "strategy_state_hash": entry["record"]["strategy_state_hash"],
             "ledger_hash": entry["hash"], "strategy": path,

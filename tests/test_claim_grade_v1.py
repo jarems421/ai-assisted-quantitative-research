@@ -1,0 +1,172 @@
+"""WP-04: claim grade, MDE, power and programme-level error control."""
+from __future__ import annotations
+
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from src.research.lab_v1 import LabError
+from src.research.lab_v1 import campaign as C
+from src.research.lab_v1 import claims as CL
+from src.research.spec import digest
+
+HASH = "a" * 64
+
+
+def packet(base):
+    path = Path(base) / "packet.json"
+    path.write_text(json.dumps({"schema": "LEVEL_A_READINESS_V001",
+                                "paper": "synthetic fixture"}) + "\n", encoding="utf-8")
+    return {"path": "packet.json",
+            "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+
+
+def confirmatory_rules(base, **overrides):
+    value = {
+        "claim_grade": "CONFIRMATORY",
+        "mde": {"metric": "RANK_IC", "value": 0.03, "basis": "COMPUTED_BEFORE_RUN"},
+        "power": 0.8,
+        "ic_periods": 60,
+        "error_control": {"method": "BENJAMINI_HOCHBERG", "q": 0.10},
+        "packet": packet(base),
+    }
+    value.update(overrides)
+    return value
+
+
+class GradeTests(unittest.TestCase):
+    def test_exploratory_cannot_output_confirmed(self):
+        self.assertEqual(CL.confirmation_status("EXPLORATORY", True, 0.2, None, 60),
+                         "EXPLORATORY_CONFIRMED")
+        with self.assertRaisesRegex(LabError, "CLAIM_GRADE_UNSUPPORTED"):
+            CL.check_status("EXPLORATORY", "CONFIRMED")
+        self.assertEqual(CL.confirmation_status("EXPLORATORY", False, 0.2, None, 60),
+                         "REJECTED")
+
+    def test_confirmatory_without_packet_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rules = confirmatory_rules(tmp)
+            rules.pop("packet")
+            with self.assertRaisesRegex(LabError, "PACKET_MISSING"):
+                CL.declaration(rules, base=tmp)
+
+    def test_packet_hash_mismatch_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rules = confirmatory_rules(tmp)
+            rules["packet"] = {"path": "packet.json", "sha256": HASH}
+            with self.assertRaisesRegex(LabError, "PACKET_HASH_MISMATCH"):
+                CL.declaration(rules, base=tmp)
+
+    def test_a_confirmatory_declaration_binds_the_packet(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            value = CL.declaration(confirmatory_rules(tmp), base=tmp)
+            self.assertEqual(value["claim_grade"], "CONFIRMATORY")
+            self.assertEqual(value["mde"]["value"], 0.03)
+            self.assertEqual(value["power"], 0.8)
+            self.assertEqual(value["ic_periods"], 60)
+            self.assertEqual(value["error_control"]["q"], 0.10)
+            self.assertEqual(len(value["packet"]["sha256"]), 64)
+
+    def test_period_floor_and_power_are_enforced(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rules = confirmatory_rules(tmp, ic_periods=35)
+            with self.assertRaisesRegex(LabError, "CLAIM_GRADE_UNSUPPORTED:PERIODS"):
+                CL.declaration(rules, base=tmp)
+            rules = confirmatory_rules(tmp, power=0.7)
+            with self.assertRaisesRegex(LabError, "CLAIM_GRADE_UNSUPPORTED:POWER"):
+                CL.declaration(rules, base=tmp)
+
+    def test_missing_error_control_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            rules = confirmatory_rules(tmp)
+            rules.pop("error_control")
+            with self.assertRaisesRegex(LabError, "CLAIM_GRADE_UNSUPPORTED:FDR_NOT_DECLARED"):
+                CL.declaration(rules, base=tmp)
+
+
+class EffectTests(unittest.TestCase):
+    def test_underpowered_is_not_a_rejection(self):
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.01, 0.03, 60),
+                         "UNDERPOWERED")
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.031, 0.03, 60),
+                         "CONFIRMED")
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, None, 0.03, 60),
+                         "UNDERPOWERED")
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", False, 0.5, 0.03, 60),
+                         "REJECTED")
+
+    def test_mde_formula_has_the_declared_power(self):
+        value = CL.mde(0.10, 250, power=0.8, alpha=0.05)
+        self.assertGreater(value["value"], 0)
+        recovered = CL.power(value["value"], 0.10, 250, alpha=0.05)
+        self.assertAlmostEqual(recovered, 0.8, places=6)
+
+    def test_a_declared_mde_can_make_an_exploratory_result_underpowered(self):
+        self.assertEqual(CL.confirmation_status("EXPLORATORY", True, 0.01, 0.03, 60),
+                         "UNDERPOWERED")
+        self.assertEqual(CL.confirmation_status("EXPLORATORY", True, 0.05, 0.03, 60),
+                         "EXPLORATORY_CONFIRMED")
+
+
+class ErrorControlTests(unittest.TestCase):
+    def test_bh_adjustment_is_recomputed(self):
+        result = CL.bh_adjust([0.01, 0.04, 0.03, 0.20], q=0.10)
+        self.assertEqual(result["m"], 4)
+        self.assertEqual([row["rank"] for row in result["rows"]], [1, 3, 2, 4])
+        self.assertAlmostEqual(result["rows"][0]["adjusted_p"], 0.04, places=12)
+        self.assertAlmostEqual(result["rows"][1]["adjusted_p"], 0.053333333333, places=9)
+        self.assertAlmostEqual(result["rows"][2]["adjusted_p"], 0.053333333333, places=9)
+        self.assertAlmostEqual(result["rows"][3]["adjusted_p"], 0.20, places=12)
+        self.assertEqual(result["rejected"], 3)
+
+    def test_hierarchical_control_preserves_raw_values(self):
+        result = CL.programme_control([0.2, 0.01], q=0.10, method="HIERARCHICAL_GATE")
+        self.assertEqual([row["adjusted_p"] for row in result["rows"]], [0.2, 0.01])
+        self.assertEqual(result["rejected"], 1)
+
+    def test_a_bad_q_is_refused(self):
+        with self.assertRaisesRegex(LabError, "FDR_NOT_DECLARED"):
+            CL.bh_adjust([0.01], q=0.0)
+
+
+class PlanHashTests(unittest.TestCase):
+    def _manifest(self, root, mde):
+        for stage in ("crucible", "whetstone", "temper"):
+            (Path(root) / f"{stage}.json").write_text("{}\n", encoding="utf-8")
+        return {
+            "schema": "LAB_CAMPAIGN_V002", "campaign_id": "CLAIM-1",
+            "question": "Does the declared MDE enter the approved plan?",
+            "fixture": "SYNTHETIC",
+            "dataset": {"manifest": "dataset.json", "sha256": HASH},
+            "_eligibility": {"status": "ELIGIBLE", "purpose": "DEMO",
+                             "evidence_grade": "SYNTHETIC", "refusals": [], "warnings": []},
+            "experiments": [{"id": "EXP-A", "hypothesis_id": "H-1", "family": "F",
+                             "comparison_family": "G", "specs": {
+                                 stage: f"{stage}.json" for stage in
+                                 ("crucible", "whetstone", "temper")}}],
+            "rules": {"max_experiments": 1, "max_stage_runs": 20,
+                      "mde": {"metric": "RANK_IC", "value": mde,
+                              "basis": "COMPUTED_BEFORE_RUN"}},
+            "_base": str(root),
+        }
+
+    def test_mde_enters_the_plan_hash(self):
+        with tempfile.TemporaryDirectory() as left, tempfile.TemporaryDirectory() as right:
+            a = C._plan_value(self._manifest(left, 0.03))
+            b = C._plan_value(self._manifest(right, 0.04))
+            self.assertNotEqual(digest(a), digest(b))
+            self.assertEqual(a["rules"]["claim"]["mde"]["value"], 0.03)
+
+    def test_a_packet_binding_enters_the_plan_hash(self):
+        with tempfile.TemporaryDirectory() as left, tempfile.TemporaryDirectory() as right:
+            first = self._manifest(left, 0.03)
+            first["rules"]["packet"] = {"path": "packet.json", "sha256": HASH}
+            second = self._manifest(right, 0.03)
+            second["rules"]["packet"] = {"path": "packet.json", "sha256": "b" * 64}
+            self.assertNotEqual(digest(C._plan_value(first)), digest(C._plan_value(second)))
+
+
+if __name__ == "__main__":
+    unittest.main()

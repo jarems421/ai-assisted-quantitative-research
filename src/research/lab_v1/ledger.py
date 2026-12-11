@@ -117,11 +117,18 @@ def write_confirmation(path, value):
     """Create one confirmation record. The engine refuses a second write."""
     path = Path(path)
     need(isinstance(value, dict), "CONFIRMATION_OBJECT")
-    need(value.get("schema") == "LAB_CONFIRMATION_V001", "CONFIRMATION_SCHEMA")
+    need(value.get("schema") in {"LAB_CONFIRMATION_V001", "LAB_CONFIRMATION_V003"},
+         "CONFIRMATION_SCHEMA")
     for key in ("campaign_id", "candidate_configuration_id", "status",
                 "selection_range", "confirmation_range", "result_sha256", "recorded_at_utc"):
         need(key in value, f"CONFIRMATION_{key.upper()}")
-    need(value["status"] in {"CONFIRMED", "REJECTED", "NOT_RUN"}, "CONFIRMATION_STATUS")
+    if value.get("schema") == "LAB_CONFIRMATION_V003":
+        for key in ("deflation_basis", "selection_accounting_sha256", "one_use",
+                    "confirmation_dataset_sha256", "claim_grade"):
+            need(key in value, f"CONFIRMATION_{key.upper()}")
+        need(value["one_use"] is True, "CONFIRMATION_ONE_USE")
+    need(value["status"] in {"CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
+                             "UNDERPOWERED", "NOT_RUN"}, "CONFIRMATION_STATUS")
     raw = (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
     if path.exists():
         need(path.read_bytes() == raw, "CONFIRMATION_EXISTS_DIFFERENT")

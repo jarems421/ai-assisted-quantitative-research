@@ -515,8 +515,11 @@ def forecast_family_key(forecast):
     one family would make the family's CRPS values incomparable while the
     family still reported a single best-minus-mean gap.
     """
+    # S10-F03: two strategy states must never share a family. The frozen state
+    # hash is part of the family key even when the subject is entity-level
+    # (``None`` on both sides is equal).
     key = [forecast["fixture"], forecast["subject"], forecast["subject_kind"],
-           forecast["horizon_days"]]
+           forecast["horizon_days"], forecast.get("strategy_state_hash")]
     if forecast.get("representation") == "QUANTILES" and forecast.get("quantiles"):
         key.append([round(float(item["level"]), 12) for item in forecast["quantiles"]])
     else:

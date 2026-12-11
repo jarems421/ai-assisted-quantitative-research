@@ -240,11 +240,68 @@ class WhetstoneV2Tests(unittest.TestCase):
         for name, row in metrics["baselines"].items():
             self.assertTrue(math.isfinite(row["rmse"]), name)
 
+    def test_ewc_spec_uses_the_calibrated_test(self):
+        self.spec["metrics"]["ic_inference"] = {"method": "EWC", "overlap": 1}
+        # A linear baseline on the same features is a near-duplicate of the
+        # Ridge model, so it cannot show incremental skill. Use the required
+        # naive baselines instead; the EWC test is what this case checks.
+        self.spec["metrics"]["baselines"] = ["TRAIN_MEAN", "ZERO", "PERSISTENCE"]
+        self.write()
+        result = self.run_at("ewc")
+        metrics = result["analysis"]["metrics"]
+        self.assertEqual(metrics["ic_inference"], "EWC")
+        self.assertGreater(metrics["ic_ewc_nu"], 0)
+        self.assertEqual(metrics["ic_ewc_resolution"], "SUPPORTED_ASSOCIATION")
+        self.assertIsNotNone(metrics["ic_p_value_ewc"])
+        self.assertIsNotNone(metrics["ic_ewc_mde_80"])
+        self.assertEqual(result["classification"], "INCREMENTAL_SKILL_SUPPORTED")
+
+    def test_ewc_zero_overlap_is_refused(self):
+        self.spec["metrics"]["ic_inference"] = {"method": "EWC", "overlap": 0}
+        self.write()
+        with self.assertRaisesRegex(C.WhetstoneError, "IC_EWC_OVERLAP"):
+            R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")
+
+    def test_ewc_persistence_and_short_series_are_unresolved(self):
+        from src.research.lab_v1 import inference_v2 as I2
+        rng = np.random.default_rng(3)
+        values, level = [], 0.0
+        for _ in range(90):
+            level = 0.97 * level + float(rng.normal(0, 0.05))
+            values.append(level)
+        persistent = I2.classify(values, declared_minimum_effect=0.01, overlap=1)
+        self.assertEqual(persistent["resolution"], "UNRESOLVED_HIGH_PERSISTENCE")
+        short = I2.classify([0.02 + 0.001 * i for i in range(30)],
+                            declared_minimum_effect=0.01, overlap=1)
+        self.assertEqual(short["resolution"], "UNRESOLVED_INSUFFICIENT_PERIODS")
+        metrics = {"ic_periods": 90, "ic_ewc_resolution": "UNRESOLVED_HIGH_PERSISTENCE",
+                   "ic_inference_significant": True, "mean_rank_ic": 0.1,
+                   "minimum_ic": 0.02, "skill_vs_baseline": 0.1, "minimum_skill": 0.01}
+        self.assertEqual(E2._classify(metrics), "UNRESOLVED_HIGH_PERSISTENCE")
+        self.assertEqual(E2._classify({**metrics, "ic_ewc_resolution":
+                                       "UNRESOLVED_INSUFFICIENT_PERIODS"}),
+                         "UNRESOLVED_INSUFFICIENT_PERIODS")
+
     def test_verified_result_reproduces(self):
         R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")
         result, path = R.run_plan(self.root / "out" / "plan.json", self.root / "out")
         self.assertEqual(R.verify(path, rerun=True)["status"], "REPRODUCED")
         self.assertEqual(result["authorises"], [])
+
+
+class CampaignPolicyTests(unittest.TestCase):
+    def test_a_v002_baseline_suite_is_accepted(self):
+        from src.research.lab_v1 import campaign as CAMP
+        loaded = {
+            "whetstone": (None, {"metrics": {"ic_inference": {"method": "EWC"},
+                                              "baselines": ["TRAIN_MEAN", "PERSISTENCE"]},
+                                  "validation": {"folds": [{}, {}, {}]}}),
+            "temper": (None, {"portfolio": {"hold_mode": "DRIFT"},
+                              "costs": {"fee_bps": 1}}),
+        }
+        policy = CAMP._policy({"id": "E01"}, loaded)
+        self.assertEqual(policy["baseline"], "TRAIN_MEAN")
+        self.assertEqual(policy["folds"], 3)
 
 
 if __name__ == "__main__":

@@ -261,7 +261,7 @@ class ScoutLaneTests(unittest.TestCase):
         revised = dict(card(), responses=[{"finding_id": "F01", "disposition": "CHANGED",
                                            "justification": "Says it changed."}])
         with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaisesRegex(Exception, "CHANGED_WITHOUT_CHANGE"):
+            with self.assertRaisesRegex(Exception, "REFINEMENT_COSMETIC"):
                 S.refine_cards([card()], critique, [revised], tmp)
 
     def test_measure_lane_is_two_stage(self):

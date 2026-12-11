@@ -2,7 +2,7 @@
 
 # Documentation index
 
-298 Markdown documents across 15 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+301 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 43 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 45 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -44,6 +44,7 @@ Status is not inferred here. Each document states its own state in its opening l
 | Strategy / graph pilot R3 | 2 | R3 packet records and adjudication provenance. |
 | Strategy / graph pilot R4 AI review | 3 | Frozen reviewer checklist, prompts and templates. |
 | Acceleration / Nexus Support | 1 | Documents in this directory. |
+| History | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V002 | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V003 | 1 | Documents in this directory. |
 | Strategy / Graph Pilot R3 / P3 | 2 | Documents in this directory. |
@@ -55,6 +56,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 
 | Document | Date | Summary |
 | --- | --- | --- |
+| [Live surface](LIVE_SURFACE.md) | — | Scope. Every Python module entry point in the repository and every lab_v1 verb. LIVE means a supported current entry point. HISTORICAL means a completed or superseded path kept for replay. FROZEN means a fixed record or... |
 | [Documentation](README.md) | — | One entry point for the repository's documentation set. The documents themselves are unchanged: many are hash-bound evidence records, so consolidation here means an index, a search command and a check, not moving or... |
 | [Armoury V001: append-only research memory](armoury_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; RETRIEVAL AID ONLY. |
 | [Battle execution boundary V001](battle_execution_boundary_v001.md) | 2026-12-10 | 2026-12-10. CONTRACT ONLY; NO EXECUTION, CAPITAL OR APPROVAL. |
@@ -81,6 +83,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [PBO V001 — probability of backtest overfitting](pbo_v001.md) | — | src/research/temper_v1/pbo.py implements combinatorially symmetric cross-validation (CSCV) from Bailey, Borwein, López de Prado and Zhu (2016). |
 | [Ten-experiment pilot protocol V001](pilot_10_experiment_v001.md) | 2026-12-10 | 2026-12-10. PROTOCOL ONLY. NO DATA, PROVIDER, ORDER OR APPROVAL IS GRANTED BY THIS DOCUMENT. |
 | [Pipeline V001: one command for the offline research chain](pipeline_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, TRAINING OR AUTHORITY. |
+| [Provider activation V001](provider_activation_v001.md) | — | This document is the owner's activation procedure. It is not a claim that a provider is active. No credential is in this repository. No live call was made in the implementation programme. |
 | [Publishing and Git setup](publishing.md) | — | Current direction: governing roadmap. Public research artifacts carry contract/evidence hashes and honest gate verdicts. Original vendor bodies, source-error receipts, identity contacts and credentials remain private.... |
 | [Quarry/Jev final review and integration — 2026-10-25](quarry_jev_final_review_20261025.md) | 2026-10-25 | Offline engineering only. No provider, authenticated model-list, source, paid service, experiment, real human label, M/H decision or study activation was performed. Nothing in this review authorises one. PRs #35/#36... |
 | [The Quarry V001](quarry_v001.md) | 2026-10-25 | 2026-10-25. Offline infrastructure only. No source acquisition, research provider call, spend, campaign, Discovery append, scientific certification or activation is authorised. |
@@ -426,6 +429,14 @@ Documents in this directory.
 | Document | Date | Summary |
 | --- | --- | --- |
 | [Prepared Nexus support case: historical population pruning](acceleration/nexus_support/README.md) | 2026-10-11 | Prepared for owner review; not sent. SDK 1.42.0; observed 2026-10-11. Public package contains an allowlisted derived summary and an existing synthetic request, not private raw event records. evidence.json is... |
+
+## History
+
+Documents in this directory.
+
+| Document | Date | Summary |
+| --- | --- | --- |
+| [Agent rules: dated history (2026)](history/agent_rules_2026.md) | 2026-12-11 | This file is an archive. It is not the current rulebook. The current rules are in AGENTS.md. Every section below is preserved as written on its date; a later section supersedes an earlier one only where it says so. No... |
 
 ## Opportunity Scout / First Comparison V002
 

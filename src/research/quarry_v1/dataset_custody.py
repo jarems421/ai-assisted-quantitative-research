@@ -150,7 +150,7 @@ def verify(path):
     return {
         "status": "VERIFIED", "schema": SCHEMA, "custody_id": value["custody_id"],
         "dataset_id": value["dataset_id"], "version": value["version"],
-        "licence": value["licence"], "coverage": value["coverage"],
+        "vendor": value["vendor"], "licence": value["licence"], "coverage": value["coverage"],
         "receipt": value["receipt"], "record_sha256": hashlib.sha256(raw).hexdigest(),
         "usable": result["research_use"],
         "limitations": value["limitations"],

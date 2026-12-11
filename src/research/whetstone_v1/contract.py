@@ -376,7 +376,7 @@ def validate_spec_v002(spec):
         inf = metrics["ic_inference"]
         need(isinstance(inf, dict) and "method" in inf, "IC_INFERENCE")
         method = inf["method"]
-        need(method in {"IID", "HAC", "BLOCK_BOOTSTRAP"}, "IC_INFERENCE")
+        need(method in {"IID", "HAC", "BLOCK_BOOTSTRAP", "EWC"}, "IC_INFERENCE")
         if method == "IID":
             need(set(inf) == {"method"}, "IC_INFERENCE_FIELDS")
         elif method == "HAC":
@@ -384,6 +384,13 @@ def validate_spec_v002(spec):
             integer(inf["lags"], "IC_HAC_LAGS", low=1, high=252)
             need(inf["lags"] >= val["target_horizon_periods"] - 1,
                  "IC_HAC_LAGS_TOO_SHORT_FOR_OVERLAP")
+        elif method == "EWC":
+            # The EWC bandwidth is derived from the series length; the only
+            # declared field is the target overlap the bandwidth must cover.
+            need(set(inf) == {"method", "overlap"}, "IC_INFERENCE_FIELDS")
+            integer(inf["overlap"], "IC_EWC_OVERLAP", low=1, high=252)
+            need(inf["overlap"] >= val["target_horizon_periods"] - 1,
+                 "IC_EWC_OVERLAP_TOO_SHORT")
         else:
             need(set(inf) == {"method", "block_length", "draws"}, "IC_INFERENCE_FIELDS")
             integer(inf["block_length"], "IC_BLOCK_LENGTH", low=2, high=252)

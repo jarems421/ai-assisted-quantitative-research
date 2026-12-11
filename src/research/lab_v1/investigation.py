@@ -21,6 +21,7 @@ from src.research.spec import digest
 
 from . import LabError, need
 from . import dataset as D
+from . import measurement as MP
 from . import memory as M
 
 SCHEMA = "INVESTIGATION_HANDOFF_V001"
@@ -104,37 +105,66 @@ def _request(value):
     review = value.get("review")
     need(isinstance(review, dict) and review.get("mode") in MODES, "REVIEW_MODE")
     records = review.get("records", [])
-    need(isinstance(records, list), "REVIEW_RECORDS")
-    for index, row in enumerate(records):
-        need(isinstance(row, dict) and set(row) == {"check", "status", "reviewer_kind", "reviewer"},
-             f"REVIEW_RECORD_{index}_FIELDS")
-        _text(row.get("check"), f"REVIEW_RECORD_{index}_CHECK", 80)
-        need(row.get("status") in REVIEW_STATUSES, f"REVIEW_RECORD_{index}_STATUS")
-        need(row.get("reviewer_kind") in REVIEWERS, f"REVIEW_RECORD_{index}_REVIEWER_KIND")
-        if row.get("reviewer_kind") == "HUMAN":
-            # A named human. The record is supplied, never drafted here.
-            _declared(row.get("reviewer"), f"REVIEW_RECORD_{index}_REVIEWER", 120)
+    validate_review_records(records)
+    validate_claim_evidence(value.get("claim", {}), evidence)
     specs = value.get("specs")
     need(isinstance(specs, dict) and set(specs) == {"crucible", "whetstone", "temper"}, "SPECS")
     for key, relative in specs.items():
         _text(relative, f"SPEC_{key.upper()}", 500)
+    if value.get("measurement_plan") is not None:
+        MP.validate_plan(value["measurement_plan"])
     return value
 
 
-def m_profile(claim, records=None):
+def validate_claim_evidence(claim, evidence):
+    """A registered panel rests on panel columns, not on a document."""
+    if claim.get("type") == "REGISTERED_PANEL":
+        need(all(item.get("kind") == "DATASET" for item in evidence), "TIER_EVIDENCE")
+    return True
+
+
+def validate_review_records(records):
+    """One closed record per check, with a named two-token human reviewer."""
+    need(isinstance(records, list), "REVIEW_RECORDS")
+    seen_checks = set()
+    for index, row in enumerate(records):
+        need(isinstance(row, dict) and set(row) == {"check", "status", "reviewer_kind", "reviewer"},
+             f"REVIEW_RECORD_{index}_FIELDS")
+        check = _text(row.get("check"), f"REVIEW_RECORD_{index}_CHECK", 80)
+        need(check not in seen_checks, f"M_RECORD_DUPLICATE:{check}")
+        seen_checks.add(check)
+        need(row.get("status") in REVIEW_STATUSES, f"REVIEW_RECORD_{index}_STATUS")
+        need(row.get("reviewer_kind") in REVIEWERS, f"REVIEW_RECORD_{index}_REVIEWER_KIND")
+        if row.get("reviewer_kind") == "HUMAN":
+            # A named human. The record is supplied, never drafted here. A
+            # one-token string is a role or a placeholder, not a name.
+            reviewer = _declared(row.get("reviewer"), f"REVIEW_RECORD_{index}_REVIEWER", 120)
+            need(len(reviewer.split()) >= 2, f"REVIEW_RECORD_{index}_REVIEWER_NAME")
+    return records
+
+
+def m_profile(claim, records=None, screen=None):
     """Declare what measurement review the claim needs. Never a pass.
 
     A supplied record whose ``check`` names an M requirement is copied into the
     table with its own status. This code never invents a status and never drafts
-    the record; an unsupplied requirement stays ``NOT_REVIEWED``.
+    the record; an unsupplied requirement stays ``NOT_REVIEWED``. A registered
+    panel uses the observed probe rows when a plan was supplied.
     """
-    supplied = {row["check"]: row for row in (records or [])}
+    # A SOFTWARE record cannot close a measurement requirement. It is kept in
+    # the table as data, but only a named HUMAN record supplies a status.
+    supplied = {row["check"]: row for row in (records or [])
+                if row.get("reviewer_kind") == "HUMAN"}
     if claim["type"] == "REGISTERED_PANEL":
+        checks = ([{"id": row["check"], "status": row["status"],
+                   "observed": row["observed"]} for row in screen["rows"]]
+                  if screen is not None
+                  else [{"id": key, "status": "NOT_COMPUTED"} for key in M_PANEL_SCREEN])
         return {
             "requirement": "PANEL_MEASUREMENT_SCREEN",
             "distinctive_predictor_required": False,
             "human_review_required": False,
-            "checks": [{"id": key, "status": "SCREEN_ONLY"} for key in M_PANEL_SCREEN],
+            "checks": checks,
             "records_supplied": 0,
             "note": "A registered panel field is not a novel predictor. The screen checks that the "
                     "object can be measured. It is not an M review and authorises nothing.",
@@ -165,7 +195,7 @@ def _spec_binding(path, dataset_sha, where, name):
 
 
 def _assess(verified, manifest, fixture, evidence, manifest_path=None, tier=None, records=None,
-            requires_features=False, m_review=None):
+            requires_features=False, m_review=None, screen=None):
     """Derive blockers, warnings and dataset eligibility.
 
     Build and verify call the same function, so readiness is never trusted as text.
@@ -198,6 +228,8 @@ def _assess(verified, manifest, fixture, evidence, manifest_path=None, tier=None
                 blockers.extend(f"REVIEW:{code}" for code in assessment["blockers"])
     if m_review and m_review.get("human_review_required"):
         blockers.append("MEASUREMENT_REVIEW_INCOMPLETE")
+    if screen is not None and screen.get("status") == "BLOCKED":
+        blockers.extend(f"MEASUREMENT_SCREEN:{code}" for code in MP.refusal_codes(screen))
     if eligible is not None:
         if eligible["status"] == "REFUSED":
             blockers.extend(f"DATASET_ELIGIBILITY_REFUSED:{code}"
@@ -240,6 +272,19 @@ def _assess(verified, manifest, fixture, evidence, manifest_path=None, tier=None
     return sorted(set(blockers)), sorted(set(warnings)), eligible, assessment
 
 
+def _panel_fields(manifest_path, fields):
+    """A registered-panel claim must name columns the panel really has."""
+    import csv
+    manifest = read_json(Path(manifest_path))
+    panel = Path(manifest_path).parent / manifest.get("panel", "panel.csv")
+    need(panel.is_file(), "TIER_EVIDENCE_PANEL")
+    with panel.open("r", encoding="utf-8-sig", newline="") as handle:
+        header = csv.DictReader(handle).fieldnames or []
+    missing = sorted(field for field in fields if field not in header)
+    need(not missing, f"TIER_EVIDENCE_FIELD:{','.join(missing)}")
+    return True
+
+
 def _seal(handoff):
     """Canonical hash of the whole record except the seal itself."""
     return digest({key: value for key, value in handoff.items() if key != "handoff_sha256"})
@@ -255,15 +300,31 @@ def build(request_path, out_dir):
     verified = D.verify(dataset_path)
     need(verified.get("status") == "VERIFIED", "DATASET_NOT_VERIFIED")
     manifest = read_json(dataset_path)
+    if request["claim"]["type"] == "REGISTERED_PANEL":
+        _panel_fields(dataset_path, [request["measurement"]["predictor"]["field"],
+                                     request["measurement"]["outcome"]["field"]])
     custody = manifest.get("custody")
     mode = request["review"]["mode"]
     tier = T.tier_for(request["claim"]["type"], mode)
     records = request["review"].get("records", [])
-    m_review = m_profile(request["claim"], records)
+    screen = None
+    if request.get("measurement_plan") is not None:
+        import csv as _csv
+        panel_path = dataset_path.parent / manifest.get("panel", "panel.csv")
+        columns = []
+        if panel_path.is_file():
+            with panel_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                columns = _csv.DictReader(handle).fieldnames or []
+        screen = MP.probe(request["measurement_plan"],
+                          catalogue=request.get("source_catalogue"),
+                          dataset_columns=columns,
+                          executed_gate=request.get("executed_gate"),
+                          field_units=request.get("field_units"))
+    m_review = m_profile(request["claim"], records, screen)
     blockers, warnings, eligible, assessment = _assess(
         verified, manifest, request["fixture"], request["evidence"], dataset_path,
         tier=tier, records=records, requires_features=request["claim"]["type"] == "REGISTERED_PANEL",
-        m_review=m_review)
+        m_review=m_review, screen=screen)
     specs = {}
     for stage, relative in request["specs"].items():
         path = (base / relative).resolve()
@@ -303,6 +364,7 @@ def build(request_path, out_dir):
                    "review_is_human": None, "records": records,
                    "assessment": assessment, "authorises": []},
         "measurement_review": m_review,
+        "measurement_screen": screen,
         "specs": specs,
         "lab_plan_seed": {
             "dataset": {"manifest": relative, "sha256": verified["sha256"]},
@@ -386,12 +448,17 @@ def verify(handoff_path):
     need(verified["sha256"] == handoff["dataset"]["sha256"], "HANDOFF_DATASET_CHANGED")
     review = handoff.get("review") or {}
     claim_type = (handoff.get("claim") or {}).get("type")
-    m_review = m_profile({"type": claim_type}, review.get("records"))
+    if claim_type == "REGISTERED_PANEL":
+        _panel_fields(manifest_path, [handoff["measurement"]["predictor"]["field"],
+                                      handoff["measurement"]["outcome"]["field"]])
+    m_review = m_profile({"type": claim_type}, review.get("records"),
+                         handoff.get("measurement_screen"))
     need(m_review == handoff.get("measurement_review"), "HANDOFF_MEASUREMENT_REVIEW_CHANGED")
     blockers, _warnings, eligible, assessment = _assess(
         verified, read_json(manifest_path), handoff["fixture"], handoff["evidence"],
         manifest_path, tier=review.get("tier"), records=review.get("records"),
-        requires_features=claim_type == "REGISTERED_PANEL", m_review=m_review)
+        requires_features=claim_type == "REGISTERED_PANEL", m_review=m_review,
+        screen=handoff.get("measurement_screen"))
     need(blockers == handoff["blockers"], "HANDOFF_BLOCKERS_CHANGED")
     need(eligible == handoff.get("eligibility"), "HANDOFF_ELIGIBILITY_CHANGED")
     need(assessment == review.get("assessment"), "HANDOFF_REVIEW_ASSESSMENT_CHANGED")

@@ -10,6 +10,7 @@ import json
 import math
 import os
 import re
+import time
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -124,6 +125,31 @@ def _validate_record(record):
         need(record["retrain_required_at"] is None
              or isinstance(record["retrain_required_at"], str), "PAPER_RETRAIN")
         return record
+    if kind == "STRATEGY_SOURCE":
+        need(set(record) == {"kind", "strategy_state_hash", "source"},
+             "STRATEGY_SOURCE_RECORD")
+        C.hex_digest(record["strategy_state_hash"], "STRATEGY_SOURCE_HASH")
+        source = record["source"]
+        need(isinstance(source, dict), "STRATEGY_SOURCE")
+        need(set(source) == {"campaign_id", "claim_sha256", "claim_grade", "anchor_sha256",
+                            "result_sha256", "strategy_state_hash", "source_verification",
+                            "anchor", "anchor_limitation"}, "STRATEGY_SOURCE_FIELDS")
+        need(source["strategy_state_hash"] == record["strategy_state_hash"],
+             "STRATEGY_SOURCE_MISMATCH")
+        C.hex_digest(source["result_sha256"], "STRATEGY_SOURCE_RESULT")
+        for key in ("claim_sha256", "anchor_sha256"):
+            need(source[key] is None or (isinstance(source[key], str)
+                                         and HEX.fullmatch(source[key])),
+                 f"STRATEGY_SOURCE_{key.upper()}")
+        need(source["claim_grade"] in {None, "EXPLORATORY", "CONFIRMATORY"},
+             "STRATEGY_SOURCE_CLAIM_GRADE")
+        need(source["source_verification"] in {"VERIFIED", "DECLARED_TEST_FIXTURE"},
+             "STRATEGY_SOURCE_VERIFICATION")
+        need(source["anchor"] in {"ANCHORED", "UNANCHORED", "NOT_REQUIRED_TEST_FIXTURE"},
+             "STRATEGY_SOURCE_ANCHOR")
+        need(source["anchor_limitation"] is None
+             or isinstance(source["anchor_limitation"], str), "STRATEGY_SOURCE_LIMITATION")
+        return record
     if kind == "MONITORING":
         need(set(record) == {"kind", "strategy_state_hash", "paper_result_sha256", "assessment"},
              "MONITORING_RECORD")
@@ -166,18 +192,40 @@ class Ledger:
             rows.append(e)
         return rows
 
-    def append(self, record):
-        rows = self.load()
+    def _acquire(self, timeout=10.0):
+        """Take the write lock and wait briefly for a competing writer.
+
+        S10-F02: the tail must be read under the same lock as the write. A
+        second writer waits instead of computing the same ``seq``; a lock left
+        by a crashed process still refuses after the timeout, because a lock is
+        reconciled by hand and is never removed by this module.
+        """
+        deadline = time.monotonic() + float(timeout)
+        while True:
+            try:
+                return os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            except FileExistsError as error:
+                if time.monotonic() >= deadline:
+                    raise BattleError("LEDGER_LOCKED: inspect the interrupted writer; "
+                                      "never remove the lock blindly") from error
+                time.sleep(0.01)
+
+    def append(self, record, check=None):
+        """Append one record atomically: lock, read the tail, check, write.
+
+        ``check`` runs after the tail is read and before the write, so a
+        duplicate rule and the ``seq`` it depends on see the same rows.
+        """
         _validate_record(record)
-        core = {"schema": VERSION, "version": VERSION, "banner": BANNER, "seq": len(rows),
-                "at": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
-                "previous": rows[-1]["hash"] if rows else "0" * 64, "record": record}
-        value = {**core, "hash": digest(core)}
+        fd = self._acquire()
         try:
-            fd = os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError as error:
-            raise BattleError("LEDGER_LOCKED: inspect the interrupted writer; never remove the lock blindly") from error
-        try:
+            rows = self.load()
+            if check is not None:
+                check(rows)
+            core = {"schema": VERSION, "version": VERSION, "banner": BANNER, "seq": len(rows),
+                    "at": datetime.now(timezone.utc).isoformat(timespec="microseconds"),
+                    "previous": rows[-1]["hash"] if rows else "0" * 64, "record": record}
+            value = {**core, "hash": digest(core)}
             with self.path.open("ab") as handle:
                 handle.write(canonical(value) + b"\n")
                 handle.flush()
@@ -208,15 +256,16 @@ class Ledger:
 
     def freeze(self, value):
         need(isinstance(value, dict), "FORECAST_OBJECT")
-        rows = self.load()
         if value.get("schema") == FORECAST_SCHEMA_V2:
             C.validate_forecast_v2(value)
-            self._check_family(rows, value)
-            return self.append({"kind": "FORECAST", "forecast": value})
+            return self.append({"kind": "FORECAST", "forecast": value},
+                               check=lambda rows: self._check_family(rows, value))
         validate_forecast(value)
-        need(not any(f["forecast_id"] == value["forecast_id"] for f in self.forecasts(rows)),
-             "FORECAST_ID_EXISTS")
-        return self.append({"kind": "FORECAST", "forecast": value})
+        return self.append({"kind": "FORECAST", "forecast": value},
+                           check=lambda rows: need(
+                               not any(f["forecast_id"] == value["forecast_id"]
+                                       for f in self.forecasts(rows)),
+                               "FORECAST_ID_EXISTS"))
 
     def _check_family(self, rows, value):
         forecasts = self.forecasts(rows)
@@ -232,6 +281,10 @@ class Ledger:
             need(first["subject"] == value["subject"], "FAMILY_SUBJECT_MISMATCH")
             need(first["subject_kind"] == value["subject_kind"], "FAMILY_SUBJECT_KIND_MISMATCH")
             need(first["horizon_days"] == value["horizon_days"], "FAMILY_HORIZON_MISMATCH")
+            # S10-F03: a family is about one frozen strategy. Two strategy
+            # states in one family are not comparable and must not be pooled.
+            need(first.get("strategy_state_hash") == value.get("strategy_state_hash"),
+                 "FAMILY_MIXED")
             # A family may mix representations and is then reported as not
             # comparable. Two quantile members must share one grid, because
             # their CRPS values are otherwise not comparable while the family
@@ -254,14 +307,12 @@ class Ledger:
                         and record["assessment"].get("decision") == "STOP_ACCRUAL"):
                     raise BattleError("STRATEGY_STOPPED_FOR_ACCRUAL")
 
-    def freeze_strategy(self, value):
-        C.validate_strategy(value)
-        rows = self.load()
-        state_hash = C.strategy_hash(value)
+    def _check_strategy(self, rows, value, state_hash):
         strategies = self.strategies(rows)
         need(not any(item["strategy_state_hash"] == state_hash for item in strategies),
              "STRATEGY_STATE_EXISTS")
-        previous = [item for item in strategies if item["strategy"]["strategy_id"] == value["strategy_id"]]
+        previous = [item for item in strategies
+                    if item["strategy"]["strategy_id"] == value["strategy_id"]]
         if value["supersedes"] is None:
             need(not previous, "CONFIGURATION_REVISION_REQUIRES_SUPERSEDES")
         else:
@@ -269,7 +320,20 @@ class Ledger:
                  "UNKNOWN_SUPERSEDES")
             need(previous[-1]["strategy_state_hash"] == value["supersedes"],
                  "SUPERSEDES_NOT_LATEST")
-        return self.append({"kind": "STRATEGY", "strategy": value, "strategy_state_hash": state_hash})
+            # S10-F06: a stopped strategy cannot resume accrual through a new
+            # state. A review-only revision does not clear the stop either.
+            chain = {item["strategy_state_hash"] for item in previous}
+            stopped = [record for record in self._kind(rows, "MONITORING")
+                       if record["strategy_state_hash"] in chain
+                       and record["assessment"].get("decision") == "STOP_ACCRUAL"]
+            need(not stopped, "ACCRUAL_STOPPED")
+
+    def freeze_strategy(self, value):
+        C.validate_strategy(value)
+        state_hash = C.strategy_hash(value)
+        return self.append({"kind": "STRATEGY", "strategy": value,
+                            "strategy_state_hash": state_hash},
+                           check=lambda rows: self._check_strategy(rows, value, state_hash))
 
     @classmethod
     def strategy(cls, rows, value):
@@ -325,18 +389,19 @@ class Ledger:
     def record_monitoring(self, strategy_state_hash, paper_result_sha256, assessment):
         need(isinstance(assessment, dict) and assessment.get("schema") == MONITORING_SCHEMA,
              "MONITORING_SCHEMA")
-        rows = self.load()
         need(assessment.get("strategy_state_hash") == strategy_state_hash,
              "MONITORING_STRATEGY_MISMATCH")
         need(assessment.get("paper_result_sha256") == paper_result_sha256,
              "MONITORING_PAPER_MISMATCH")
-        need(not any(item["kind"] == "MONITORING"
-                     and item["paper_result_sha256"] == paper_result_sha256
-                     for item in self._kind(rows, "MONITORING")), "LOOK_ALREADY_RECORDED")
+        def check(rows):
+            need(not any(item["kind"] == "MONITORING"
+                         and item["paper_result_sha256"] == paper_result_sha256
+                         for item in self._kind(rows, "MONITORING")),
+                 "LOOK_ALREADY_RECORDED")
         return self.append({"kind": "MONITORING",
                             "strategy_state_hash": C.hex_digest(strategy_state_hash, "MONITORING_STRATEGY"),
                             "paper_result_sha256": C.hex_digest(paper_result_sha256, "MONITORING_PAPER"),
-                            "assessment": assessment})
+                            "assessment": assessment}, check=check)
 
     # ---- read-only views ----------------------------------------------
 

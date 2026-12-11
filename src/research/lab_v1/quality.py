@@ -11,7 +11,7 @@ same inputs therefore produce the same report bytes.
 from __future__ import annotations
 
 import math
-from datetime import date
+from datetime import date, timedelta
 
 from . import LabError, need
 
@@ -67,6 +67,9 @@ def evaluate(rows, columns, policy, context):
     by_entity = {}
     for row in rows:
         by_entity.setdefault(row[entity_col], []).append(row)
+    listing_window = context.get("missingness_basis") == "LISTING_WINDOW"
+    delisting_policy = context.get("delisting_policy", "REQUIRE_RETURN")
+    imputation = context.get("delisting_imputation")
     gates = []
 
     # 1. Duplicate keys. The builder refuses them; the gate proves the refusal held.
@@ -87,14 +90,24 @@ def evaluate(rows, columns, policy, context):
     gates.append(_gate("NO_IMPUTED_PRICE", "PASS" if not required else "FAIL", len(required), 0,
                        "Every panel row keeps a supplied price. The builder does not fill a gap."))
 
-    # 4. Coverage: how much of the calendar grid each entity actually covers.
+    # 4. Coverage: how much of its own listing window each entity covers.
+    #    V002 used the global calendar grid, which labels a late listing as a
+    #    missing history. V003 measures each entity between its first and last
+    #    observed date (S05-F06). A holiday or a suspension inside the window is
+    #    still reported, never filled.
     coverage = []
     for entity in entities:
-        covered = len({row[date_col] for row in by_entity[entity]})
-        coverage.append(covered / grid)
+        present = sorted({row[date_col] for row in by_entity[entity]})
+        if listing_window:
+            window = [when for when in dates if present[0] <= when <= present[-1]]
+        else:
+            window = dates
+        coverage.append(len(present) / len(window) if window else 0.0)
     weakest = min(coverage)
     gates.append(_gate("MISSINGNESS", "PASS" if weakest >= policy["minimum_coverage"] else "FAIL",
                        round(weakest, 6), policy["minimum_coverage"],
+                       "Weakest entity coverage over its own listing window. A missing date is reported, "
+                       "never filled." if listing_window else
                        "Weakest entity coverage over the panel dates. A missing date is reported, never filled."))
 
     # 5. Entity coverage: enough entities with enough observations to form a panel.
@@ -155,10 +168,19 @@ def evaluate(rows, columns, policy, context):
         elif not any(row[date_col] == last_date and (row.get("delisting_return") or "").strip()
                      for row in by_entity[entity]):
             missing_delisting += 1
-    delist_status = "FAIL" if (missing_delisting or unlisted_death) else "PASS"
-    gates.append(_gate("DELISTING_COVERAGE", delist_status, missing_delisting + unlisted_death, 0,
-                       f"{missing_delisting} delistings without a return; {unlisted_death} entities that "
-                       f"stop before the panel end with no delisting record."))
+    observed_delisting = missing_delisting + unlisted_death
+    v3_rule = context.get("schema_version") == "LAB_PIT_SPEC_V002"
+    if v3_rule and observed_delisting and delisting_policy == "DECLARED_ABSENT":
+        # A declared absence is a limitation, not a clean pass. The imputation
+        # policy must be in the plan, and the observed count stays visible.
+        delist_status = "WARN" if imputation in ("ZERO", "MARKET", "DECLARED") else "FAIL"
+        delist_detail = (f"{missing_delisting} delistings without a return; {unlisted_death} entities that "
+                         f"stop before the panel end. Policy DECLARED_ABSENT; imputation {imputation or 'MISSING'}.")
+    else:
+        delist_status = "FAIL" if observed_delisting else "PASS"
+        delist_detail = (f"{missing_delisting} delistings without a return; {unlisted_death} entities that "
+                         f"stop before the panel end with no delisting record.")
+    gates.append(_gate("DELISTING_COVERAGE", delist_status, observed_delisting, 0, delist_detail))
 
     # 10. Identifier validity windows: every row must sit in a declared window.
     windows = context.get("link_windows", [])
@@ -189,11 +211,48 @@ def evaluate(rows, columns, policy, context):
     gates.append(_gate("IDENTIFIER_REUSE", "PASS" if reuse == 0 else "FAIL", reuse, 0,
                        "A security or entity must not hold two overlapping windows."))
 
-    # 12. Restatements: report how many periods have more than one published vintage.
+    # 12. As-of selection. A count of restatements is tautological: it always
+    #     passes. V003 compares every chosen feature with the latest fiscal
+    #     period published by the decision date, so an older period restated
+    #     later cannot silently replace a newer period (S05-F02).
     restatements = context.get("restatements", [])
-    gates.append(_gate("RESTATEMENT_VINTAGES", "PASS", len(restatements), None,
-                       "Periods with more than one vintage. The panel uses the latest vintage published on "
-                       "or before each decision date; a later revision is never used early."))
+    fundamentals = context.get("fundamentals") or {}
+    signal_col = columns.get("signal")
+    period_col = columns.get("signal_period_end")
+    if v3_rule and signal_col and period_col and fundamentals:
+        lag = int(context.get("feature_lag_days", 1))
+        violations = 0
+        measured = 0
+        for row in rows:
+            if not (row.get(signal_col) or "").strip():
+                continue
+            measured += 1
+            decision = _d(row[date_col]) - timedelta(days=lag)
+            candidates = [item for item in fundamentals.get(row[entity_col], [])
+                          if _d(item["published_at"]) <= decision]
+            if not candidates:
+                violations += 1
+                continue
+            latest_period = max(item["period_end"] for item in candidates)
+            pool = [item for item in candidates if item["period_end"] == latest_period]
+            best = max(pool, key=lambda item: (item["published_at"], item["vintage"]))
+            if best["period_end"] != row.get(period_col):
+                violations += 1
+        status = "PASS" if violations == 0 else "FAIL"
+        observed = violations
+        detail = (f"{measured} feature rows compared with the latest fiscal period published on or "
+                  f"before the decision date; {len(restatements)} restated periods.")
+    elif not v3_rule:
+        status, observed = "PASS", len(restatements)
+        detail = ("Periods with more than one vintage. The panel uses the latest vintage published on "
+                  "or before each decision date; a later revision is never used early.")
+        gates.append(_gate("RESTATEMENT_VINTAGES", status, observed, None, detail))
+    else:
+        status, observed = "NOT_COMPUTED", 0
+        detail = ("No feature period is recorded for this panel, so as-of selection was not measured. "
+                  "NOT_COMPUTED is not a pass.")
+    if v3_rule:
+        gates.append(_gate("ASOF_PERIOD_SELECTION", status, observed, 0, detail))
 
     # 13. Rights: a licensed panel needs a declared licence and, when declared, a custody record.
     licence = (context.get("licence") or "").strip()
@@ -228,7 +287,7 @@ def evaluate(rows, columns, policy, context):
                        "A realised target must name a realisation date not earlier than the row date."))
 
     status = "FAIL" if any(g["status"] == "FAIL" for g in gates) else \
-        "WARN" if any(g["status"] == "WARN" for g in gates) else "PASS"
+        "WARN" if any(g["status"] in ("WARN", "NOT_COMPUTED") for g in gates) else "PASS"
     counts = {
         "rows": len(rows), "entities": len(entities), "dates": len(dates),
         "rows_per_entity_min": min(len(v) for v in by_entity.values()),

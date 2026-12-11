@@ -24,6 +24,7 @@ from src.research.whetstone_v1 import tuning as TUNE
 from . import LabError, need
 from . import accounting as ACC
 from . import campaign as C
+from . import claims as CL
 from . import handoff as H
 from . import ledger as L
 from . import policy as POL
@@ -174,8 +175,14 @@ def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0):
     }
 
 
+def _inference_mde(result):
+    """The recorded MDE, when the inference block is a record rather than a label."""
+    inference = ((result.get("analysis") or {}).get("metrics") or {}).get("ic_inference")
+    return inference.get("mde") if isinstance(inference, dict) else None
+
+
 def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest_path,
-                  dataset_manifest, owner, runs, max_runs):
+                  dataset_manifest, owner, runs, max_runs, selection):
     rule = manifest["rules"]["confirmation"]
     needed = 4 if experiment.get("tuning") is not None else 3
     if runs + needed > max_runs:
@@ -241,9 +248,12 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     temper_spec = copy.deepcopy(handoff_spec)
     temper_spec["dataset"] = {"path": str(handoff_path.resolve()), "format": "CSV",
                                "sha256": hashlib.sha256(handoff_path.read_bytes()).hexdigest()}
-    total = ledger.count(manifest["campaign_id"])["configurations"]
+    # The confirmation uses the same selection accounting as the candidate: one
+    # trial count and one dispersion, over the same distinct base strategies.
     temper_spec["evaluation"] = {**temper_spec["evaluation"],
-                                  "trials": max(int(temper_spec["evaluation"]["trials"]), total + 1)}
+                                  "trials": int(selection["trial_count"])}
+    if selection["dispersion"] is not None:
+        temper_spec["evaluation"]["trial_sharpe_sd"] = float(selection["dispersion"])
     C._write_spec(temper_work / "spec.json", temper_spec)
     frozen_t, temper_result = C._run_stage("temper", temper_work / "spec.json",
                                            temper_work, owner)
@@ -255,10 +265,81 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
               temper_result.get("result_sha256"))
     runs_used += 1
 
-    status = "CONFIRMED" if whetstone_ok and temper_ok else "REJECTED"
+    rules = manifest["rules"]
+    grade = rules.get("claim_grade", "EXPLORATORY")
+    declared_mde = (rules.get("mde") or {}).get("value")
+    metrics = (whetstone_result.get("analysis") or {}).get("metrics") or {}
+    observed = metrics.get("mean_rank_ic")
+    periods = metrics.get("ic_periods")
+    status = CL.confirmation_status(grade, whetstone_ok and temper_ok,
+                                    observed, declared_mde, periods)
+    raw_p = CL.p_value(whetstone_result)
+    control = rules.get("error_control") or {}
+    method = control.get("method", "BENJAMINI_HOCHBERG")
+    q = control.get("q", CL.DEFAULT_Q)
+    if raw_p is None:
+        error_control = {"method": method, "q": q, "raw_p": None,
+                         "adjusted_p": None, "m": 0, "rejected": 0,
+                         "scope": "NO_P_VALUE_RECORDED"}
+    else:
+        # Programme-level error control reads every prior confirmation in the
+        # programme, not only this one. A single p-value would always give m=1
+        # and would not control the family the programme declared.
+        p_values, scope = [raw_p], "SINGLE_CONFIRMATION"
+        programme_root = C.programme_of(manifest)
+        if programme_root is not None:
+            from . import programme as PR
+            try:
+                state = PR.load(programme_root)
+            except Exception:
+                state = {"runs": {}}
+            prior = []
+            for run in (state.get("runs") or {}).values():
+                root = run.get("output_root")
+                if not root:
+                    continue
+                path = Path(root) / "confirmation.json"
+                if not path.is_file():
+                    continue
+                try:
+                    previous = read_json(path)
+                except (OSError, ValueError):
+                    continue
+                value = (previous.get("error_control") or {}).get("raw_p")
+                if type(value) in (int, float) and 0.0 <= float(value) <= 1.0:
+                    prior.append(float(value))
+            if prior:
+                p_values = prior + [raw_p]
+                scope = "PROGRAMME_CONFIRMATIONS"
+        adjusted = CL.programme_control(p_values, q, method)
+        row = adjusted["rows"][-1]
+        error_control = {"method": method, "q": q, "raw_p": row["raw_p"],
+                         "adjusted_p": row["adjusted_p"], "m": adjusted["m"],
+                         "rejected": int(row["rejected"]),
+                         "programme_gate": "PASS" if row["rejected"] else "FAIL",
+                         "scope": scope}
+    deflation = (temper_result.get("analysis", {}).get("metrics", {})
+                 .get("deflated_sharpe", {}))
     confirmation = {
-        "schema": "LAB_CONFIRMATION_V001", "campaign_id": manifest["campaign_id"],
+        "schema": "LAB_CONFIRMATION_V003", "campaign_id": manifest["campaign_id"],
         "experiment_id": experiment["id"],
+        "programme_id": (manifest.get("programme") or {}).get("programme_id"),
+        "claim_grade": grade,
+        "power": (rules.get("power")),
+        "ic_periods": periods,
+        "observed_effect": observed,
+        "confirmation_dataset_sha256": rule.get("_sha256"),
+        "deflation_basis": {
+            "n": int(selection["trial_count"]), "sigma": selection["dispersion"],
+            "unit": selection["dispersion_unit"],
+            "method": selection["dispersion_method"],
+            "source": "SELECTION_ACCOUNTING_V002"},
+        "selection_accounting_sha256": selection["record_sha256"],
+        "dsr": deflation.get("dsr"), "gate": 0.95,
+        "mde": declared_mde if declared_mde is not None else _inference_mde(whetstone_result),
+        "error_control": error_control,
+        "one_use": True,
+        "temper_deflation_basis": deflation.get("deflation_basis"),
         "candidate_configuration_id": candidate["configuration_id"], "status": status,
         "fixture": manifest["fixture"],
         "procedure": (C.CONFIRMATION_PROCEDURE if tuning_record is not None
@@ -279,12 +360,33 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     L.write_confirmation(out / "confirmation.json", confirmation)
     if programme_root is not None:
         from . import programme as PR
+        # The programme registry records that the panel was consumed and whether
+        # Record the exact claim label. An exploratory pass and an underpowered
+        # test are not silently folded into CONFIRMED or REJECTED.
         PR.record_confirmation(programme_root, manifest["campaign_id"], status,
-                               basis=confirmation["procedure"])
+                               basis=f"{status}:{confirmation['procedure']}")
+    # One typed memory record per confirmation. It goes to the declared memory
+    # root, so a later campaign reads the confirmed or rejected outcome even
+    # when this run directory is moved. The record id is deterministic, so a
+    # repeated write of the same outcome is ALREADY_RECORDED, not a duplicate.
+    if out.is_dir():
+        from . import memory as M
+        memory_root = (manifest.get("memory") or {}).get("root")
+        root = ((Path(manifest["_base"]) / memory_root).resolve()
+                if memory_root else out)
+        if root.is_dir():
+            context = {
+                "campaign_id": manifest["campaign_id"],
+                "programme_id": ((manifest.get("programme") or {}).get("programme_id")
+                                 or manifest.get("programme_id") or "UNBOUND_PROGRAMME"),
+                "dataset_sha256": (manifest.get("dataset") or {}).get("sha256"),
+                "fixture": manifest.get("fixture"),
+            }
+            M.write_record(root, M.confirmation_record(context, experiment, confirmation))
     C._append(ledger, manifest["campaign_id"], experiment, "CONFIRMATION",
               candidate["configuration_id"] + "/confirmation",
               {"status": status, "procedure": confirmation["procedure"]},
-              "PASS", "PASS" if status == "CONFIRMED" else "FAIL",
+              "PASS", "PASS" if status in CL.SUCCESS_STATUSES else "FAIL",
               temper_result.get("result_sha256"), parent=candidate["configuration_id"])
     runs_used += 1
     return confirmation, runs_used
@@ -494,12 +596,19 @@ def run(manifest_path, out, owner, confirm):
             record["stop_reason"] = stop
         records.append(record)
 
-    pbo = C._build_pbo(base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates)
+    pbo = C._build_pbo(
+        base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates,
+        minimum_group=manifest["rules"].get(
+            "minimum_pbo_group", 5 if len(manifest["experiments"]) >= 5 else 2),
+        claim_grade=manifest["rules"].get("claim_grade", "EXPLORATORY"))
     C._attach_candidate_pbo(pbo, candidates)
     # One count and one dispersion, from one set: the base Temper configurations
     # the final selection compares. Cost stress and tuning are recorded beside
     # it, never folded into it.
     accounting = ACC.selection_family(base_variants, len(manifest["experiments"]))
+    selection = ACC.selection_accounting(
+        base_variants, len(manifest["experiments"]),
+        cost_stress_count=cost_stress, tuning_count=tuning_total)
     selection_family_trials = accounting["trials"]
     groups = {group.get("group"): group for group in pbo.get("groups", [])}
     for candidate in candidates:
@@ -510,8 +619,15 @@ def run(manifest_path, out, owner, confirm):
             runs += 1
             final_runs += 1
             candidate["final_evaluation"] = final
+            # S09-F06: the declared-count and tuning sensitivities are a gate,
+            # not a note. The conservative DSR must still clear 0.95.
+            gate = C._sensitivity_pass(final.get("sensitivity"))
+            sensitivity_pass = gate["pass"]
+            candidate["sensitivity_gate"] = sensitivity_pass
+            candidate["sensitivity_gate_detail"] = gate
             candidate["eligible"] = (final.get("classification") == C.STAGE_SUCCESS["temper"]
                                      and candidate.get("pbo_pass") is True
+                                     and sensitivity_pass
                                      and final.get("deflation_basis") in
                                      {"DECLARED_TRIAL_DISPERSION", "SINGLE_TRIAL_NO_DEFLATION"})
         except Exception as error:
@@ -535,7 +651,7 @@ def run(manifest_path, out, owner, confirm):
         try:
             confirmation, used = _confirmation(
                 manifest, candidate, experiment, record, ledger, out, manifest_path,
-                dataset_manifest, owner, runs, max_runs)
+                dataset_manifest, owner, runs, max_runs, selection)
             runs += used
         except Exception as error:
             confirmation = {"status": "ERROR", "error_class": type(error).__name__,
@@ -556,7 +672,7 @@ def run(manifest_path, out, owner, confirm):
         candidate["confirmation"] = confirmation["status"]
         # A failed forward freeze is a forward-link fault. It cannot rewrite a
         # completed confirmation or make it look unconfirmed.
-        if (confirmation.get("status") == "CONFIRMED"
+        if (confirmation.get("status") in CL.SUCCESS_STATUSES
                 and manifest["rules"].get("battle") is not None):
             try:
                 battle = C._battle(manifest["rules"]["battle"], out, confirmation)
@@ -579,6 +695,7 @@ def run(manifest_path, out, owner, confirm):
         "confirmation_selection": C.CONFIRMATION_SELECTION,
         "selection_family_trials": selection_family_trials,
         "trial_accounting": accounting,
+        "selection_accounting": selection,
         "review_tiers": {tier: sum(1 for row in records if row["review_tier"] == tier)
                          for tier in sorted(C.TIERS)},
         "handoff_assumption": "WHETSTONE_TARGET_IS_NEXT_PERIOD_FORWARD_RETURN",
