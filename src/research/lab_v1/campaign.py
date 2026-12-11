@@ -471,6 +471,11 @@ def _plan_value(manifest):
                                  "range": confirmation["_range"],
                                  "procedure": CONFIRMATION_PROCEDURE,
                                  "selection": CONFIRMATION_SELECTION}
+    if manifest["rules"].get("anchor") is not None:
+        anchor = manifest["rules"]["anchor"]
+        rules["anchor"] = {key: anchor[key] for key in
+                           ("key_path", "trust_path", "checkout_root", "trust_owner")
+                           if anchor.get(key) is not None}
     if manifest["rules"].get("battle") is not None:
         battle = manifest["rules"]["battle"]
         rules["battle"] = {key: battle.get(key) for key in
@@ -511,6 +516,19 @@ def programme_of(manifest):
     """The verified programme root bound to this manifest, or None."""
     block = manifest.get("programme")
     return block["_root"] if block else None
+
+
+def require_programme(manifest_path):
+    """Refuse a CLI run whose manifest has no programme registration.
+
+    The library entry point stays available for legacy and synthetic fixtures;
+    the owner-facing command is programme-bound.
+    """
+    path = Path(manifest_path)
+    value = _validate(read_json(path), path.parent)
+    need(programme_of(value) is not None,
+         "PROGRAMME_REQUIRED: the run command needs a programme block")
+    return True
 
 
 def budget_reservation(manifest):

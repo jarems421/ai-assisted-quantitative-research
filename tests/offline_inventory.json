@@ -2983,7 +2983,7 @@
    "AnchorTests.test_unanchored_run_still_detects_a_change",
    "AnchorTests.test_wrong_key_is_signature_invalid"
   ],
-  "reason": "WP-02 run anchor: a sorted root manifest plus an HMAC-sealed anchor kept outside the run tree. Content, chain and authenticity are reported separately; a tampered artifact is detected; an unsigned run is UNANCHORED, never verified. Synthetic fixtures and fixture keys in temporary directories only.",
+  "reason": "WP-02 run anchor: a sorted root manifest plus an Ed25519-sealed anchor kept outside the run tree. Content, chain and authenticity are reported separately; a tampered artifact is detected; an unsigned run is UNANCHORED, never verified. Synthetic fixtures and fixture keys in temporary directories only.",
   "runner": "additional"
  },
  "tests/test_scout_automation_admin_process_assurance.py": {
@@ -3343,7 +3343,8 @@
    "StatusRederivationTests.test_changed_pbo_membership_is_refused",
    "StatusRederivationTests.test_changed_result_body_is_refused",
    "StatusRederivationTests.test_changed_stage_run_count_is_refused",
-   "StatusRederivationTests.test_clean_status_is_verified"
+   "StatusRederivationTests.test_clean_status_is_verified",
+   "StatusRederivationTests.test_signed_anchor_is_anchored_and_a_deleted_signed_anchor_is_refused"
   ],
   "reason": "WP-03 status re-derivation: a real synthetic demo campaign is clean, then a mutated classification, candidate flag, result body, ledger row, confirmation binding and PBO membership are each refused by re-deriving the summary from its artifacts. Synthetic fixtures and temporary directories only.",
   "runner": "additional"

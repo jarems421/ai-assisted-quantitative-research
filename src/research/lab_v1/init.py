@@ -154,6 +154,12 @@ def validate_plan(value):
         need(previous == identity, "INIT_FAMILY_POLICY")
         # V002 declares periods. The older day-named fields are accepted as
         # legacy aliases rather than silently discarded.
+        need(not ("embargo_days" in experiment and "embargo_periods" in experiment
+                  and experiment["embargo_days"] != experiment["embargo_periods"]),
+             "INIT_EMBARGO_CONFLICT")
+        need(not ("target_horizon_days" in experiment and "target_horizon_periods" in experiment
+                  and experiment["target_horizon_days"] != experiment["target_horizon_periods"]),
+             "INIT_HORIZON_CONFLICT")
         embargo = experiment.get("embargo_periods", experiment.get("embargo_days", 0))
         need(type(embargo) is int and 0 <= embargo <= 3650, "INIT_EMBARGO")
         horizon = experiment.get("target_horizon_periods",

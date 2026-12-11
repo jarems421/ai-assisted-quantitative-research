@@ -497,6 +497,7 @@ def main(argv=None):
             # not treat exit 0 as approval.
             return _print(checked, 2 if checked.get("status") == "REFUSED" else 0)
         if args.command == "run":
+            C.require_programme(args.manifest)
             return _print(C.run(args.manifest, args.out, args.owner, args.confirm))
         if args.command == "status":
             return _print(C.status(args.out))

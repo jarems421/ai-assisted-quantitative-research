@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
+from src.research.lab_v1 import anchor as A
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1.__main__ import demo
 from src.research.spec import canonical
@@ -101,6 +103,35 @@ class StatusRederivationTests(unittest.TestCase):
         value["handoff_rows"] = 999
         self._rewrite(path, value)
         self._refused(out, "CONFIRMATION_BASIS_CHANGED")
+
+    def test_signed_anchor_is_anchored_and_a_deleted_signed_anchor_is_refused(self):
+        signed = self.root / "signed"
+        shutil.copytree(self.root / "demo", signed)
+        secrets = Path(tempfile.mkdtemp(prefix="status-anchor-keys-"))
+        self.addCleanup(shutil.rmtree, secrets, True)
+        key = secrets / "owner.key"
+        key.write_bytes(os.urandom(32))
+        trust = secrets / "trust.json"
+        trust.write_text(json.dumps({
+            "schema": A.TRUST_SCHEMA,
+            "keys": {A.fingerprint(key.read_bytes()): {"owner": "Test Owner"}},
+        }, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        campaign = json.loads((signed / "campaign.json").read_text(encoding="utf-8"))
+        campaign["campaign_id"] = "LAB-SIGNED-001"
+        campaign.pop("programme", None)
+        campaign["rules"]["anchor"] = {
+            "key_path": str(key), "trust_path": str(trust),
+            "checkout_root": str(self.root),
+        }
+        (signed / "campaign.json").write_text(json.dumps(campaign), encoding="utf-8")
+        checked = C.check(signed / "campaign.json")
+        out = signed / "signed-run"
+        C.run(signed / "campaign.json", out, "TEST", checked["plan_sha256"])
+        self.assertEqual(C.status(out)["anchor"], "ANCHORED")
+        shutil.rmtree(out.parent / f"{out.name}-anchor")
+        value = C.status(out)
+        self.assertEqual(value["status"], "ARTIFACT_CHANGED", value)
+        self.assertIn("ANCHOR_MISSING", value["reason"], value)
 
     def test_changed_pbo_membership_is_refused(self):
         out = self._copy("pbo")

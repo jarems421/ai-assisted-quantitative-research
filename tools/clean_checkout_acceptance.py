@@ -172,6 +172,8 @@ def run(mode="git", experiments=10, max_stage_runs=None, keep=False):
         result = compare_outputs(local_out, clean_out, verify=True)
         campaigns = [_campaign_root(local_out), _campaign_root(clean_out)]
         result.update({"mode": mode, "experiments": experiments,
+                       "commit": (_git("rev-parse", "HEAD").stdout.strip()
+                                  if mode == "git" else None),
                        "campaigns": [json.loads((folder / "plan.json").read_text(
                            encoding="utf-8"))["campaign_id"] for folder in campaigns]})
         return result

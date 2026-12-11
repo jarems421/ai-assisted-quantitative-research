@@ -132,7 +132,7 @@ records every check and every remaining external blocker.
 | --- | --- |
 | Work packages WP-00 to WP-24 | Implemented and tested |
 | Current engine defaults | Whetstone V002, EWC calibrated inference, total-return Temper V002 |
-| Run anchor | Ed25519, sealed beside every run; `status` verifies content, chain and signature |
+| Run anchor | Ed25519, sealed beside every run; `status` verifies content, chain and, when a key is declared, the signature |
 | Recovery | Abrupt child-process exit and verified resume at 10 and 100 experiments |
 | Level A execution | Signed synthetic packet consumed by a local descriptive path; no authorisation |
 | Original audit findings | All 183 closed at the status their evidence supports, plus PZ-01..07 |
