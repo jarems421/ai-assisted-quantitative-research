@@ -231,6 +231,57 @@ def _validate(manifest, base):
             raise LabError("BATTLE_DATE") from error
         need(as_of <= horizon, "BATTLE_HORIZON")
         need(battle.get("notes") is None or isinstance(battle["notes"], str), "BATTLE_NOTES")
+    programme = manifest.get("programme")
+    if programme is not None:
+        need(isinstance(programme, dict) and set(programme) == {"root", "programme_id"},
+             "PROGRAMME")
+        from . import contracts_v003 as K
+        from . import programme as PR
+        root = _text(programme.get("root"), "PROGRAMME_ROOT", 300)
+        _text(programme.get("programme_id"), "PROGRAMME_ID", 64)
+        resolved = K.safe_relative(base, root)
+        need((resolved / PR.DECLARATION).is_file(), "PROGRAMME_UNKNOWN")
+        declared = read_json(resolved / PR.DECLARATION)
+        need(declared.get("programme_id") == programme["programme_id"],
+             "PROGRAMME_ID_MISMATCH")
+        # A programme-bound manifest must declare every experiment it will run.
+        # A shorter list would silently reduce the programme's trial count.
+        need(len(experiments) == rules["max_experiments"], "CAMPAIGN_TRUNCATED")
+        programme["_root"] = str(resolved)
+        if confirmation is not None:
+            conf_path = Path(confirmation["_path"])
+            conf_manifest = read_json(conf_path)
+            panel = conf_path.parent / conf_manifest["panel"]
+            manifest["_confirmation_observation"] = PR.observation(
+                panel, confirmation["_sha256"], conf_manifest.get("columns"))
+    resume = manifest.get("resume")
+    if resume is not None:
+        need(isinstance(resume, dict) and set(resume) <= {
+            "run_id", "original_plan_sha256", "completed", "inherited_trials",
+            "attempt", "confirmation_available"}, "RESUME")
+        _text(resume.get("run_id"), "RESUME_RUN", 64)
+        need(isinstance(resume.get("original_plan_sha256"), str)
+             and len(resume["original_plan_sha256"]) == 64, "RESUME_PLAN")
+        need(isinstance(resume.get("completed"), list), "RESUME_COMPLETED")
+        need(type(resume.get("inherited_trials")) is int
+             and resume["inherited_trials"] >= 0, "RESUME_TRIALS")
+        need(type(resume.get("attempt")) is int and resume["attempt"] >= 1, "RESUME_ATTEMPT")
+        need(type(resume.get("confirmation_available")) is bool, "RESUME_CONFIRMATION")
+        if not resume["confirmation_available"]:
+            need("confirmation" not in rules, "RESUME_CONFIRMATION_RETAINED")
+    adaptive = manifest.get("adaptive")
+    if adaptive is not None:
+        need(isinstance(adaptive, dict) and set(adaptive) == {
+            "child_id", "parent_run_id", "parent_experiment_id", "parent_result_sha256",
+            "dimension", "authority"}, "ADAPTIVE")
+        for key in ("child_id", "parent_run_id", "parent_experiment_id"):
+            _text(adaptive.get(key), f"ADAPTIVE_{key.upper()}", 64)
+        need(isinstance(adaptive.get("parent_result_sha256"), str)
+             and len(adaptive["parent_result_sha256"]) == 64, "ADAPTIVE_PARENT_RESULT")
+        need(adaptive.get("dimension") in {"MEASUREMENT", "MODEL", "COST"},
+             "ADAPTIVE_DIMENSION")
+        need(adaptive.get("authority") in {"WITHIN_PROGRAMME", "OWNER_APPROVAL"},
+             "ADAPTIVE_AUTHORITY")
     manifest["_dataset_path"] = str(dataset_path)
     return manifest
 
@@ -283,7 +334,23 @@ def _plan_value(manifest):
     if manifest.get("handoff") is not None:
         value["handoff"] = {"path": manifest["handoff"]["path"],
                             "sha256": manifest["handoff"]["_sha256"]}
+    if manifest.get("programme") is not None:
+        value["programme_id"] = manifest["programme"]["programme_id"]
+    if manifest.get("resume") is not None:
+        value["resume"] = {key: manifest["resume"][key] for key in
+                           ("run_id", "original_plan_sha256", "completed", "inherited_trials",
+                            "attempt", "confirmation_available")}
+    if manifest.get("adaptive") is not None:
+        value["adaptive"] = {key: manifest["adaptive"][key] for key in
+                             ("child_id", "parent_run_id", "parent_experiment_id",
+                              "parent_result_sha256", "dimension", "authority")}
     return value
+
+
+def programme_of(manifest):
+    """The verified programme root bound to this manifest, or None."""
+    block = manifest.get("programme")
+    return block["_root"] if block else None
 
 
 def budget_reservation(manifest):

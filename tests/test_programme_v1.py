@@ -1,0 +1,193 @@
+"""WP-01 and Phase Zero 4.2/4.3: programme, exposure and verified resume."""
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from src.research.lab_v1 import LabError
+from src.research.lab_v1 import campaign as C
+from src.research.lab_v1 import programme as PR
+from src.research.lab_v1.__main__ import demo
+
+
+class ProgrammeTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        cls.demo = Path(cls.tmp.name) / "demo"
+        demo(cls.demo, experiments=3)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.tmp.cleanup()
+
+    def home(self, name, *, campaign_id="PRG-RUN-001", experiments=None,
+             authority=None, programme_id="PROG-TEST-001"):
+        target = Path(self.tmp.name) / name
+        target.mkdir()
+        for folder in ("specs", "selection", "confirmation"):
+            shutil.copytree(self.demo / folder, target / folder)
+        campaign = json.loads((self.demo / "campaign.json").read_text(encoding="utf-8"))
+        campaign["campaign_id"] = campaign_id
+        if experiments is not None:
+            campaign["experiments"] = [row for row in campaign["experiments"]
+                                       if row["id"] in experiments]
+        campaign["rules"]["max_experiments"] = len(campaign["experiments"])
+        campaign["rules"]["max_stage_runs"] = 40
+        campaign["rules"].pop("battle", None)
+        campaign["programme"] = {"root": "programme", "programme_id": programme_id}
+        PR.create(target / "programme", programme_id=programme_id, owner="TEST",
+                  question="Is the programme registry durable?",
+                  claim_grade="EXPLORATORY",
+                  datasets=[{"sha256": campaign["dataset"]["sha256"],
+                             "fixture": "SYNTHETIC",
+                             "licence_ref": "SYNTHETIC_ONLY"}],
+                  adaptation_authority=authority)
+        (target / "campaign.json").write_text(
+            json.dumps(campaign, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        return target
+
+    def observation(self, home):
+        conf = json.loads((home / "confirmation" / "manifest.json").read_text(encoding="utf-8"))
+        panel = home / "confirmation" / conf["panel"]
+        value = PR.observation(panel, conf["sha256"],
+                               {"date": "date", "entity": "entity"})
+        return value, conf["sha256"]
+
+    def register(self, home, run_id, plan, observation=None, dataset_sha=None):
+        return PR.register_run(
+            home / "programme", run_id=run_id, campaign_id=run_id,
+            plan_sha256=plan, output_root=str((home / f"run-{run_id}").resolve()),
+            manifest_path=str((home / "campaign.json").resolve()),
+            confirmation_dataset_sha256=dataset_sha,
+            confirmation_observation=observation, trials=3)
+
+    def test_plan_reuse_is_refused(self):
+        home = self.home("plan")
+        plan = C.check(home / "campaign.json")["plan_sha256"]
+        self.register(home, "R-1", plan)
+        with self.assertRaisesRegex(LabError, "PROGRAMME_PLAN_REUSED"):
+            self.register(home, "R-2", plan)
+
+    def test_confirmation_copy_is_the_same_panel(self):
+        home = self.home("copy")
+        observed, dataset_sha = self.observation(home)
+        conf = json.loads((home / "confirmation" / "manifest.json").read_text(encoding="utf-8"))
+        panel = home / "confirmation" / conf["panel"]
+        lines = panel.read_text(encoding="utf-8").splitlines()
+        copy = home / "confirmation" / "renamed-and-shuffled.csv"
+        copy.write_text("\n".join([lines[0] + ",irrelevant"] + list(reversed(lines[1:]))) + "\n",
+                        encoding="utf-8")
+        changed = PR.observation(copy, dataset_sha, {"date": "date", "entity": "entity"})
+        self.assertGreaterEqual(PR.overlap(observed, changed)["containment"], 0.999)
+        self.register(home, "R-1", "a" * 64, observed, dataset_sha)
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_REUSED"):
+            self.register(home, "R-2", "b" * 64, changed, dataset_sha)
+
+    def test_disjoint_panel_is_not_an_overlap(self):
+        home = self.home("disjoint")
+        observed, dataset_sha = self.observation(home)
+        selection = json.loads(
+            (home / "selection" / "manifest.json").read_text(encoding="utf-8"))
+        other = PR.observation(home / "selection" / selection["panel"], "c" * 64,
+                               {"date": "date", "entity": "entity"})
+        self.assertLess(PR.overlap(observed, other)["containment"], 0.9)
+        self.register(home, "R-1", "a" * 64, observed, dataset_sha)
+        self.register(home, "R-2", "b" * 64, other, "c" * 64)
+
+    def test_consumption_survives_a_rejection(self):
+        home = self.home("rejected")
+        observed, dataset_sha = self.observation(home)
+        self.register(home, "R-1", "a" * 64, observed, dataset_sha)
+        PR.access_confirmation(home / "programme", "R-1", observed)
+        PR.record_confirmation(home / "programme", "R-1", "REJECTED")
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_REUSED"):
+            self.register(home, "R-2", "b" * 64, observed, dataset_sha)
+
+    def test_released_reservation_allows_one_new_attempt(self):
+        home = self.home("released")
+        observed, dataset_sha = self.observation(home)
+        self.register(home, "R-A", "a" * 64, observed, dataset_sha)
+        PR.abandon(home / "programme", "R-A", "stopped before any outcome was read")
+        self.register(home, "R-B", "b" * 64, observed, dataset_sha)
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_REUSED"):
+            self.register(home, "R-C", "c" * 64, observed, dataset_sha)
+
+    def test_journal_is_hash_chained(self):
+        home = self.home("tamper")
+        self.register(home, "R-1", "a" * 64)
+        path = home / "programme" / PR.JOURNAL
+        path.write_text(path.read_text(encoding="utf-8").replace(
+            "RUN_REGISTERED", "RUN_FINISHED"), encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CHANGED"):
+            PR.load(home / "programme")
+
+    def test_programme_id_must_match_the_declaration(self):
+        home = self.home("identity")
+        path = home / "campaign.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["programme"]["programme_id"] = "PROG-OTHER-001"
+        path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "PROGRAMME_ID_MISMATCH"):
+            C.check(path)
+
+    def test_truncated_programme_manifest_is_refused(self):
+        home = self.home("truncated")
+        path = home / "campaign.json"
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["rules"]["max_experiments"] = 2
+        path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "CAMPAIGN_TRUNCATED"):
+            C.check(path)
+
+    def test_verified_resume_does_not_repeat_completed_work(self):
+        home = self.home("resume", campaign_id="PRG-CRASH-001")
+        manifest = home / "campaign.json"
+        checked = C.check(manifest)
+        out = home / "run"
+        original = C._run_stage
+        calls = {"count": 0}
+
+        def crash_after_seven(stage, spec, work, owner):
+            calls["count"] += 1
+            if calls["count"] > 7:
+                raise KeyboardInterrupt("simulated host failure")
+            return original(stage, spec, work, owner)
+
+        with patch.object(C, "_run_stage", side_effect=crash_after_seven):
+            with self.assertRaises(KeyboardInterrupt):
+                C.run(manifest, out, "TEST", checked["plan_sha256"])
+        contract = PR.resume_contract(home / "programme", "PRG-CRASH-001")
+        self.assertTrue(contract["resume_allowed"], contract["blockers"])
+        self.assertGreaterEqual(len(contract["completed"]), 1)
+        self.assertGreaterEqual(len(contract["remaining"]), 1)
+        result = PR.resume_run(home / "programme", "PRG-CRASH-001",
+                               home / "resume-run", "TEST")
+        self.assertEqual(result["completed_before"], contract["completed"])
+        summary = json.loads((home / "resume-run" / "summary.json").read_text(encoding="utf-8"))
+        ran = [row["id"] for row in summary["experiments"]]
+        self.assertEqual(sorted(ran), sorted(contract["remaining"]))
+        self.assertFalse(set(ran) & set(contract["completed"]),
+                         "a verified investigation was repeated")
+        state = PR.load(home / "programme")
+        self.assertEqual(state["runs"]["PRG-CRASH-001"]["status"], "RESUMED")
+        resumed = [run for run in state["runs"].values() if run["run_id"] != "PRG-CRASH-001"]
+        self.assertEqual(len(resumed), 1)
+        self.assertEqual(resumed[0]["status"], "COMPLETE")
+
+    def test_abandoned_attempt_remains_visible(self):
+        home = self.home("abandon", campaign_id="PRG-ABANDON-001")
+        plan = C.check(home / "campaign.json")["plan_sha256"]
+        self.register(home, "PRG-ABANDON-001", plan)
+        PR.abandon(home / "programme", "PRG-ABANDON-001", "owner stopped the attempt")
+        state = PR.load(home / "programme")
+        self.assertEqual(state["runs"]["PRG-ABANDON-001"]["status"], "ABANDONED")
+        self.assertIn("owner stopped the attempt", state["runs"]["PRG-ABANDON-001"]["reason"])
+
+
+if __name__ == "__main__":
+    unittest.main()

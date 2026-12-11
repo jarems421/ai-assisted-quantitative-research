@@ -616,6 +616,17 @@
     "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
     "runner": "scout"
   },
+  "tests/test_adaptive_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "AdaptiveTests.test_child_outside_the_declared_dimension_needs_the_owner",
+      "AdaptiveTests.test_failed_parent_produces_an_executing_child",
+      "AdaptiveTests.test_supported_parent_proposes_no_child",
+      "AdaptiveTests.test_unimplemented_dimension_is_refused"
+    ],
+    "reason": "Phase Zero 4.1 adaptive execution: a failed synthetic parent is diagnosed, one declared model dimension is compiled into child specs and a child manifest, and the child actually runs through the Lab conductor; a supported parent and an unimplemented dimension are refused. Synthetic fixtures and temporary directories only.",
+    "runner": "additional"
+  },
   "tests/test_armoury_v1.py": {
     "baseline_ci": false,
     "declared_tests": [
@@ -814,6 +825,25 @@
     ],
     "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "runner": "public"
+  },
+  "tests/test_contracts_v003.py": {
+    "baseline_ci": true,
+    "declared_tests": [
+      "PathTests.test_absolute_and_drive_paths_are_refused",
+      "PathTests.test_parent_traversal_is_refused",
+      "PathTests.test_relative_path_resolves_inside",
+      "SchemaTests.test_canonical_hash_ignores_insertion_order",
+      "SchemaTests.test_enum_is_refused",
+      "SchemaTests.test_missing_field_is_refused",
+      "SchemaTests.test_nan_is_refused",
+      "SchemaTests.test_new_modules_register_every_schema",
+      "SchemaTests.test_unknown_field_is_refused",
+      "SchemaTests.test_unknown_schema_is_refused",
+      "WriteTests.test_create_once",
+      "WriteTests.test_missing_parent_leaves_no_file"
+    ],
+    "reason": "WP-00 contract registry: strict schema refusal, canonical hashing, relative-path containment and create-once writes on temporary directories. No network, provider, credential or real data.",
+    "runner": "additional"
   },
   "tests/test_crucible_v1.py": {
     "baseline_ci": false,
@@ -2319,10 +2349,25 @@
     "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
     "runner": "public"
   },
+  "tests/test_programme_v1.py": {
+    "baseline_ci": false,
+    "declared_tests": [
+      "ProgrammeTests.test_abandoned_attempt_remains_visible",
+      "ProgrammeTests.test_confirmation_copy_is_the_same_panel",
+      "ProgrammeTests.test_consumption_survives_a_rejection",
+      "ProgrammeTests.test_disjoint_panel_is_not_an_overlap",
+      "ProgrammeTests.test_journal_is_hash_chained",
+      "ProgrammeTests.test_plan_reuse_is_refused",
+      "ProgrammeTests.test_programme_id_must_match_the_declaration",
+      "ProgrammeTests.test_released_reservation_allows_one_new_attempt",
+      "ProgrammeTests.test_truncated_programme_manifest_is_refused",
+      "ProgrammeTests.test_verified_resume_does_not_repeat_completed_work"
+    ],
+    "reason": "WP-01 programme registry and Phase Zero 4.2/4.3: a copied confirmation panel is the same panel, consumption survives a rejection, a released reservation admits one new attempt, and a simulated host failure resumes without repeating verified investigations. One synthetic demo campaign per class; no provider call, real market data or capital.",
+    "runner": "additional"
+  },
   "tests/test_provider_transport_v1.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Authorised provider pathway: an in-process fake transport only, with a fictional credential under a patched environment. No socket, process, real key or spend; the money ceiling is a reservation, never an invoice.",
     "declared_tests": [
       "AuditTests.test_the_audit_record_holds_metadata_only",
       "AuthorisationTests.test_an_unsupported_adapter_or_model_is_refused",
@@ -2342,7 +2387,9 @@
       "ReplyTests.test_structured_replies_are_accepted_and_prose_is_refused",
       "ScoutBoundaryTests.test_a_tampered_authorisation_is_refused_by_the_scout",
       "ScoutBoundaryTests.test_the_scout_still_refuses_an_authorised_provider_without_the_flag"
-    ]
+    ],
+    "reason": "Authorised provider pathway: an in-process fake transport only, with a fictional credential under a patched environment. No socket, process, real key or spend; the money ceiling is a reservation, never an invoice.",
+    "runner": "additional"
   },
   "tests/test_quarry_v1.py": {
     "baseline_ci": false,
@@ -2399,8 +2446,6 @@
   },
   "tests/test_research_lifecycle_v1.py": {
     "baseline_ci": false,
-    "runner": "additional",
-    "reason": "Integrated lifecycle: the real Scout workflow on an injected fixture provider, the real campaign consumer, the real Crucible/Whetstone/Temper engines on the Lab synthetic dataset, and Jev and memory over the recorded result. Synthetic fixture data only; no market claim, provider call or human label.",
     "declared_tests": [
       "FullLifecycleTests.test_a_second_campaign_from_the_same_handoff_is_refused",
       "FullLifecycleTests.test_scout_handoff_runs_a_real_campaign_and_feeds_jev_and_memory",
@@ -2408,7 +2453,9 @@
       "HandoffConsumerTests.test_a_missing_spec_binding_is_refused",
       "HandoffConsumerTests.test_a_session_is_accepted_as_its_own_recorded_handoff",
       "HandoffConsumerTests.test_the_consumer_never_changes_an_experiment"
-    ]
+    ],
+    "reason": "Integrated lifecycle: the real Scout workflow on an injected fixture provider, the real campaign consumer, the real Crucible/Whetstone/Temper engines on the Lab synthetic dataset, and Jev and memory over the recorded result. Synthetic fixture data only; no market claim, provider call or human label.",
+    "runner": "additional"
   },
   "tests/test_research_operator_v1.py": {
     "baseline_ci": false,

@@ -181,6 +181,14 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     if runs + needed > max_runs:
         return {"status": "NOT_RUN", "reason": "STAGE_BUDGET", "authorises": []}, runs
 
+    programme_root = C.programme_of(manifest)
+    if programme_root is not None:
+        from . import programme as PR
+        bound = manifest.get("_confirmation_observation")
+        C.need(bound is not None, "PROGRAMME_CONFIRMATION_UNBOUND")
+        # The panel is consumed here, before the first outcome is read, and the
+        # consumption is permanent whatever this attempt returns.
+        PR.access_confirmation(programme_root, manifest["campaign_id"], bound)
     work = out / "confirmation" / experiment["id"]
     work.mkdir(parents=True, exist_ok=True)
     conf_manifest = read_json(rule["_path"])
@@ -269,6 +277,10 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
         "recorded_at_utc": C._now(), "authorises": [],
     }
     L.write_confirmation(out / "confirmation.json", confirmation)
+    if programme_root is not None:
+        from . import programme as PR
+        PR.record_confirmation(programme_root, manifest["campaign_id"], status,
+                               basis=confirmation["procedure"])
     C._append(ledger, manifest["campaign_id"], experiment, "CONFIRMATION",
               candidate["configuration_id"] + "/confirmation",
               {"status": status, "procedure": confirmation["procedure"]},
@@ -289,6 +301,21 @@ def run(manifest_path, out, owner, confirm):
     value = C._plan_value(manifest)
     plan_sha = digest(value)
     need(confirm == plan_sha, "APPROVAL_REQUIRED: pass the exact plan hash from check")
+    programme_root = C.programme_of(manifest)
+    if programme_root is not None:
+        from . import programme as PR
+        bound = manifest.get("rules", {}).get("confirmation") or {}
+        PR.register_run(
+            programme_root, run_id=manifest["campaign_id"],
+            campaign_id=manifest["campaign_id"], plan_sha256=plan_sha,
+            output_root=str(out.resolve()), manifest_path=str(manifest_path.resolve()),
+            confirmation_dataset_sha256=bound.get("_sha256"),
+            confirmation_observation=manifest.get("_confirmation_observation"),
+            trials=reservation["stage_runs"],
+            adaptive=manifest.get("adaptive") is not None,
+            parent_run_id=(manifest.get("adaptive") or {}).get("parent_run_id"),
+            inherited_trials=int((manifest.get("resume") or {}).get("inherited_trials", 0)),
+            resume_of=(manifest.get("resume") or {}).get("run_id"))
     out.mkdir(parents=True, exist_ok=True)
     write_once(out / "plan.json", (json.dumps({**value, "plan_sha256": plan_sha, "owner": owner,
                                                "created_at_utc": C._now()}, indent=2,
@@ -513,6 +540,15 @@ def run(manifest_path, out, owner, confirm):
         except Exception as error:
             confirmation = {"status": "ERROR", "error_class": type(error).__name__,
                             "reason": str(error)[:500], "authorises": []}
+            if programme_root is not None:
+                # A failure after the panel was read is a consumed exposure with
+                # an operational outcome, not a panel that can be tried again.
+                try:
+                    PR.record_confirmation(programme_root, manifest["campaign_id"],
+                                           "OPERATIONAL_FAILURE",
+                                           basis=type(error).__name__)
+                except Exception:
+                    pass
             C._append(ledger, manifest["campaign_id"], experiment, "CONFIRMATION",
                       candidate["configuration_id"] + "/confirmation", {}, "ERROR", "ERROR",
                       failure_class=type(error).__name__, parent=candidate["configuration_id"])
@@ -563,4 +599,10 @@ def run(manifest_path, out, owner, confirm):
     write_once(out / "summary.json",
                (json.dumps(summary, indent=2, sort_keys=True) + "\n").encode())
     write_once(out / "report.md", C._report(summary).encode("utf-8"))
+    if programme_root is not None:
+        from . import programme as PR
+        PR.finish_run(programme_root, manifest["campaign_id"], status="COMPLETE",
+                      trials=summary["ledger"]["configurations"],
+                      classifications={row["id"]: row.get("stop_reason") or row["status"]
+                                       for row in summary["experiments"]})
     return summary

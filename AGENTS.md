@@ -1,5 +1,15 @@
 # Repository instructions
 
+## V1 implementation programme: contracts, programme registry, adaptive children (2026-12-11)
+
+- `reports/v1_implementation_final/` is the implementation package. `PROGRAMME_STATE.md` is the resume entry point, `MASTER_IMPLEMENTATION_REGISTER.md` is the work-package and finding status, and `PHASE_ZERO_AMENDMENTS.md` freezes the Phase Zero decisions. The audit package `reports/final_v1_audit/` stays unchanged as evidence.
+- `lab_v1/contracts_v003.py` is the one registry for the schemas this wave adds. `validate` refuses an unknown field, `content_sha256` is the only hash form, and `safe_relative` and `atomic_write_once` are the shared helpers. Later work packages import them; do not add a second registry.
+- `lab_v1/programme.py` is the only programme registry. A campaign with a `programme` block registers before writing `plan.json`, consumes the confirmation panel before the first confirmation outcome, and records `COMPLETE` after the summary. A panel is identified by its content keys, not its path; `ACCESSED` is permanent; only an untouched `RESERVED` exposure can be released. `resume_run` is the only resume path: it re-verifies the plan, every result hash and the ledger, writes a new manifest beside the original, and never repeats a verified investigation.
+- `lab_v1/adaptive.py` executes a child that `intelligence_v1/adaptation.py` admits. It compiles one declared dimension, runs through `campaign.run`, and records `ADAPTIVE_DECLARED`/`ADAPTIVE_EXECUTED`. `MODEL` is implemented; `MEASUREMENT` and `COST` are refused with `ADAPTIVE_DIMENSION_UNSUPPORTED` until a real compiler exists. Do not add a second conductor or a second adaptation rule.
+- The optional `programme`, `resume` and `adaptive` blocks enter the plan hash. A programme-bound manifest must declare every experiment; a shorter list is `CAMPAIGN_TRUNCATED`. A manifest without the blocks keeps the previous behaviour.
+- Tests: `tests/test_contracts_v003.py`, `tests/test_programme_v1.py` and `tests/test_adaptive_v1.py`, reviewed in `tests/offline_inventory.json`. Synthetic fixtures and temporary directories only.
+- No readiness criterion is upgraded by this wave. The audit's 0 PASS / 17 PARTIAL / 1 EXTERNALLY BLOCKED remains current until WP-24.
+
 ## Research lifecycle integration V001: one connected path before the Opus audit (2026-12-10)
 
 - `docs/research_lifecycle_v001.md` is the canonical architecture and operating reference; `reports/implementation_v001/INTEGRATION_ACCEPTANCE_2026-12-10.md` is the acceptance record; `reports/implementation_v001/READINESS.md` is the current assessment. Branch `development/operational-v1` (draft PR #50). Synthetic and offline evidence only.
