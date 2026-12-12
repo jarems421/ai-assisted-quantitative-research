@@ -3,69 +3,110 @@
 **2026-12-12. SYNTHETIC EVIDENCE ONLY. NO REAL DATA, LICENCE, PROVIDER CALL, HUMAN RATING OR CAPITAL AUTHORITY.**
 
 Branch `development/research-intelligence-completion`, based on `0004053`.
-Work commit `df89262`; this report is a separate report-only commit.
+Research-intelligence code commit `7b16ee9`. This report is a separate
+report-only commit.
 
-## Verified on the exact commit
+The branch also carries the concurrent Forgehall workstation work
+(`a45cc83`, `459153b`, `672de19`, `f7824ed`, `6c53d9b`, `3974147`) and the
+shared inventory/test fixes `d7639c3`, `9b49a1c` and `44ebe3b`. This pass did
+not review the workstation code. It only keeps the shared inventory, the
+entry-point surface and CI consistent with it.
 
-The checks below ran in a detached Git worktree at `df89262`, so they describe
-the committed tree, not a working tree with concurrent untracked files.
+## Verified on `7b16ee9`
+
+The local checks below ran in a detached clean worktree at the exact commit.
 
 | Check | Result |
 | --- | --- |
-| `python -s -m src.research.offline_checks --inventory` | PASS, 167 reviewed modules; no added or removed module |
-| `python -s -m src.research.docs_index check` | PASS, 301 documents |
-| Changed test modules (intelligence, memory, adaptive, hypothesis, adaptive dimensions, owner journey) | PASS, 113 tests, 0 failures, 0 errors |
-| `python -s tools/guarded_shards.py --jobs 6` | PASS, 1,311 tests, 0 failures, 0 errors, 0 skips, 0 forbidden operations, 95 modules, 7 shards |
-| `python -s -m src.research.public_checks` | PASS, 545 tests, 2 declared skips |
-| `clean_checkout_acceptance.py --mode git --experiments 10` | PASS, `MATCH`; dataset, plan, stage results and summary match; replay `REPRODUCED`; 60 `RUNTIME_METADATA_ONLY` rows and no substantive difference |
+| `python -s -m src.research.offline_checks --inventory` | PASS, 168 reviewed test entries |
+| `python -s -m src.research.docs_index check` | PASS, 302 documents |
+| Focused suite (intelligence, memory, adaptive, hypothesis, adaptive dimensions, owner journey, shard driver) | PASS, 138 tests, 0 failures, 0 errors |
+| Guarded subset for the changed adaptive, owner and hypothesis modules | PASS, 36 tests, 0 forbidden operations |
+| `clean_checkout_acceptance.py --mode git --experiments 10` | PASS, `MATCH`; dataset, plan, stage results and summary match; replay `REPRODUCED`; 60 `RUNTIME_METADATA_ONLY` rows |
+| CI offline, Ubuntu (run `48926477695`) | **PASS**: full guard 1,315/1,315, 0 failures, 0 errors, 0 skips, 0 forbidden operations; public step 545 tests OK with 1 declared skip |
+| CI offline, Windows (run `48926477695`) | **PASS**: full guard 1,315/1,315, 0 failures, 0 errors, 0 forbidden operations; public step 545 tests OK |
+| CI public workflow (run `48926477598`) | **PASS**: full public suite and Scout regressions, network and private reads blocked |
 
-The earlier general guarded pass on the working tree was 1,308 tests with no
-failure and no forbidden operation. It is not used as the commit receipt because
-the tree then held a concurrent untracked workstation module. The clean worktree
-run above is the receipt.
+The earlier research-intelligence commit `df89262` had its own clean-worktree
+receipt: 167 inventory entries, 301 documents, 113 focused tests, 1,311 guarded
+tests, 545 public tests, and the same 10-experiment reproduction. The final
+commit above supersedes that receipt for the combined tree.
 
-## Independent audit
+## Adaptive capability: what is actually exercised
 
-The auditor reviewed the taxonomy, memory closure, hypothesis compiler, adaptive
-dimensions, CLI, tests and reports. It found three release blockers. Each was
-fixed and rechecked:
+| Dimension | Status | What the evidence proves | Remaining dependency |
+| --- | --- | --- | --- |
+| `MODEL` | COMPLETE on synthetic data | A declared model change compiles and executes through the one conductor | None for the synthetic path |
+| `COST` | COMPLETE on synthetic data | A higher cost assumption compiles and executes | None for the synthetic path |
+| `PORTFOLIO` | COMPLETE on synthetic data | A declared portfolio field compiles and executes | None for the synthetic path |
+| `POWER` | COMPLETE on synthetic data | A larger verified child sample and declared power analysis compile and execute | A real larger sample is owner-supplied |
+| `MEASUREMENT` | SYNTHETIC DEMONSTRATION | A new join/predictor on a direction-contradicted parent compiles and executes | The engine does not emit a verified `MEASUREMENT_ERROR` parent result; a missing source is an operational error |
+| `HORIZON` | COMPLETE for rebuilt targets | A target rebuilt by `lab_v1.dataset.build_forward_target` compiles and executes; every stored target value and realised date is recomputed; the child sample must contain and extend the parent range; a test window must begin after the parent range; a fake receipt on a horizon-one panel is refused | A real target contract still needs the owner's return, adjustment and calendar rules |
+| `REPLICATION` | SYNTHETIC DEMONSTRATION | A disjoint date slice with new folds compiles and executes; observation overlap with the parent is zero | It is the same synthetic panel, not a new population or data source; a real independent sample is owner-supplied |
+| `POPULATION` | COMPILER SUPPORT ONLY | Filters are validated in the Crucible contract form; a child without a verified dataset or materiality basis is refused | The current engine emits no admissible `ECONOMICALLY_IMMATERIAL` or `SOURCE_UNAVAILABLE` parent result. A real materiality/source contract is needed before execution |
 
-| Audit finding | Fix | Check |
-| --- | --- | --- |
-| The staged inventory and module count depended on an untracked concurrent workstation | Removed the workstation entry, row and count from this commit; verified in a detached worktree | Clean inventory and docs checks pass; 34 modules |
-| `HORIZON` accepted `target_built: true` with the parent folds or an earlier sample | A longer horizon now needs a child sample that extends past the parent range and folds that differ from the parent | `test_horizon_refuses_an_earlier_child_sample`; `test_horizon_refuses_a_field_only_relabel` |
-| The reports said all eight dimensions execute, while POPULATION has no admissible parent | The README, Lab document and matrix now separate compiler paths from executed paths | Documentation read; POPULATION refusal test passes |
+## What this pass fixed
 
-Two further findings were fixed:
+- `HORIZON` no longer accepts a boolean or a bare receipt. The receipt must name
+  the forward-target builder and bind the child dataset hash. The builder
+  recomputes the target column and realised dates; a fake receipt is refused.
+- The child sample must contain the parent range and extend it. At least one
+  new fold's test window must begin after the parent range. Inference overlap,
+  lag and block length follow the new horizon.
+- `lab_v1.dataset.build_forward_target` constructs a deterministic
+  next-decision forward return at a declared horizon. It uses the adjusted
+  price column when present and writes an empty target when future observations
+  are insufficient.
+- `REPLICATION` accepts new folds for a disjoint sample and executes on one.
+- `AD.compile` is transactional. A refusal after specs are written removes the
+  create-once specs and manifest, and the same child id can be retried. A
+  second compile of an existing valid child is still refused and leaves it
+  intact.
+- The owner entry-point test compares the full scanned module set with the
+  `LIVE_SURFACE.md` table, so a deleted module or a stale row fails.
+- A failed guarded shard prints a bounded log tail, including a missing result,
+  a non-zero exit, a skip or a count mismatch.
+- The README, Lab document, pilot protocol, capability matrix, challenger record
+  and this report separate executed synthetic paths from compiler-only support
+  and external data dependencies.
 
-- `MEASUREMENT_ERROR` and `SOURCE_UNAVAILABLE` were admitted by the adaptive
-  entry check but refused by the taxonomy. The taxonomy now maps both to their
-  scientific class.
-- The matrix said the MEASUREMENT success path was unexercised. A
-  direction-contradicted parent now runs a MEASUREMENT child in the test suite.
+## Independent adversarial audit
 
-The auditor also noted an unused import, an unused parameter and a repeated
-three-experiment fixture. The first two are removed; the fixture is built once
-per class and copied per test.
+The final audit read the diff, ran the adaptive suite and exercised the compile
+path. It confirmed the executed HORIZON and REPLICATION children, the
+transactional retry, the existing-child refusal and the owner set comparison.
+
+Its main finding was correct: the first version of the HORIZON receipt was only
+a declaration, and a horizon-one panel with a horizon-two receipt compiled
+`READY`. This pass fixes that with `validate_forward_target`, which recomputes
+every target value and realised date. A new test builds a fake builder receipt on
+a horizon-one panel and proves it is refused. The audit also found stale user
+documents; they are updated to the verified contract. POPULATION and a true
+measurement-error parent remain engine/data limits, not silently closed items.
+
+Scores from that audit before the fix: SPEC 6/10, DESIGN 5/10, CORRECTNESS 5/10,
+QUALITY 5/10. The fix removes its measured correctness failure. No second audit
+was run, as the instruction allowed one audit for the pass.
 
 ## What is not verified
 
-- The `HORIZON` gate checks the sample range and new folds. It does not verify
-  the target column, because no target builder exists. A real horizon child
-  still needs an owner-supplied target dataset and a separate review.
-- `POPULATION` has a compiler and filter validation, but the current Crucible
-  produces no admissible parent class, so no population child executes.
-- A successful `REPLICATION` needs a genuinely independent sample; only the
-  refusal path is tested.
-- `MEASUREMENT` executes on a synthetic direction-contradicted parent. Its
-  success on a real measured failure is not shown.
+- `HORIZON` is verified only for the synthetic forward-return builder. Real
+  corporate actions, calendars, missing prices and a vendor target definition
+  need an owner-supplied target contract.
+- `REPLICATION` is observation-disjoint within one synthetic panel. It is not a
+  different population, source or time regime.
+- `POPULATION` does not execute because no admissible parent class is produced.
+- A verified `MEASUREMENT_ERROR` parent is not produced; the success path is
+  shown on a direction-contradicted parent.
 - No real dataset, licence, provider, human rating, signature or market result
   exists. The clean-checkout demo is synthetic.
-- The concurrent untracked `src/research/workstation/`,
-  `tests/test_workstation_v1.py` and `docs/workstation_v001.md` are outside this
-  commit and were not reviewed or changed.
+- The Forgehall workstation is concurrent work on the same branch. It is outside
+  this pass's review.
 
 ## Merge and CI
 
-The branch is not merged into `main`. No push or CI run is recorded in this
-report; the commit receipt is the local clean-worktree run above.
+Draft pull request #51 holds the branch. It is not merged into `main`. CI runs
+the full offline guard on Ubuntu and Windows, the public synthetic suite, and
+checkout immutability on every pull request. The report-only commit starts one
+more run but changes no checked file. The code commit `7b16ee9` passed both
+workflows before that report commit.
