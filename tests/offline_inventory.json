@@ -1066,11 +1066,15 @@
  "tests/test_evaluation_v2.py": {
   "baseline_ci": false,
   "declared_tests": [
+   "RatingTests.test_a_missing_rater_is_unresolved_with_bounds",
    "RatingTests.test_a_missing_required_card_scores_zero",
+   "RatingTests.test_a_split_vote_is_not_jointly_ready",
    "RatingTests.test_a_third_rater_does_not_change_the_ready_rate",
    "RatingTests.test_an_arm_name_in_notes_is_refused",
    "RatingTests.test_an_unknown_row_field_is_refused",
    "RatingTests.test_power_is_computed_and_agreement_has_a_gate",
+   "RatingTests.test_score_and_ready_must_agree",
+   "RatingTests.test_swapping_rater_names_leaves_rates_and_contrasts_unchanged",
    "RatingTests.test_the_sheet_carries_no_arm_and_no_seed"
   ],
   "reason": "REVIEW_REQUIRED: added by an integration branch without review metadata.",
@@ -1735,13 +1739,18 @@
   "baseline_ci": false,
   "declared_tests": [
    "CliTests.test_check_and_taxonomy_exit_zero",
+   "EvaluationTests.test_a_failed_batch_stays_in_the_assigned_denominator",
    "EvaluationTests.test_blind_hides_arm_and_shuffles_deterministically",
    "EvaluationTests.test_blinded_item_contains_the_measurement_plan",
+   "EvaluationTests.test_comparison_rates_final_cards_and_keeps_originals",
    "EvaluationTests.test_evaluate_reports_per_arm_and_interval",
    "EvaluationTests.test_funnel_report_rates",
+   "EvaluationTests.test_one_missing_rater_is_bounded_not_dropped",
+   "EvaluationTests.test_operational_lineage_keeps_original_and_hands_final_cards_to_lab",
    "EvaluationTests.test_protocol_requires_two_arms_and_declares_not_run",
    "EvaluationTests.test_rating_with_arm_is_refused",
    "EvaluationTests.test_retrieval_report_with_labels",
+   "EvaluationTests.test_third_rater_cannot_change_the_two_rater_endpoint",
    "EvaluationTests.test_two_raters_required",
    "JevTests.test_abstains_without_result_hash",
    "JevTests.test_advisory_import_is_not_evidence",
@@ -2088,8 +2097,12 @@
    "CampaignTests.test_confirmation_folds_apply_horizon_gap",
    "CampaignTests.test_declared_embargo_and_horizon_reach_the_v002_validation_block",
    "CampaignTests.test_demo_end_to_end",
+   "CampaignTests.test_full_family_floor_is_scoped_to_a_fresh_plan",
    "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
    "CampaignTests.test_hundred_experiment_plan_fits_a_declared_budget",
+   "CampaignTests.test_init_defaults_follow_the_same_pbo_floor",
+   "CampaignTests.test_non_synthetic_five_plus_five_families_validate",
+   "CampaignTests.test_non_synthetic_underfilled_family_is_refused_before_execution",
    "CampaignTests.test_panel_hac_is_refused_by_the_contract",
    "CampaignTests.test_pbo_failure_blocks_confirmation",
    "CampaignTests.test_pbo_groups_follow_the_declared_family_and_policy",
@@ -2099,6 +2112,7 @@
    "CampaignTests.test_status_rejects_changed_pbo_result_body",
    "CampaignTests.test_status_rejects_changed_trial_accounting",
    "CampaignTests.test_status_rejects_swapped_final_evaluation",
+   "CampaignTests.test_synthetic_two_plus_two_families_still_validate",
    "CampaignTests.test_trial_dispersion_is_accepted_by_the_temper_contract",
    "DatasetTests.test_build_and_verify",
    "DatasetTests.test_duplicate_key_refused",
@@ -2119,6 +2133,7 @@
    "PolicyTests.test_adaptive_ranks_a_passing_family_first",
    "PolicyTests.test_fixed_preserves_order",
    "PolicyTests.test_policy_never_invents",
+   "ScoutTests.test_ideas_and_rejections_keep_stable_ids",
    "ScoutTests.test_ingest_requires_measurement",
    "ScoutTests.test_kappa",
    "ScoutTests.test_placeholder_measurement_is_refused",
@@ -3718,6 +3733,7 @@
    "LiveWorkstationTests.test_dataset_registry_rejects_an_unverified_manifest",
    "LiveWorkstationTests.test_endpoint_refuses_plain_http_and_private_hosts",
    "LiveWorkstationTests.test_http_transport_sends_and_never_returns_or_records_the_key",
+   "LiveWorkstationTests.test_live_build_captures_a_verified_cohort_record",
    "LiveWorkstationTests.test_live_review_refuses_a_synthetic_build_without_a_dataset",
    "LiveWorkstationTests.test_live_scout_refuses_when_no_dataset_supplies_a_catalogue",
    "LiveWorkstationTests.test_live_scout_writes_review_audit_replies_and_replayable_calls",
@@ -3727,6 +3743,36 @@
    "LiveWorkstationTests.test_scripted_path_is_unchanged"
   ],
   "reason": "Forge Hall live provider and dataset integration: key non-disclosure, classified transport failures, budget refusal, live Scout through a fake transport and replay, provider config, dataset registry verification, campaign from cards on a verified dataset. Injected transport and temporary directories only.",
+  "runner": "additional"
+ },
+ "tests/test_evidence_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "EvidenceTests.test_all_proposals_and_reasons_are_retained",
+   "EvidenceTests.test_capture_reconciles_all_stages_and_keeps_missing_delivery",
+   "EvidenceTests.test_original_and_final_cards_are_separate",
+   "EvidenceTests.test_stage_one_ideas_are_kept_before_screening",
+   "EvidenceTests.test_verify_refuses_a_missing_source",
+   "EvidenceTests.test_verify_rehashes_sources_and_refuses_change",
+   "EvidenceTests.test_worksheet_map_marks_human_review_missing"
+  ],
+  "reason": "First-run cohort evidence: a projection over synthetic session, comparison, campaign, programme, memory, adaptive and operator artifacts in a temporary directory. Reconciles assigned denominators, missing deliveries, original and final cards, source hashes and worksheet gaps. No provider, network, human rating or authority.",
+  "runner": "additional"
+ },
+ "tests/test_exposure_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "ExposureTests.test_a_missing_ledger_is_not_a_valid_empty_audit",
+   "ExposureTests.test_append_two_rows_and_verify_chain",
+   "ExposureTests.test_duplicate_event_id_is_refused",
+   "ExposureTests.test_genuine_forward_claim_cannot_reuse_a_task",
+   "ExposureTests.test_missing_and_unknown_fields_are_refused",
+   "ExposureTests.test_report_counts_alternatives_and_reuse",
+   "ExposureTests.test_reused_protected_task_is_refused",
+   "ExposureTests.test_tamper_is_refused",
+   "ExposureTests.test_unreadable_chain_is_refused"
+  ],
+  "reason": "Architecture exposure ledger: append-only hash-chained JSONL in a temporary directory. Refuses duplicate events, changed records, broken chains, reused protected tasks and false fresh-forward claims; reports alternatives and reuse. No provider, network, human rating or authority.",
   "runner": "additional"
  }
 }

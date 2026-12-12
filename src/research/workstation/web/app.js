@@ -1034,7 +1034,28 @@
         <div class="anchor-line"><span>DEFLATION BASIS</span><b>${esc(readable(final.deflation_basis || confirmation.deflation_basis || '—'))}</b></div>
         ${verify.reason ? `<div class="anchor-line"><span>VERIFY NOTE</span><b>${esc(verify.reason)}</b></div>` : ''}
       </div>
+      ${evidenceHTML(detail)}
     </div>`;
+  }
+
+  function evidenceHTML(detail) {
+    const evidence = detail.evidence || {};
+    const captured = evidence.status === 'CAPTURED';
+    const denominators = evidence.denominators || {};
+    const comparison = denominators.comparison || {};
+    const campaign = denominators.campaign || {};
+    const rates = evidence.rates || {};
+    const effort = evidence.effort || {};
+    return `<details class="breakdown"><summary>Cohort evidence</summary>
+      ${captured ? `<div class="verdict-grid">
+        <div class="verdict"><span>DELIVERED</span><b>${comparison.delivered_batches ?? '—'}/${comparison.assigned_batches ?? '—'}</b><small>BATCHES</small></div>
+        <div class="verdict"><span>EXECUTION</span><b>${campaign.advanced ?? '—'}/${campaign.declared_experiments ?? '—'}</b><small>EXPERIMENTS</small></div>
+        <div class="verdict"><span>CALLS</span><b>${effort.provider_calls ?? '—'}</b><small>${effort.cost_status === 'UNKNOWN_OR_ESTIMATE_ONLY' ? 'COST UNKNOWN' : '$' + num(Number(effort.usd_settled || 0), 4)}</small></div>
+      </div>
+      <p class="field-note">Handoff ${pct(rates.handoff_card_acceptance && rates.handoff_card_acceptance.value)} · Evidence ${esc((evidence.verification || {}).status || 'UNKNOWN')}</p>`
+      : '<p class="field-note">No cohort record.</p>'}
+      ${captured ? '' : '<button class="btn btn-quiet small" id="evidence-btn" type="button">Capture evidence</button>'}
+    </details>`;
   }
 
   function afterBlade(detail) {
@@ -1056,6 +1077,18 @@
     if (log) log.scrollTop = log.scrollHeight;
     const refresh = document.getElementById('blade-refresh');
     if (refresh) refresh.addEventListener('click', () => route());
+    const evidenceBtn = document.getElementById('evidence-btn');
+    if (evidenceBtn) evidenceBtn.addEventListener('click', async () => {
+      evidenceBtn.disabled = true;
+      try {
+        await api(`/api/builds/${encodeURIComponent(detail.build_id)}/evidence`, { method: 'POST' });
+        notify('EVIDENCE CAPTURED', 'Cohort record written', 'good');
+        route();
+      } catch (error) {
+        evidenceBtn.disabled = false;
+        notify('EVIDENCE REFUSED', humanError(error), 'bad');
+      }
+    });
     view.querySelectorAll('[data-experiment]').forEach((row) => {
       const open = () => openExperiment(detail.build_id, row.dataset.experiment);
       row.addEventListener('click', open);

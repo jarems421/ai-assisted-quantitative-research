@@ -5,9 +5,11 @@ import contextlib
 import io
 import json
 import math
+import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -230,6 +232,18 @@ class ScoutTests(unittest.TestCase):
                               {"cards": [self._card(), self._card()]}, tmp)
             self.assertEqual(result["measurement_ready"], 2)
 
+    def test_ideas_and_rejections_keep_stable_ids(self):
+        stage1 = self._stage1()
+        title = stage1["ideas"][0]["title"]
+        with tempfile.TemporaryDirectory() as tmp:
+            S.ingest(self._batch(), stage1,
+                     {"cards": [self._card(), self._card()],
+                      "rejected": [{"title": title, "reason": "not measurable"}]}, tmp)
+            saved = json.loads((Path(tmp) / "batch.json").read_text(encoding="utf-8"))
+        self.assertEqual(saved["ideas"][0]["id"], "IDEA-001")
+        self.assertEqual(saved["rejected"][0]["id"], "IDEA-001")
+        self.assertEqual(saved["rejected"][0]["reason"], "not measurable")
+
     def test_kappa(self):
         self.assertEqual(S.cohen_kappa([True, False], [True, False])["kappa"], 1.0)
         self.assertLess(S.cohen_kappa([True, False], [False, True])["kappa"], 0)
@@ -267,6 +281,81 @@ class DeflatedSharpeTests(unittest.TestCase):
 
 
 class CampaignTests(unittest.TestCase):
+    def _group_campaign(self, out, groups, fixture="RETROSPECTIVE"):
+        """Build a valid demo campaign with declared group sizes for validation."""
+        demo(out)
+        base = json.loads((out / "campaign.json").read_text(encoding="utf-8"))
+        source = base["experiments"][0]
+        experiments = []
+        for group_index, size in enumerate(groups):
+            for position in range(size):
+                experiment_id = f"G{group_index}E{position}"
+                paths = {}
+                for stage, path in source["specs"].items():
+                    target = f"specs/{stage}_{experiment_id}.json"
+                    shutil.copy(out / path, out / target)
+                    paths[stage] = target
+                experiments.append({**source, "id": experiment_id,
+                                    "hypothesis_id": f"H-{experiment_id}",
+                                    "family": f"ECON-{group_index}",
+                                    "comparison_family": f"CMP-{group_index}",
+                                    "specs": paths})
+        value = {**base, "fixture": fixture, "experiments": experiments}
+        value["rules"] = {**base["rules"], "max_experiments": len(experiments),
+                          "minimum_pbo_group": 5 if fixture != "SYNTHETIC" else 2}
+        value["rules"].pop("confirmation", None)
+        value.pop("programme", None)
+        value.pop("battle", None)
+        path = out / "groups.json"
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return value
+
+    def test_non_synthetic_underfilled_family_is_refused_before_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            value = self._group_campaign(out, [4, 3, 3])
+            with mock.patch.object(C.D, "verify", return_value={
+                    "sha256": value["dataset"]["sha256"], "fixture": "RETROSPECTIVE"}), \
+                    mock.patch("src.research.lab_v1.eligibility.evaluate",
+                               return_value={"status": "ELIGIBLE", "refusals": []}):
+                with self.assertRaisesRegex(LabError,
+                                            "PBO_GROUP_UNDERFILLED.*CMP-0.*CMP-1.*CMP-2.*minimum=5"):
+                    C._validate(value, out)
+
+    def test_non_synthetic_five_plus_five_families_validate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            value = self._group_campaign(out, [5, 5])
+            with mock.patch.object(C.D, "verify", return_value={
+                    "sha256": value["dataset"]["sha256"], "fixture": "RETROSPECTIVE"}), \
+                    mock.patch("src.research.lab_v1.eligibility.evaluate",
+                               return_value={"status": "ELIGIBLE", "refusals": []}):
+                checked = C._validate(value, out)
+            self.assertEqual(len(checked["experiments"]), 10)
+
+    def test_synthetic_two_plus_two_families_still_validate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            value = self._group_campaign(out, [2, 2], fixture="SYNTHETIC")
+            checked = C._validate(value, out)
+            self.assertEqual(len(checked["experiments"]), 4)
+
+    def test_full_family_floor_is_scoped_to_a_fresh_plan(self):
+        # A resume manifest lists only the remaining experiments and an
+        # adaptive child changes one dimension. Both were validated by their
+        # own parent contracts and must not be mistaken for a new 5+5 plan.
+        self.assertTrue(C._requires_full_pbo_family({"fixture": "LICENSED"}))
+        self.assertFalse(C._requires_full_pbo_family(
+            {"fixture": "LICENSED", "resume": {"run_id": "R"}}))
+        self.assertFalse(C._requires_full_pbo_family(
+            {"fixture": "LICENSED", "adaptive": {"child_id": "C"}}))
+        self.assertFalse(C._requires_full_pbo_family({"fixture": "SYNTHETIC"}))
+
+    def test_init_defaults_follow_the_same_pbo_floor(self):
+        licensed = I._rules({"fixture": "LICENSED", "experiments": [{"id": "A"}]})
+        synthetic = I._rules({"fixture": "SYNTHETIC", "experiments": [{"id": "A"}]})
+        self.assertEqual(licensed["minimum_pbo_group"], 5)
+        self.assertEqual(synthetic["minimum_pbo_group"], 2)
     def test_declared_embargo_and_horizon_reach_the_v002_validation_block(self):
         spec = I._whetstone({"fixture": "SYNTHETIC", "question": "q"},
                             {"id": "EXP-A", "features": ["feature"],
@@ -319,8 +408,11 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(group["family_basis"], "DECLARED")
             # The deflation count is the number of strategies, not the number of
             # stage executions or cost variants recorded in the ledger.
-            self.assertEqual(summary["selection_family_trials"], 2)
-            self.assertEqual(summary["trial_accounting"]["trials"], 2)
+            # The primary count is the full declared family. One hypothesis
+            # stopped before producing a Sharpe, but it remains a trial in the
+            # deflation count; survivor-only counting is not allowed.
+            self.assertEqual(summary["selection_family_trials"], 3)
+            self.assertEqual(summary["trial_accounting"]["trials"], 3)
             self.assertEqual(summary["trial_accounting"]["strategies"], 2)
             # EXP-C stops before Temper under V002, so the declared count stays
             # visible and the measured count is smaller. It is not hidden.

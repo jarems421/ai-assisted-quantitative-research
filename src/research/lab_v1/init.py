@@ -126,7 +126,7 @@ def validate_plan(value):
         previous_start, previous_end = test_start, test_end
     experiments = value.get("experiments")
     need(isinstance(experiments, list) and 1 <= len(experiments) <= 100, "INIT_EXPERIMENTS")
-    seen, families = set(), {}
+    seen, families, family_counts = set(), {}, {}
     for index, experiment in enumerate(experiments):
         _mapping(experiment, f"INIT_EXPERIMENT_{index}", EXPERIMENT_FIELDS)
         _id(experiment.get("id"), f"EXPERIMENT_{index}_ID")
@@ -135,6 +135,8 @@ def validate_plan(value):
         seen.add(seen_key)
         for key in ("hypothesis_id", "family", "comparison_family"):
             _text(experiment.get(key), f"EXPERIMENT_{index}_{key.upper()}", 80)
+        family_counts[experiment["comparison_family"]] = (
+            family_counts.get(experiment["comparison_family"], 0) + 1)
         features = experiment.get("features")
         need(isinstance(features, list) and 1 <= len(features) <= 100, "INIT_FEATURES")
         need(all(isinstance(item, str) and FI.fullmatch(item) for item in features),
@@ -245,9 +247,18 @@ def validate_plan(value):
     rules = _mapping(value.get("rules") or {}, "INIT_RULES",
                      {"max_stage_runs", "max_model_fits", "max_tuning_configurations",
                       "max_cost_stress_runs", "cost_multipliers", "maximum_pbo",
-                      "max_signal_age_days", "confirmation", "battle"})
+                      "minimum_pbo_group", "max_signal_age_days", "confirmation", "battle"})
     need(rules.get("max_stage_runs", 0) == 0 or type(rules["max_stage_runs"]) is int,
          "INIT_MAX_STAGE_RUNS")
+    minimum = rules.get("minimum_pbo_group", 5 if value["fixture"] != "SYNTHETIC" else 2)
+    need(type(minimum) is int and 2 <= minimum <= 100, "INIT_MINIMUM_PBO_GROUP")
+    if value["fixture"] != "SYNTHETIC":
+        need(minimum >= 5, "INIT_PBO_GROUP_SMALL")
+        underfilled = {name: count for name, count in sorted(family_counts.items())
+                       if count < minimum}
+        need(not underfilled,
+             "PBO_GROUP_UNDERFILLED:" + json.dumps(underfilled, sort_keys=True)
+             + f":minimum={minimum}")
     return value
 
 
@@ -393,6 +404,8 @@ def _rules(plan):
             rules[key] = value
     if rules["max_stage_runs"] is None:
         rules["max_stage_runs"] = 12 * len(plan["experiments"]) + 8
+    if rules.get("minimum_pbo_group") is None:
+        rules["minimum_pbo_group"] = 5 if plan["fixture"] != "SYNTHETIC" else 2
     rules["max_experiments"] = len(plan["experiments"])
     return rules
 

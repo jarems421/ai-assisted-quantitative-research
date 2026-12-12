@@ -2,7 +2,7 @@
 
 # Documentation index
 
-304 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+306 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 48 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 50 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -58,6 +58,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | --- | --- | --- |
 | [Live surface](LIVE_SURFACE.md) | — | Scope. Every Python module entry point in the repository and every lab_v1 verb. LIVE means a supported current entry point. HISTORICAL means a completed or superseded path kept for replay. FROZEN means a fixed record or... |
 | [Documentation](README.md) | — | One entry point for the repository's documentation set. The documents themselves are unchanged: many are hash-bound evidence records, so consolidation here means an index, a search command and a check, not moving or... |
+| [Architecture exposure ledger V001](architecture_exposure_v001.md) | 2026-12-12 | 2026-12-12. Offline record only. No provider call, data access, experiment or approval is granted. |
 | [Armoury V001: append-only research memory](armoury_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; RETRIEVAL AID ONLY. |
 | [Battle execution boundary V001](battle_execution_boundary_v001.md) | 2026-12-10 | 2026-12-10. CONTRACT ONLY; NO EXECUTION, CAPITAL OR APPROVAL. |
 | [Battle and Lab integration V001: confirmed configuration to forward state](battle_lab_integration_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; SYNTHETIC AND RETROSPECTIVE FIXTURES ONLY. |
@@ -71,6 +72,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Data sources research V001: what can support real point-in-time research](data_sources_research_v001.md) | 2026-12-12 | 2026-12-12. RESEARCH AND PLANNING ONLY. No subscription, purchase, download or acquisition is performed by this repository. Opened pages and observed responses are labelled VERIFIED_LIVE; provider documentation is... |
 | [Evidence infrastructure V001: point-in-time datasets, custody, handoff](evidence_infrastructure_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO LIVE DATA, VENDOR CALL, PROVIDER CALL OR STUDY. Scope: the evidence and investigation-preparation layer — Quarry, Source Retrieval, Source Custody, Discovery Lab, Measurement Gate M... |
 | [Evidence integrity V001: dataset eligibility and refusal rules](evidence_integrity_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. SYNTHETIC FIXTURES ONLY. NO VENDOR EXTRACT, LICENCE OR LIVE PANEL. Branch completion/evidence-operations. Code: src/research/lab_v1/eligibility.py, src/research/lab_v1/quality.py... |
+| [First-run evidence V001](first_run_evidence_v001.md) | — | Projection only. No new registry, no provider call, no authority. |
 | [Intelligence layer V001: Scout memory, Jev and evaluation](intelligence_layer_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, REAL CARD, HUMAN LABEL, CAMPAIGN RUN OR AUTHORITY. |
 | [Intelligence loop V001: operational Scout, Jev consumers and bounded adaptation](intelligence_loop_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, HUMAN LABEL, REAL DATA, CAMPAIGN RUN OR AUTHORITY. |
 | [Jev navigation: TypeSafe adapter and Quarry integration V001](jev_navigation_provider_v001.md) | 2026-10-25 | 2026-10-25. Additive integration over main 78d3f7c and Quarry PR A. No research provider or source was called. No live permission, effectiveness result, M/H decision, campaign or study activation follows from this code... |

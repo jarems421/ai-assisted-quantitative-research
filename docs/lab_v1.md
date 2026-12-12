@@ -124,19 +124,20 @@ Only `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` is a **candidate**. `POSITIVE_BUT_NO
 `accounting.py` owns one definition, used by the final evaluation, the summary and `status`:
 
 ```text
-selection unit = DISTINCT_BASE_TEMPER_CONFIGURATION
+selection unit = DECLARED_SELECTION_FAMILY
 strategies     = one base (multiplier 1.0) Temper configuration per experiment that
-                 reached Temper. This set is the multiple-testing count and it also
-                 supplies the cross-trial Sharpe dispersion, in per-period units.
+                 reached Temper. This set supplies the measured Sharpe dispersion.
+trials         = every declared experiment in the selection family, including a
+                 hypothesis that stopped before Temper. This is the primary count.
 ```
 
 Cost stress is excluded: a higher cost multiplier cannot be selected as the strategy. Tuning candidates are excluded: each is chosen inside an outer training window before the outer test is read. Crucible and Whetstone runs are excluded: they produce no comparable Sharpe ratio. All three are counted and reported beside the selection family.
 
-The count and the dispersion must describe the same strategies. A count taken from every ledger configuration and a dispersion taken from a small comparable group is not a self-consistent deflated Sharpe in either direction. `status` re-derives both from the recorded base results and refuses a summary that disagrees.
+The count is deliberately larger than the measured set when a hypothesis stopped. Counting only survivors would lower the deflation threshold. The record labels `measured_strategies`, `family_complete` and `selection_scope`; dispersion is measured on the strategies that produced returns, and the declared-count sensitivity is reported. This is conservative for the count, not a claim that the two sets are identical. `status` re-derives the accounting from the recorded base results and refuses a summary that disagrees.
 
 `trial_accounting.dispersion` is `MEASURED` only with at least two strategies and a non-zero spread. A candidate whose dispersion is `NOT_MEASURABLE` keeps the null-estimator approximation and cannot qualify.
 
-The count is the measured strategies, not the declared hypotheses: a hypothesis that stops at Crucible or Whetstone produced no Sharpe ratio and could not be selected. The record keeps both (`declared_experiments`, `not_measured`) and each candidate records `sensitivity.dsr_at_declared_experiments`, so the more conservative convention is visible and measured. `trial_accounting.effective_trials.participation_ratio` reports how many independent bets the correlated family contains; it is descriptive and never used for the gate, because a lower count would lower the threshold.
+The primary count is the declared hypotheses, not the measured survivors: a hypothesis that stops at Crucible or Whetstone produced no Sharpe ratio and could not be selected, but it was still searched over. The record keeps both (`declared_experiments`, `not_measured`) and each candidate records `sensitivity.dsr_at_declared_experiments`. `trial_accounting.effective_trials.participation_ratio` reports how many independent bets the correlated family contains; it is descriptive and never used for the gate, because a lower count would lower the threshold.
 
 Each candidate records a `sensitivity`: the deflated Sharpe if every tuning candidate were also counted. It is reported so a reader can see the effect of a different defensible convention; the campaign never switches convention silently.
 
@@ -144,7 +145,7 @@ Each candidate records a `sensitivity`: the deflated Sharpe if every tuning cand
 
 The campaign groups completed base cost variants by the experiment's **declared** `comparison_family` together with its portfolio and cost policy. The family is declared in the manifest before any result and is part of the plan hash. Two experiments in one family must use the same portfolio and cost policy; `check` refuses a family that mixes them. Unrelated economic mechanisms therefore cannot be pooled just because they happen to share a portfolio rule, and a family cannot be split after performance is seen.
 
-A different portfolio rule is a different comparable family, not a member that can borrow another family's result. Every completed variant enters its group, including a variant whose base classification is not a candidate. A group needs at least two distinct return columns and `blocks x 5 = 30` common dates (6 blocks, at least 5 periods per block). The campaign runs CSCV on the aligned returns and stores the matrix hash, the PBO result hash, the family basis and the within-family Sharpe dispersion. That within-family dispersion is informational; the deflated Sharpe uses the campaign-wide selection family above.
+A different portfolio rule is a different comparable family, not a member that can borrow another family's result. Every completed variant enters its group, including a variant whose base classification is not a candidate. A group needs at least two distinct return columns and `blocks x 5 = 30` common dates (6 blocks, at least 5 periods per block). Two is the arithmetic computation floor. A non-synthetic campaign must declare at least five experiments in every comparison family at preflight; a smaller family is refused as `PBO_GROUP_UNDERFILLED` before execution. The campaign runs CSCV on the aligned returns and stores the matrix hash, the PBO result hash, the family basis and the within-family Sharpe dispersion. That within-family dispersion is informational; the deflated Sharpe uses the campaign-wide selection family above.
 
 `status` rechecks both hashes, the PBO result body (group, comparison family, family basis, status, screen, PBO, experiments, common dates, matrix hash and within-family dispersion) and the plan-bound maximum. A group screen is `PASS` only when `PBO <= maximum_pbo`; otherwise it is `FAIL`. A group that is too small, ragged, degenerate or invalid is `NOT_COMPUTED`.
 

@@ -34,6 +34,7 @@ from src.research.lab_v1 import __main__ as LAB_DEMO
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import programme as P
 
+from src.research.intelligence_v1 import evidence_v1 as EV
 from src.research.intelligence_v1.knowledge import Index
 from src.research.lab_v1.memory import load_records
 from src.research.spec import digest
@@ -187,6 +188,7 @@ class Store:
             folder.mkdir(parents=True, exist_ok=True)
         self.web = Path(__file__).resolve().parent / "web"
         self._lock = threading.RLock()
+        self._evidence_jobs = set()
         self._procs = {}
 
     # ------------------------------------------------------------- objectives
@@ -543,6 +545,23 @@ class Store:
         meta["finished_at"] = _now()
         _write(self._build_dir(build_id) / "run.json", meta)
         self._procs.pop(build_id, None)
+        if summary.is_file():
+            self._capture_completed_evidence(build_id)
+
+    def _capture_completed_evidence(self, build_id):
+        """Capture once, after completion; a failed capture stays visible."""
+        build_dir = self._build_dir(build_id)
+        if (build_dir / "evidence.json").is_file() or build_id in self._evidence_jobs:
+            return
+        self._evidence_jobs.add(build_id)
+        try:
+            self.capture_evidence(build_id)
+        except Exception as error:  # an evidence failure must not hide the run
+            _write(build_dir / "evidence-attempt.json",
+                   {"status": "FAILED", "at": _now(),
+                    "error": f"{type(error).__name__}: {str(error)[:300]}"})
+        finally:
+            self._evidence_jobs.discard(build_id)
 
     def run_state(self, build_id):
         need(self._build_meta(build_id) is not None, "BUILD_UNKNOWN")
@@ -560,6 +579,9 @@ class Store:
             state = "COMPLETE"
         elif state in {"STARTED", "RUNNING"}:
             state = "INTERRUPTED"
+        if has_summary:
+            # Also covers a process restarted after the conductor finished.
+            self._capture_completed_evidence(build_id)
         return {"state": state, "started_at": meta.get("started_at"),
                 "finished_at": meta.get("finished_at"), "owner": meta.get("owner"),
                 "exit_code": meta.get("exit_code"), "pid": meta.get("pid"),
@@ -775,6 +797,83 @@ class Store:
                     "result": value}
         return None
 
+    # ------------------------------------------------------- cohort evidence
+    def evidence(self, build_id):
+        """Return a compact view of the cohort evidence artifact, if captured."""
+        meta = self._build_meta(build_id)
+        need(meta is not None, "BUILD_UNKNOWN")
+        path = self._build_dir(build_id) / "evidence.json"
+        if not path.is_file():
+            return {"status": "NOT_CAPTURED", "build_id": build_id,
+                    "available": ["sessions", "campaign", "ledger", "confirmation"],
+                    "authorises": []}
+        value = read_json(path)
+        try:
+            checked = EV.verify(value)
+        except (ValueError, OSError) as error:
+            return {"status": "INVALID", "build_id": build_id, "artifact": str(path),
+                    "reason": str(error)[:300], "authorises": []}
+        return {"status": "CAPTURED", "build_id": build_id,
+                "artifact": str(path), "verification": checked,
+                "cohort": value.get("cohort"), "denominators": value.get("denominators"),
+                "rates": value.get("rates"), "effort": value.get("effort"),
+                "proposal_count": len(value.get("proposals") or []),
+                "stages": {key: {name: row.get(name) for name in
+                                  ("status", "entered", "advanced", "stopped_on_evidence",
+                                   "blocked_or_failed", "pending", "reason")}
+                           for key, row in (value.get("stages") or {}).items()},
+                "worksheet_map": value.get("worksheet_map"),
+                "limitations": value.get("limitations"),
+                "authorises": []}
+
+    def capture_evidence(self, build_id, *, allow_partial=False):
+        """Project existing Scout and Lab artifacts into one cohort evidence record.
+
+        Evidence is append-once. The ordinary path therefore waits for a
+        completed campaign; a caller that intentionally captures an unfinished
+        cohort must say so, and the record still keeps its missing denominators.
+        """
+        with self._lock:
+            meta = self._build_meta(build_id)
+            need(meta is not None, "BUILD_UNKNOWN")
+            build_dir = self._build_dir(build_id)
+            path = build_dir / "evidence.json"
+            if path.is_file():
+                return self.evidence(build_id)
+            if not allow_partial:
+                need(self.run_state(build_id)["state"] == "COMPLETE",
+                     "EVIDENCE_RUN_INCOMPLETE")
+            # run_state may have auto-captured while this call was waiting.
+            if path.is_file():
+                return self.evidence(build_id)
+            objective = _read(self.objectives / f"{meta.get('objective_id')}.json", {}) or {}
+            review = _read(build_dir / "review.json")
+            if not isinstance(review, dict):
+                review = self.scout_review(objective) if objective.get("scout_sha256") else None
+            scout_root = self.root / "scout" / _id(meta.get("objective_id"))
+            sessions = sorted(scout_root.glob("generation*/session.json")) if scout_root.is_dir() else []
+            run_dir = self._run_dir(build_id)
+            bundle = {"manifest": str(build_dir / "campaign.json")}
+            if (run_dir / "plan.json").is_file():
+                bundle["plan"] = str(run_dir / "plan.json")
+            if (run_dir / "trials.jsonl").is_file():
+                bundle["ledger"] = str(run_dir / "trials.jsonl")
+            if (run_dir / "confirmation.json").is_file():
+                bundle["confirmation"] = str(run_dir / "confirmation.json")
+            programme = build_dir / "programme" / P.DECLARATION
+            memory = run_dir / "armoury.jsonl"
+            slots = len(review.get("cards") or []) if isinstance(review, dict) else None
+            value = EV.capture(
+                cohort_id=build_id, out=path, objective=objective,
+                assigned_slots=slots,
+                configuration={"build": meta, "workstation_version": VERSION},
+                sessions=[str(item) for item in sessions], campaigns=[bundle],
+                programme=str(programme) if programme.is_file() else None,
+                memory=str(memory) if memory.is_file() else None)
+            return {**self.evidence(build_id), "created": True,
+                    "counts": {"proposals": len(value.get("proposals") or []),
+                               "sources": len(value.get("sources") or [])}}
+
     def run_detail(self, build_id):
         meta = self._build_meta(build_id)
         need(meta is not None, "BUILD_UNKNOWN")
@@ -815,7 +914,7 @@ class Store:
                 "stages": stages, "log_tail": self._log_tail(build_id),
                 "activity": self._activity(build_id),
                 "synthetic": meta.get("fixture") == "SYNTHETIC",
-                "run": state}
+                "run": state, "evidence": self.evidence(build_id)}
         if not isinstance(summary, dict):
             base["status"] = state["state"]
             base["plan"] = {key: plan.get(key) for key in

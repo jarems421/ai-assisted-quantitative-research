@@ -13,6 +13,8 @@ from . import IntelligenceError
 from . import comparison as C
 from . import diagnosis as DIAG
 from . import evaluation as E
+from . import evidence_v1 as EV
+from . import exposure_v1 as EX
 from . import jev as J
 from . import knowledge as K
 from . import lifecycle as L
@@ -103,6 +105,29 @@ def main(argv=None):
     rating_evaluate.add_argument("--out", required=True)
     rating_report = sub.add_parser("rating-report", help="summarise one stored evaluation")
     rating_report.add_argument("--evaluation", required=True)
+    evidence_capture = sub.add_parser("evidence-capture",
+                                      help="project one cohort from existing artifacts")
+    evidence_capture.add_argument("--cohort-id", required=True)
+    evidence_capture.add_argument("--out", required=True)
+    evidence_capture.add_argument("--objective")
+    evidence_capture.add_argument("--assigned-slots")
+    evidence_capture.add_argument("--configuration")
+    evidence_capture.add_argument("--session", action="append", default=[])
+    evidence_capture.add_argument("--execution", action="append", default=[])
+    evidence_capture.add_argument("--campaign", action="append", default=[])
+    evidence_capture.add_argument("--programme")
+    evidence_capture.add_argument("--memory")
+    evidence_capture.add_argument("--adaptive")
+    evidence_capture.add_argument("--operator-events")
+    evidence_verify = sub.add_parser("evidence-verify", help="re-hash one cohort artifact")
+    evidence_verify.add_argument("--artifact", required=True)
+    exposure_check = sub.add_parser("exposure-check", help="verify an exposure ledger")
+    exposure_check.add_argument("--ledger", required=True)
+    exposure_report = sub.add_parser("exposure-report", help="summarise an exposure ledger")
+    exposure_report.add_argument("--ledger", required=True)
+    exposure_record = sub.add_parser("exposure-record", help="append one declared exposure row")
+    exposure_record.add_argument("--ledger", required=True)
+    exposure_record.add_argument("--event", required=True, help="JSON file or -")
     args = parser.parse_args(argv)
     try:
         if args.command == "taxonomy":
@@ -167,6 +192,26 @@ def main(argv=None):
             return _print({**value, "out": args.out})
         if args.command == "rating-report":
             return _print(RIO.report(_load(args.evaluation)))
+        if args.command == "evidence-capture":
+            slots = _load(args.assigned_slots) if args.assigned_slots else None
+            operator = _load(args.operator_events) if args.operator_events else ()
+            value = EV.capture(
+                cohort_id=args.cohort_id, out=args.out,
+                objective=_load(args.objective) if args.objective else None,
+                assigned_slots=slots,
+                configuration=_load(args.configuration) if args.configuration else None,
+                sessions=args.session, executions=args.execution, campaigns=args.campaign,
+                programme=args.programme, memory=args.memory, adaptive=args.adaptive,
+                operator_events=operator)
+            return _print({**value, "out": args.out})
+        if args.command == "evidence-verify":
+            return _print(EV.verify(args.artifact))
+        if args.command == "exposure-check":
+            return _print(EX.verify(args.ledger))
+        if args.command == "exposure-report":
+            return _print(EX.report(args.ledger))
+        if args.command == "exposure-record":
+            return _print(EX.append(args.ledger, _load(args.event)))
         if args.command == "check":
             import src.research.intelligence_v1 as package
             rows = [P.resolve(model_id, as_of=P.VERIFIED_AT) for model_id in sorted(P.MODELS)]

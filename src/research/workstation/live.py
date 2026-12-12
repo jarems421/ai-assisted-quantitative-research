@@ -263,8 +263,26 @@ def _responses(result, out):
     return list((cards[0].get("responses") if cards else []) or [])
 
 
+def _dataset_cutoff(root):
+    """Earliest verified dataset end, or UNKNOWN when no dataset is registered.
+
+    The earliest end is conservative across the catalogue: a hypothesis cannot
+    silently receive a later information boundary from a second dataset. The
+    model's own training cutoff remains a separate, often unknown, exposure.
+    """
+    ends = []
+    for item in datasets(root)["items"]:
+        if item.get("status") != "VERIFIED":
+            continue
+        end = (item.get("range") or {}).get("end")
+        if isinstance(end, str) and end:
+            ends.append(end)
+    return (min(ends), "MIN_VERIFIED_DATASET_END") if ends else ("UNKNOWN", "NO_VERIFIED_DATASET")
+
+
 def run_scout(root, objective, *, config=None, workspace_root=None, ceilings=None,
-              catalogue=None, transport_override=None, open_url=None):
+              catalogue=None, transport_override=None, open_url=None,
+              knowledge_cutoff=None):
     """Run one live Scout batch and return its recorded review.
 
     ``transport_override`` is an injected transport for tests. A live run without
@@ -282,12 +300,17 @@ def run_scout(root, objective, *, config=None, workspace_root=None, ceilings=Non
              "the engine process; the workstation never receives it")
     words = (catalogue or _catalogue_from_datasets(workspace_root or root))
     need(words, "LIVE_SCOUT_CATALOGUE: register a verified dataset or pass a catalogue")
+    if knowledge_cutoff is None:
+        knowledge_cutoff, cutoff_basis = _dataset_cutoff(workspace_root or root)
+    else:
+        cutoff_basis = "OWNER_DECLARED"
+    knowledge_cutoff = _text(knowledge_cutoff, "LIVE_KNOWLEDGE_CUTOFF", 40)
     session = op.objective(
         objective["question"],
         campaign={"campaign_id": objective["objective_id"], "family": "live",
                   "budget": {"max_experiments": 8, "max_stage_runs": 120}},
         catalogue=words, tags=["live", "forgehall"],
-        knowledge_cutoff=datetime.now(timezone.utc).date().isoformat())
+        knowledge_cutoff=knowledge_cutoff)
     ledger = budget.SpendLedger(root / "spend.jsonl",
                                 programme_id=objective["objective_id"])
     routing_value = routing(config, owner=objective["owner"],
@@ -320,7 +343,11 @@ def run_scout(root, objective, *, config=None, workspace_root=None, ceilings=Non
         "question": objective["question"], "owner": objective["owner"],
         "lane": LANE, "fixture": LIVE_FIXTURE,
         "objective_sha256": session["objective_sha256"],
-        "cards": cards, "ideas": batch.get("ideas") or [],
+        "knowledge_cutoff": knowledge_cutoff, "knowledge_cutoff_basis": cutoff_basis,
+        "model_training_cutoff": "UNKNOWN",
+        "cards": cards, "cards_original": result.get("cards"),
+        "revision_lineage": result.get("revision_lineage"),
+        "ideas": batch.get("ideas") or [],
         "rejected": list(batch.get("rejected") or []),
         "findings": list((result.get("critique") or {}).get("findings") or []),
         "responses": _responses(result, attempt),

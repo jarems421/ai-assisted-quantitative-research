@@ -173,6 +173,10 @@ requires the [pilot protocol](pilot_10_experiment_v001.md).
   budget and ledger, and writes a review. A card is a proposal, not a result.
 - The **Findings** tab reads the recorded EXP001 result. It is separate from the
   synthetic workstation runs and is stamped `RECORDED`.
+- **Cohort evidence** projects the existing Scout session, campaign plan, ledger
+  and confirmation into one `COHORT_EVIDENCE_V001` record. It keeps failed
+  deliveries in the denominator and shows the worksheet gaps. A POST writes
+  `evidence.json` once; it does not add a second registry or a human rating.
 - Memory is read from each campaign's `records.jsonl`; nothing is inferred or
   rewritten. Duplicate or failed stages stay visible.
 - Compare reads two complete run summaries. It does not recompute a metric.
@@ -194,6 +198,7 @@ requires the [pilot protocol](pilot_10_experiment_v001.md).
     review.json            exact live review bound to the build
     workstation.json       workstation build metadata
     programme/             real programme declaration
+    evidence.json          projected first-run cohort record, when captured
     run/                   Lab run artifacts, ledger, stage results, summary
     run.log                conductor stderr/stdout
     run.json               workstation run reservation
@@ -223,6 +228,7 @@ The browser uses the same small JSON API that an operator can inspect:
 | `/api/builds/<id>` | GET | Plan, hashes, experiments and run state. |
 | `/api/builds/<id>/check` | GET, POST | Re-run the Lab plan check. |
 | `/api/builds/<id>/seal` | POST | Verify owner and plan hash, then start one run. |
+| `/api/builds/<id>/evidence` | GET, POST | Read or capture the cohort evidence projection. |
 | `/api/runs` | GET | Campaign list with run state. |
 | `/api/runs/<id>` | GET | Progress, stages, ledger activity and summary views. |
 | `/api/runs/<id>/experiments/<exp>` | GET | Recorded Crucible, Whetstone and Temper artifacts. |

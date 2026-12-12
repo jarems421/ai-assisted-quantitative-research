@@ -63,6 +63,8 @@ class Api:
             return 200, self.store.build_detail(parts[2])
         if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "check":
             return 200, self.store.check_build(parts[2])
+        if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "evidence":
+            return 200, self.store.evidence(parts[2])
         if parts == ["api", "runs"]:
             return 200, self.store.builds_list()
         if len(parts) == 3 and parts[:2] == ["api", "runs"]:
@@ -109,6 +111,8 @@ class Api:
                 folds=body.get("folds"), max_stage_runs=body.get("max_stage_runs"))
         if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "check":
             return 200, self.store.check_build(parts[2])
+        if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "evidence":
+            return 201, self.store.capture_evidence(parts[2])
         if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "seal":
             return 202, self.store.seal_build(parts[2], body.get("owner"), body.get("confirm"))
         raise WorkstationError("NOT_FOUND")

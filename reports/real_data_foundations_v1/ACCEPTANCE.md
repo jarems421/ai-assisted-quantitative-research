@@ -160,6 +160,52 @@ falsification gate, including power and design.
   range, an overlapping fold or a plan that `init`/`campaign.check` refuses.
 - A live Scout proposal is a proposal, not a result, approval or market claim.
 
+### 1.9 Astra's confirmed corrections
+
+Astra's empirical programme is on `research/empirical-programme` (the reviewed
+docs are at `8305371`). The implementation does not absorb its future studies.
+It fixes the five confirmed defects that would invalidate an evaluation:
+
+| Issue | Correction |
+| --- | --- |
+| The pilot protocol said two comparable strategies; non-synthetic validation required five; a 4/3/3 design could pass and then produce no eligible candidate. | The five-strategy confirmation floor is now explicit for a fresh full plan. Every non-synthetic comparison family must meet it at preflight; the ten experiments must map 5+5. A family below the floor is `PBO_GROUP_UNDERFILLED` before any stage runs. A resume or adaptive slice is checked against its parent plan, not re-counted as a new 5+5 plan. Two remains the arithmetic PBO floor, not a confirmation design. Five is a design floor, not a power calculation. |
+| Rating I/O used the first sorted rater's boolean. | Both primary raters must mark joint readiness. A split is not ready; a missing card is zero; a missing rater is `UNRESOLVED` with conservative and upper bounds. Score and boolean must agree. Rater-name order cannot change rates or contrasts. |
+| The comparison rated original cards while the Lab received revised cards. | A session keeps `cards` (untreated) and `cards_final` (handed to the Lab), with hashes and lineage. Comparison items use the final card and keep the paired original. The live review stores both sets. |
+| Failed or missing deliveries disappeared from the scored denominator. | Comparison records one slot per assigned batch, per-arm assigned/delivered/failed counts, and an assigned-card denominator. A failed batch is assigned the declared maximum of four cards, not the flattering lower count of two; the lower value is retained as a labelled sensitivity. Failed batches stay as zero; no rating means `NOT_RUN`, not a survivor rate. Contrasts use assigned batch pairs. |
+| Architecture choices, prompt versions and evidence exposure were not recorded above the experiment. | `exposure_v1.py` adds an append-only hash-chained ledger with baseline/challenger versions, comparison design, task/source exposure, actors, alternatives and reversal condition. A `GENUINE_FORWARD_UNSEEN` claim is refused after reuse. A missing ledger is refused, not reported as a valid empty audit. |
+
+Astra's programme, first-run and study documents remain on their branch. This
+branch does not copy, rewrite or implement the proposed studies. It supplies the
+controls those studies need: a feasible pilot design, a correct two-rater
+endpoint, revision-aware comparison, assigned denominators, architecture
+exposure and automatic first-run evidence.
+
+### 1.10 First-run evidence and Forge Hall
+
+`intelligence_v1/evidence_v1.py` projects existing artifacts into one
+`COHORT_EVIDENCE_V001` record. It keeps every observed proposal, including
+deferred, rejected, dropped and missing deliveries; original and final cards;
+prompt hashes, calls, token estimates and failures; stage outcomes; memory,
+adaptive and operator records; and assigned denominators. Each stage reconciles
+as `entered = advanced + stopped_on_evidence + blocked_or_failed + pending`.
+A source path is hashed and can be re-checked; an inline object is marked
+non-rehashable. The worksheet map says which first-run fields are automatic,
+derivable or genuinely missing.
+
+Forge Hall adds a concise **Cohort evidence** block on the results screen and
+`/api/builds/<id>/evidence`. A POST writes `evidence.json` once beside the build;
+a GET returns the verified compact view or `NOT_CAPTURED`. Capture now runs
+automatically when the conductor writes `summary.json`, including after a
+workstation restart. The ordinary manual path refuses an unfinished run with
+`EVIDENCE_RUN_INCOMPLETE`; an explicit `allow_partial=True` is the only way to
+freeze an incomplete cohort, and the record keeps its missing denominators. An
+unknown spend is shown as `COST UNKNOWN`, not `$0.0000`. The build's own
+`review.json`, campaign, plan, ledger and confirmation remain canonical.
+
+`exposure_v1.py` does not replace the programme journal or experiment holdout.
+It records reuse and makes it visible; it does not make a reused history fresh.
+Multiple AI contexts are not independent human reviewers.
+
 ## 2. Existing functionality reused
 
 | Existing component | Use |
@@ -280,11 +326,28 @@ one was corrected and the focused suites were rerun:
 | 9 | SEC adapters trusted the caller's entity label and did not bind the response tag/taxonomy. | The entity must match the response CIK; a supplied tag/taxonomy must match the response. |
 | 10 | Stale claims said Forge Hall had no provider route; `run_detail` hardcoded `synthetic: true`; a `feature__at` collision was unchecked; `_unique` was dead. | The workstation doc, README, docstrings and boundary cards now describe the live route. `synthetic` is derived from the build fixture. `__at` collisions are refused. `_unique` was removed. |
 
+A second audit of the current tree was run once, after the Astra corrections and
+the evidence/exposure work. It found ten must-fix defects. Each was corrected and
+covered by a focused test; no second audit was run.
+
+| # | Current-tree finding | Correction |
+| --- | --- | --- |
+| 1 | The primary deflation count used only strategies that reached Temper, so stopped hypotheses disappeared from the multiple-testing count. | The primary count is now the declared selection family (`DECLARED_SELECTION_FAMILY`). Measured strategies, unmeasured members and the scope are recorded separately; the measured subset is not the primary count. |
+| 2 | `_sensitivity_pass(None)` returned `pass: true`. | The gate fails closed. Both the tuning-candidate and declared-experiment DSRs must be finite; a partial record is `NOT_COMPUTED` and does not pass. |
+| 3 | The 5+5 preflight was applied to resume and adaptive remaining manifests, so a legitimate 4/5 recovery slice was refused. | The floor applies only to a fresh full plan. Resume and adaptive slices are validated against their parent; the helper is tested directly. |
+| 4 | The comparison path refused a missing rater and lost the cohort, while `rating_io` already had unresolved bounds. | `evaluation.ingest_ratings` has an explicit `allow_unresolved` path used by comparison. A delivered card with one rater stays in the assigned denominator, is reported as unresolved, and gets lower and upper rates. If an entire rater is absent, `score` returns `NOT_RUN` with the assigned cohort and zero-to-one bounds instead of raising. The strict default is unchanged. |
+| 5 | Live Scout used `datetime.now()` as its knowledge cutoff. | The cutoff is the earliest verified dataset end (`MIN_VERIFIED_DATASET_END`), or an owner-declared value. The review records the basis and marks the model training cutoff `UNKNOWN`. |
+| 6 | A missing exposure ledger verified as `VALID` with zero records. | `verify` and `report` refuse `EXPOSURE_LEDGER_MISSING`; only append may start a new ledger. |
+| 7 | A failed batch was assigned two cards, although a successful batch can deliver two to four. | The conservative primary assigns the declared maximum of four per failed batch; the lower value is retained as a labelled sensitivity. |
+| 8 | The evidence UI rendered unknown spend as `$0.0000`. | Unknown or estimate-only spend renders as `COST UNKNOWN`. |
+| 9 | Evidence capture was manual and could freeze an incomplete cohort; sealing did not capture. | Capture runs automatically after `summary.json`, including after restart. The ordinary manual path refuses an unfinished run; partial capture needs an explicit flag and keeps missing denominators. |
+| 10 | Real Scout ideas lost their IDs, so evidence could not link a rejected idea to its proposal. | Ideas receive stable `IDEA-###` IDs; rejections are bound by ID or title and keep their reason. |
+
 Residual limits after the fixes:
 
 - The full restricted additional suite is not clean in this environment because
-  unrelated modules import system package metadata and hit the IO guard. The five
-  reviewed modules pass the same guard (84 tests, zero forbidden operations).
+  unrelated modules import system package metadata and hit the IO guard. The eight
+  reviewed modules pass the same guard (111 tests, zero forbidden operations).
 - A custom provider gateway needs a deliberate host addition; the settings page
   no longer accepts one.
 - The date-only clock is conservative, not an intraday timestamp. A provider
@@ -300,40 +363,36 @@ Commands run on 2026-12-12 (Python 3.13.15, Git Bash on Windows):
 ```text
 python -m unittest tests.test_sources_acquire_v1 tests.test_ingest_v1 \
   tests.test_features_population_v1 tests.test_diagnosis_v1 \
-  tests.test_workstation_live_v1
-  -> 84 tests OK
-
-python -m unittest tests.test_sources_acquire_v1 tests.test_ingest_v1 \
-  tests.test_features_population_v1 tests.test_diagnosis_v1 \
-  tests.test_workstation_live_v1 tests.test_pit_eligibility_v1 \
-  tests.test_adaptive_v1 tests.test_adaptive_dimensions_v1
-  -> 128 tests OK
-
-python -m unittest tests.test_pit_dataset_v1 tests.test_pit_eligibility_v1 \
-  tests.test_adaptive_v1 tests.test_adaptive_dimensions_v1 tests.test_lab_v1
-  -> 117 tests OK
-
-python -m unittest tests.test_workstation_v1
-  -> 7 tests OK
+  tests.test_workstation_live_v1 tests.test_lab_v1 tests.test_selection_v3 \
+  tests.test_intelligence_v1 tests.test_evaluation_v2 tests.test_rating_cli_v1 \
+  tests.test_evidence_v1 tests.test_exposure_v1 tests.test_pit_eligibility_v1 \
+  tests.test_adaptive_v1
+  -> 265 tests OK
 
 python -m src.research.offline_checks \
   --modules tests/test_sources_acquire_v1.py,tests/test_ingest_v1.py,\
   tests/test_features_population_v1.py,tests/test_diagnosis_v1.py,\
-  tests/test_workstation_live_v1.py
-  -> 84 run, 0 failures, 0 forbidden operations
+  tests/test_workstation_live_v1.py,tests/test_evidence_v1.py,\
+  tests/test_exposure_v1.py,tests/test_evaluation_v2.py
+  -> 111 run, 0 failures, 0 forbidden operations
 
 python -m src.research.docs_index build
-  -> 304 documents
+  -> 306 documents
 python -m src.research.docs_index check
-  -> OK (304 documents)
+  -> OK (306 documents)
 python -m src.research.offline_checks --inventory
   -> OK
 ```
 
+The earlier data-foundation run (before Astra's corrections) recorded 84 tests
+in the five reviewed suites, 128 in the wider PIT/adaptive group and 117 in the
+PIT/adaptive/Lab group. Those numbers are superseded by the 265-test run above,
+not silently reused.
+
 The full `python -m src.research.offline_checks` (all additional modules) was
 attempted and did not complete in this environment: unrelated modules import
 system package metadata and hit the restricted IO guard. That is an existing
-runner/environment limit, not a result of the five reviewed modules, which pass
+runner/environment limit, not a result of the eight reviewed modules, which pass
 the same guard in isolation. The PIT, eligibility, adaptive and Lab suites were
 run separately.
 
@@ -372,6 +431,30 @@ determinism, not provider-schema correctness or a licence.
   mechanism false merely because a direction was contradicted.
 - Forge Hall's live Scout depends on a provider key and an approved ceiling. A
   Scout card is a proposal, not a result.
+- Cohort evidence is a projection. It cannot recover a proposal that left no
+  artifact, a withheld human rating or a provider invoice that was never
+  recorded. An inline object cannot be re-hashed.
+- The exposure ledger records reuse; it is not privacy protection and cannot make
+  an exposed task fresh. A declared freshness label is not proof.
+- Multiple AI contexts can share correlated biases. They are not independent
+  human raters, and agreement among them does not establish validity. A separate
+  AI-assisted evaluation path with concealed treatment identities and protected
+  comparison records is not implemented in this V1; the human endpoint remains
+  the only endpoint that can support a human-rating claim.
+- Forge Hall exposes evidence and the live campaign path, but diagnosis and
+  adaptive-experiment controls remain CLI/API operations rather than dedicated
+  screens. This is an operational gap, not a scientific claim.
+- Two scoring implementations remain: `rating_io` for the two-rater joint
+  endpoint and `evaluation` for the comparison arm endpoint. Both are tested;
+  consolidating them is a future design task, not a reason to treat one as the
+  other.
+- `evidence_v1.py` is a large projection module. It is deliberately a projection
+  over existing artifacts, not a second evidence registry, but its size is a
+  maintenance risk. It should be reduced only after the first campaign shows
+  which fields are actually used.
+- The 5+5 family floor is a design constraint, not a power calculation. Ten
+  experiments cannot support a strong familywise claim; the pilot remains
+  exploratory.
 - No execution, order, capital or market route was added.
 
 ## 9. Exact steps to begin the first genuine campaign
@@ -400,15 +483,20 @@ determinism, not provider-schema correctness or a licence.
 10. **Configure Forge Hall** with the provider variable name and a bounded call
     ceiling. Run one live Scout; review the cards and the critique.
 11. **Build the campaign** from reviewed cards on the verified dataset. Confirm
-    or replace the suggested folds. `create_build` must reach `READY`.
+    or replace the suggested folds. For ten real experiments, map 5+5 comparison
+    families; a 4/3/3 split is refused at preflight. `create_build` must reach
+    `READY`.
 12. **Run one bounded campaign** through `run`. Preserve the trial ledger, the
     confirmation boundary and every null or negative result.
-13. **Diagnose the result** with the evidence-gated `failure` command before
+13. **Capture cohort evidence** with `evidence-capture` or the Forge Hall
+    **Cohort evidence** button. Reconcile every stage and denominator before
+    reading a rate. Record each architecture alternative in the exposure ledger.
+14. **Diagnose the result** with the evidence-gated `failure` command before
     choosing any adaptive child. Do not label a failure falsified without a
     passing probe and a valid design.
-14. **Publish the evidence** with the data source, licence, clocks, exclusions,
-    quality gates, confirmation sample and limitations. A retrospective result
-    must say so.
+15. **Publish the evidence** with the data source, licence, clocks, exclusions,
+    quality gates, confirmation sample, assigned denominators and limitations. A
+    retrospective result must say so.
 
 ## 10. Files changed
 
@@ -421,14 +509,20 @@ New:
 - `src/research/lab_v1/population.py`
 - `src/research/intelligence_v1/diagnosis.py`
 - `src/research/intelligence_v1/http_transport.py`
+- `src/research/intelligence_v1/evidence_v1.py`
+- `src/research/intelligence_v1/exposure_v1.py`
 - `src/research/workstation/live.py`
 - `tests/test_sources_acquire_v1.py`
 - `tests/test_ingest_v1.py`
 - `tests/test_features_population_v1.py`
 - `tests/test_diagnosis_v1.py`
 - `tests/test_workstation_live_v1.py`
+- `tests/test_evidence_v1.py`
+- `tests/test_exposure_v1.py`
 - `docs/data_sources_research_v001.md`
 - `docs/data_pipeline_v001.md`
+- `docs/first_run_evidence_v001.md`
+- `docs/architecture_exposure_v001.md`
 - `reports/real_data_foundations_v1/ACCEPTANCE.md`
 
 Modified:
@@ -438,6 +532,15 @@ Modified:
 - `src/research/lab_v1/adaptive.py`
 - `src/research/lab_v1/__main__.py`
 - `src/research/intelligence_v1/__main__.py`
+- `src/research/intelligence_v1/rating_io.py`
+- `src/research/intelligence_v1/evaluation.py`
+- `src/research/intelligence_v1/comparison.py`
+- `src/research/intelligence_v1/operational.py`
+- `src/research/lab_v1/campaign.py`
+- `src/research/lab_v1/init.py`
+- `src/research/lab_v1/driver.py`
+- `docs/pilot_10_experiment_v001.md`
+- `src/research/workstation/live.py`
 - `src/research/workstation/store.py`
 - `src/research/workstation/server.py`
 - `src/research/workstation/web/app.js`

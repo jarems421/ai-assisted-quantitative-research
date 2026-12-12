@@ -309,6 +309,35 @@ class LiveWorkstationTests(unittest.TestCase):
                                     dataset_manifest=dataset.as_posix(),
                                     folds=folds, max_stage_runs=200)
 
+    def test_live_build_captures_a_verified_cohort_record(self):
+        self.store.save_provider(self._config())
+        objective = self.store.create_objective(
+            "Does the simulated signal predict returns when measured with noise?",
+            "James")
+        dataset = self._fixture_dataset()
+        self.store.register_dataset(dataset.as_posix())
+        self.store.live_scout(objective["objective_id"], transport=FakeLive(self._replies()))
+        review = self.store.scout_review(self.store.get_objective(objective["objective_id"]))
+        self.assertEqual(review["knowledge_cutoff_basis"], "MIN_VERIFIED_DATASET_END")
+        self.assertEqual(review["model_training_cutoff"], "UNKNOWN")
+        build = self.store.create_build(objective["objective_id"],
+                                        dataset_manifest=dataset.as_posix(),
+                                        folds=self.store.dataset_folds(0)["folds"],
+                                        max_stage_runs=200)
+        self.assertEqual(self.store.evidence(build["build_id"])["status"], "NOT_CAPTURED")
+        with self.assertRaisesRegex(WorkstationError, "EVIDENCE_RUN_INCOMPLETE"):
+            self.store.capture_evidence(build["build_id"])
+        captured = self.store.capture_evidence(build["build_id"], allow_partial=True)
+        self.assertEqual(captured["status"], "CAPTURED")
+        self.assertEqual(captured["verification"]["status"], "VALID")
+        # Generation had no frozen specs yet, so its own handoff accepted zero.
+        # The campaign then declared two reviewed cards; both stages stay visible.
+        self.assertEqual(captured["denominators"]["handoff"]["accepted"], 0)
+        self.assertEqual(captured["denominators"]["campaign"]["declared_experiments"], 2)
+        self.assertGreater(captured["proposal_count"], 0)
+        self.assertTrue((self.root / "builds" / build["build_id"] / "evidence.json").is_file())
+        self.assertEqual(self.store.capture_evidence(build["build_id"])["status"], "CAPTURED")
+
     def test_build_refuses_unknown_feature_and_out_of_range_fold(self):
         self.store.save_provider(self._config())
         objective = self.store.create_objective(

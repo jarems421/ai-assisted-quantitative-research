@@ -100,6 +100,7 @@ The research lifecycle is now one connected path rather than separate demonstrat
 | **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children in eight declared dimensions; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
 | **Evidence** | Point-in-time panel with four separate clocks, fifteen quality gates, an eligibility grade, review tiers and an investigation handoff. Licensed real data remains blocked on a licence and an owner decision. |
 | **Real data** | Bounded HTTPS acquisition with redacted receipts, five deterministic provider adapters, as-of multi-source features, a time-safe population compiler and evidence-gated failure diagnosis. Verified offline on synthetic bodies only; no live acquisition or licensed panel. |
+| **Evaluation evidence** | [Cohort evidence](docs/first_run_evidence_v001.md) projects every proposal, refusal, original and revised card, call, stage and assigned denominator from existing artifacts. [Architecture exposure](docs/architecture_exposure_v001.md) is an append-only hash chain for versions, task reuse and protected tasks. Neither is a human rating or a fresh-holdout guarantee. |
 
 ## Evidence and research results
 
@@ -171,9 +172,10 @@ The laboratory is built. What it lacks is real data and a human research decisio
 
 1. Owner review of the engineering V1 package (`reports/v1_implementation_final/`) and its remaining external blockers.
 2. A licensed, delisting-inclusive point-in-time panel: the route, fields, retention terms and owner actions are in [data access](docs/data_access_v002.md). Only the owner can accept a licence or approve the spend.
-3. One ten-experiment real-data campaign under [the pilot protocol](docs/pilot_10_experiment_v001.md), preserving null and negative results and spending the recorded budget.
-4. A two-rater human evaluation of Scout output, which is the only way a measurement-ready rate can exist.
-5. A frozen confirmed strategy carried forward in Battle until its real horizon closes.
+3. One ten-experiment real-data campaign under [the pilot protocol](docs/pilot_10_experiment_v001.md), preserving null and negative results and spending the recorded budget. The protocol now requires each comparison family to hold at least five strategies, so ten experiments map 5+5 rather than 4/3/3.
+4. Capture the [first-run cohort evidence](docs/first_run_evidence_v001.md) and record every architecture change in the [exposure ledger](docs/architecture_exposure_v001.md) before comparing variants.
+5. A two-rater human evaluation of Scout output, which is the only way a measurement-ready rate can exist. AI contexts are not human reviewers.
+6. A frozen confirmed strategy carried forward in Battle until its real horizon closes.
 
 These priorities grant no authority. The [full roadmap](docs/strategy/forging_an_edge_roadmap.md) maps stages to code, handoffs and blockers; the [master plan](docs/acceleration/master_plan.md) and owner decisions govern.
 

@@ -9,10 +9,13 @@ Three counts are easy to confuse, and mixing them changes a scientific verdict:
     Declared trials recorded in the ledger: tuning candidates, cost variants,
     stage runs. Their sum is a work count, not a selection count.
 ``strategies``
-    Distinct base Temper configurations. The final selection compares exactly
-    these, one per experiment that reached Temper.
+    Distinct base Temper configurations that produced a Sharpe. The final
+    selection compares exactly these, one per experiment that reached Temper.
+``trials``
+    The full declared selection family. A hypothesis that stopped before
+    Temper was still searched over, so it stays in the multiple-testing count.
 
-Only ``strategies`` is the multiple-testing count for the deflated Sharpe. The
+The primary count is the declared family, not the measured survivors. The
 choices are deliberate:
 
 * A higher cost multiplier cannot be selected as *the* strategy; it is a
@@ -23,10 +26,10 @@ choices are deliberate:
 * Crucible and Whetstone stage runs produce no comparable Sharpe ratio. Counting
   them as trials inflates the null threshold by an arbitrary amount that depends
   on how many stages the chain happens to run.
-
-The cross-trial dispersion must come from the same set as the count. A count of
-238 configurations with a dispersion measured over 7 of them is not a
-self-consistent deflated Sharpe, in either direction.
+* Dispersion is measured on the strategies that produced returns. The count can
+  be larger than that set; the record labels `measured_strategies` and
+  `family_complete`, and the sensitivity row shows the declared-count result.
+  This is conservative for the count, not a claim that the two sets are equal.
 
 Stage executions are an operational budget and a separate ceiling. Keeping the
 two apart is what lets a 100-experiment campaign need more than 300 runner
@@ -167,13 +170,24 @@ def selection_family(base_variants, declared_experiments=None):
         })
     measured = dispersion([member["sharpe_per_period"] for member in members])
     declared = int(declared_experiments) if declared_experiments is not None else len(members)
+    if declared < len(members):
+        raise ValueError("DECLARED_EXPERIMENTS_BELOW_MEASURED")
     body = {
         "schema": ACCOUNTING_SCHEMA,
         "selection_unit": SELECTION_UNIT,
         "strategies": len(members),
-        "trials": len(members),
+        # The primary multiple-testing count is the full declared family. A
+        # hypothesis that stopped before producing a Sharpe is still a trial
+        # the researcher searched over; counting only the survivors would make
+        # the deflation threshold too low. Dispersion is measured on the subset
+        # that produced returns and is labelled as such.
+        "trials": declared,
         "declared_experiments": declared,
+        "measured_strategies": len(members),
         "not_measured": max(0, declared - len(members)),
+        "family_complete": declared == len(members),
+        "selection_scope": ("COMPLETE_DECLARED_FAMILY" if declared == len(members)
+                            else "DECLARED_FAMILY_WITH_UNMEASURED_MEMBERS"),
         "members": members,
         "dispersion": {**measured, "source": DISPERSION_SOURCE, "units": "PER_PERIOD"},
         "effective_trials": _effective_trials(base_variants),
@@ -208,8 +222,12 @@ def selection_accounting(base_variants, declared_experiments=None, *, cost_stres
         "schema": SELECTION_ACCOUNTING_SCHEMA,
         "family": "DECLARED_SELECTION_FAMILY",
         "family_sha256": hashlib.sha256(canonical(identity)).hexdigest(),
-        "trial_count_method": SELECTION_UNIT,
-        "trial_count": len(trial_ids),
+        "trial_count_method": "DECLARED_SELECTION_FAMILY",
+        "trial_count": family["trials"],
+        "declared_experiments": family["declared_experiments"],
+        "measured_strategies": family["measured_strategies"],
+        "family_complete": family["family_complete"],
+        "selection_scope": family["selection_scope"],
         "trial_ids": trial_ids,
         "dispersion": sigma,
         "dispersion_unit": "PER_PERIOD",

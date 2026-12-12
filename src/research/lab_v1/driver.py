@@ -602,7 +602,8 @@ def run(manifest_path, out, owner, confirm):
     pbo = C._build_pbo(
         base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates,
         minimum_group=manifest["rules"].get(
-            "minimum_pbo_group", 5 if len(manifest["experiments"]) >= 5 else 2),
+            "minimum_pbo_group",
+            5 if manifest["fixture"] != "SYNTHETIC" else 2),
         claim_grade=manifest["rules"].get("claim_grade", "EXPLORATORY"))
     C._attach_candidate_pbo(pbo, candidates)
     # One count and one dispersion, from one set: the base Temper configurations

@@ -578,6 +578,23 @@ def validate_handoff(value):
 # --------------------------------------------------------------------------
 # Run
 # --------------------------------------------------------------------------
+def _provider_identity(provider):
+    """Record model and route identity without a key, ledger path or prompt."""
+    routing = getattr(provider, "routing", None)
+    if isinstance(routing, dict):
+        routes = routing.get("routes") or {}
+        models = sorted({row.get("model_id") for row in routes.values()
+                         if isinstance(row, dict) and row.get("model_id")})
+        adapters = sorted({row.get("adapter") for row in routes.values()
+                           if isinstance(row, dict) and row.get("adapter")})
+        return {"kind": "PROVIDER_SET", "models": models, "adapters": adapters,
+                "routing_sha256": digest({"routes": routes,
+                                          "owner": routing.get("owner"),
+                                          "programme_id": routing.get("programme_id")})}
+    return {"kind": getattr(provider, "kind", None),
+            "provider": getattr(provider, "declared_id", None)}
+
+
 def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback=None,
         critique=True, refine=None, specs=None, review_tier="STANDARD",
         tags=(), batch_id=None, batch_number=1, authorised=False):
@@ -649,13 +666,19 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
               # identity hash is kept beside it so the two are never confused.
               "plan_sha256": saved.get("plan_sha256"),
               "plan_identity_sha256": plan1["plan_sha256"],
+              "provider": _provider_identity(provider),
               "memory": {"used": memory_brief is not None,
                          "records": (memory_brief or {}).get("count", 0),
                          "brief_sha256": (memory_brief or {}).get("brief_sha256")},
               "feedback_sha256": digest(feedback) if feedback else None,
               "prompts": {key: plan1.get(key) for key in
                           ("prompt", "stage1_prompt", "stage2_prompt") if plan1.get(key)},
-              "cards": cards, "critique": None, "refinement": None,
+              # ``cards`` is always the untreated card set. The Lab handoff uses
+              # ``cards_final``; a comparison must rate the same treatment that
+              # the Lab receives. Both sets are kept, with their hashes, so an
+              # original-versus-revised harm analysis remains possible.
+              "cards": cards, "cards_final": None,
+              "critique": None, "refinement": None,
               "usage_marks": marks, "authorises": []}
     used = cards
     retained = set()
@@ -679,6 +702,18 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
                                     "cards_v2_sha256": digest(used),
                                     "retained_hard_cards": len(retained),
                                     "revision": 2}
+    result["cards_final"] = used
+    result["revision_lineage"] = {
+        "original_cards_sha256": digest(cards),
+        "final_cards_sha256": digest(used),
+        "refinement_applied": result["refinement"] is not None,
+        "revision": 2 if result["refinement"] is not None else 1,
+        "original_count": len(cards),
+        "final_count": len(used),
+        "same_count": len(cards) == len(used),
+        "original_path": saved.get("path"),
+        "final_path": (result["refinement"] or {}).get("path"),
+    }
     # Duplicate and concentration control runs on every card set, including an
     # arm that requested no criticism. Otherwise the control would switch off
     # exactly in the arms the comparison measures.
