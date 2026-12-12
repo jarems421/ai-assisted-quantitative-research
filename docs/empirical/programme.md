@@ -6,6 +6,8 @@ Use this as the development reference. Start with the [first-run worksheet](firs
 
 **2026-12-12 · baseline [53c2668](https://github.com/jarems421/ai-assisted-quantitative-research/tree/53c2668)**
 
+For questions about the pipeline itself, use the [architecture review](architecture.md). The [diagnostic index](diagnostics.md) explains how to investigate recurring outcomes. The [controlled comparisons](architecture_trials.md) test alternative routes, component placement and removal.
+
 ## What to do first
 
 1. **Before intake**, set the opportunity frame and capture every proposal, even those that never reach a card. Reserve independent reviewers, protected dates and later task families. If reviewers are unavailable, collect the record and leave human endpoints unscored.

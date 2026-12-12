@@ -2,7 +2,7 @@
 
 # Documentation index
 
-305 Markdown documents across 17 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+308 Markdown documents across 17 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -44,7 +44,7 @@ Status is not inferred here. Each document states its own state in its opening l
 | Strategy / graph pilot R3 | 2 | R3 packet records and adjudication provenance. |
 | Strategy / graph pilot R4 AI review | 3 | Frozen reviewer checklist, prompts and templates. |
 | Acceleration / Nexus Support | 1 | Documents in this directory. |
-| Empirical | 3 | Documents in this directory. |
+| Empirical | 6 | Documents in this directory. |
 | History | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V002 | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V003 | 1 | Documents in this directory. |
@@ -438,6 +438,9 @@ Documents in this directory.
 
 | Document | Date | Summary |
 | --- | --- | --- |
+| [Which parts of Research OS earn their place?](empirical/architecture.md) | 2026-12-12 | Use this reference when deciding whether to keep a stage, change how it works, move it, split it or retire it. Start with a decision that could have gone differently. Trace the evidence backwards before assigning... |
+| [Controlled architecture comparisons for one researcher](empirical/architecture_trials.md) | 2026-12-12 | Start with a disputed decision from the diagnostic index. Choose the smallest comparison that could change the architecture decision. These are prospective designs, not features assumed to exist. Use the study... |
+| [Research OS diagnostic index](empirical/diagnostics.md) | 2026-12-12 | Use a repeated pattern to choose the next check. Each entry names competing explanations, a way to separate them and an architectural response that would be warranted if the explanation holds. The responsibility review... |
 | [First real campaign · evaluation worksheet](empirical/first_run.md) | 2026-12-12 | Use this alongside the empirical programme and pilot V003. Complete the pre-exposure sections before the first decision they describe, including a decision to reject an idea. Keep licensed evidence, source identifiers... |
 | [How to tell whether Research OS improves research](empirical/programme.md) | 2026-12-12 | The first real campaign should establish whether the system can produce decisions another analyst can defend, how often it loses a testable idea, and where the next hour of work would help most. A portfolio gain cannot... |
 | [Study designs for evaluating Research OS](empirical/studies.md) | 2026-12-12 | These designs support the empirical programme. Select a study because its answer changes a decision. The first-run record provides the sampling frame. None of these studies is a new execution permission or a reported... |

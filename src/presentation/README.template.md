@@ -153,7 +153,7 @@ provider, licence, human rating or capital authority is granted.
 
 ## What comes next
 
-The [empirical research programme](docs/empirical/programme.md) sets out how to evaluate Research OS alongside the investment hypotheses it tests. Use the [first-run worksheet](docs/empirical/first_run.md) before screening proposals and the [study designs](docs/empirical/studies.md) to decide which changes justify their cost.
+The [empirical research programme](docs/empirical/programme.md) sets out how to evaluate Research OS alongside the investment hypotheses it tests. Use the [first-run worksheet](docs/empirical/first_run.md) before screening proposals and the [study designs](docs/empirical/studies.md) to decide which changes justify their cost. The [architecture review](docs/empirical/architecture.md) and [diagnostic index](docs/empirical/diagnostics.md) help trace recurring failures and compare simpler alternatives.
 
 1. Owner review of the engineering V1 package (`reports/v1_implementation_final/`) and its remaining external blockers.
 2. A licensed, delisting-inclusive point-in-time panel: the route, fields, retention terms and owner actions are in [data access](docs/data_access_v002.md). Only the owner can accept a licence or approve the spend.
