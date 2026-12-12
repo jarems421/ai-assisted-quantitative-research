@@ -3585,5 +3585,15 @@
   ],
   "reason": "WP-14 Whetstone V002: per-row decision clocks, realised-target purge, explicit horizons, nested tuning, preprocessing isolation and a baseline suite. Leakage and colliding purge cases are refused. Synthetic data only.",
   "runner": "additional"
+ },
+ "tests/test_workstation_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "WorkstationTests.test_declare_build_and_refuse_a_wrong_seal",
+   "WorkstationTests.test_http_surface_serves_assets_and_declares",
+   "WorkstationTests.test_sealed_run_completes_and_reads_verified_artifacts"
+  ],
+  "reason": "FORGEHALL V001 workstation: local HTTP surface and campaign store over the existing Lab demo. Temporary workspaces, loopback host guard, same-origin and JSON POST guards, synthetic calibration fixtures and one real sealed conductor subprocess. Runs as an explicit process test, not under the restricted additional runner. No provider, market data, capital or trading route.",
+  "runner": "process"
  }
 }
