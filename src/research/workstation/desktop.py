@@ -2,8 +2,8 @@
 
 This module turns the local workstation into a desktop app. It starts the same
 loopback engine, installs a desktop shortcut with the Forgehall icon, and installs
-a login shortcut so the engine stays active. The app window is Edge in app mode;
-if Edge is absent, the default browser is used.
+a login shortcut so the engine stays active. Installed Windows builds use a standalone WebView2 window.
+Source-only checkouts retain the browser fallback.
 
 No provider, credential, market feed or order route is added.
 """
@@ -28,6 +28,7 @@ from .server import make_server
 from .store import Store
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+NATIVE = REPO_ROOT / ".research" / "desktop" / "ForgeHall.exe"
 ICON = REPO_ROOT / "src" / "research" / "workstation" / "web" / "forgehall.ico"
 LOG = REPO_ROOT / ".research" / "workstation" / "desktop.log"
 URL = f"http://127.0.0.1:{DEFAULT_PORT}/"
@@ -155,7 +156,10 @@ def _maximize_new_window(previous):
 
 
 def open_app():
-    """Open a standalone app window. Return True when Edge was used."""
+    """Open a standalone app window. Return True for a dedicated window."""
+    if NATIVE.is_file():
+        subprocess.Popen([str(NATIVE)], cwd=REPO_ROOT)
+        return True
     command = app_command()
     if command:
         try:
@@ -229,11 +233,16 @@ $loginPath = Join-Path ([Environment]::GetFolderPath('Startup')) {_ps_string(LOG
 function New-HallShortcut($path, $arguments, $description) {{
   $shortcut = $ws.CreateShortcut($path)
   $shortcut.TargetPath = {_ps_string(target)}
+  if ($path -eq $desktopPath -and (Test-Path -LiteralPath {_ps_string(NATIVE)})) {{
+    $shortcut.TargetPath = {_ps_string(NATIVE)}
+    $arguments = ''
+  }}
   $shortcut.Arguments = $arguments
   $shortcut.WorkingDirectory = {_ps_string(REPO_ROOT)}
-  $shortcut.IconLocation = {_ps_string(ICON)} + ',0'
+  $shortcut.IconLocation = $shortcut.TargetPath
+  if ($shortcut.TargetPath -eq {_ps_string(target)}) {{ $shortcut.IconLocation = {_ps_string(ICON)} + ',0' }}
   $shortcut.Description = $description
-  $shortcut.WindowStyle = 7
+  $shortcut.WindowStyle = if ($path -eq $desktopPath) {{ 3 }} else {{ 7 }}
   $shortcut.Save()
 }}
 New-HallShortcut $desktopPath {_ps_string(f"-m {MODULE} --open")} 'FORGEHALL - local research forge'
@@ -377,6 +386,9 @@ def run_status():
     state = "ACTIVE" if active else "OFF"
     _say(f"FORGEHALL engine: {state} at {URL}")
     if sys.stdout is not None:
+        if NATIVE.is_file():
+            print("App window: ForgeHall.exe")
+            return 0 if active else 1
         print(f"App window: {'Edge app mode' if app_command() else 'default browser'}")
     return 0 if active else 1
 
@@ -388,6 +400,7 @@ def main(argv=None):
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--open", action="store_true",
                        help="open the app, starting the engine if needed (default)")
+    group.add_argument("--ensure", action="store_true", help="start or verify the local engine")
     group.add_argument("--serve", action="store_true",
                        help="keep the engine active without a window")
     group.add_argument("--install", action="store_true",
@@ -396,6 +409,9 @@ def main(argv=None):
                        help="remove the desktop and login shortcuts")
     group.add_argument("--status", action="store_true", help="show engine and window state")
     args = parser.parse_args(argv)
+    if args.ensure:
+        _start_background_engine()
+        return 0
     if args.serve:
         return run_serve()
     if args.install:

@@ -29,9 +29,13 @@ or `localhost`.
 
 ## Desktop app (Windows)
 
-Install the desktop and login shortcuts once:
+On Windows x64, build the standalone Forge Hall window and install the desktop
+and login shortcuts. The build downloads the pinned Microsoft WebView2 SDK from
+NuGet once and uses the .NET Framework compiler. The app uses the installed
+WebView2 runtime and its own local profile. Close Forge Hall before rebuilding.
 
 ```sh
+python tools/build_forgehall_desktop.py
 python -m src.research.workstation.desktop --install
 ```
 
@@ -42,9 +46,10 @@ This creates two shortcuts and starts the hidden engine on `127.0.0.1:8787`:
 | `FORGEHALL` | Desktop | Opens the app window. Starts the engine if it is not active. |
 | `FORGEHALL (background)` | Startup folder | Keeps the engine active after login. Opens no window. |
 
-The desktop shortcut uses an anvil-and-hammer icon. The window is Edge in app
-mode and opens maximized. To pin the launcher, Shift-right-click the desktop
-shortcut and choose **Pin to taskbar**. If Edge is absent, the default browser opens.
+The shortcut opens the maximized ForgeHall.exe window. Pin the running app
+from the taskbar. Remove any older Python pin when switching to this build.
+Source-only installations without the executable use Edge app mode or the
+default browser. The login shortcut continues to run the Python engine.
 Closing the window does not stop the engine. Double-click the icon again to reopen
 the same active engine.
 
