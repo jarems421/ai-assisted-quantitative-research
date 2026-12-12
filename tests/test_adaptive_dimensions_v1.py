@@ -91,6 +91,53 @@ class AdaptiveDimensions(unittest.TestCase):
                                        self.root / f"slice-{days}")
         return path
 
+    def _replication_dataset(self):
+        full = self.root / "dataset" / "manifest.json"
+        facts = D.verify(full)
+        start = date.fromisoformat(facts["range"]["start"])
+        _, path = D.slice_panel(
+            full, (start + timedelta(days=168)).isoformat(),
+            (start + timedelta(days=199)).isoformat(), self.root / "replication")
+        return path
+
+    def _replication_folds(self, dataset):
+        start = date.fromisoformat(D.verify(dataset)["range"]["start"])
+        return [
+            {"train_start": start.isoformat(),
+             "train_end": (start + timedelta(days=13)).isoformat(),
+             "test_start": (start + timedelta(days=16)).isoformat(),
+             "test_end": (start + timedelta(days=19)).isoformat()},
+            {"train_start": start.isoformat(),
+             "train_end": (start + timedelta(days=17)).isoformat(),
+             "test_start": (start + timedelta(days=20)).isoformat(),
+             "test_end": (start + timedelta(days=25)).isoformat()},
+        ]
+
+    def _horizon_dataset(self):
+        child = self._dataset_slice(200)
+        return D.build_forward_target(child, 2, self.root / "horizon")[1]
+
+    def _horizon_folds(self):
+        spec = json.loads((self.root / "campaign.json").read_text(encoding="utf-8"))
+        experiment = next(row for row in spec["experiments"] if row["id"] == "EXP-C")
+        whetstone = json.loads((self.root / experiment["specs"]["whetstone"])
+                               .read_text(encoding="utf-8"))
+        parent_last = max(row["test_end"] for row in whetstone["validation"]["folds"])
+        start = date.fromisoformat(D.verify(self.root / "selection" / "manifest.json")
+                                   ["range"]["start"])
+        folds = [
+            {"train_start": start.isoformat(),
+             "train_end": (start + timedelta(days=117)).isoformat(),
+             "test_start": (start + timedelta(days=120)).isoformat(),
+             "test_end": (start + timedelta(days=129)).isoformat()},
+            {"train_start": start.isoformat(),
+             "train_end": (start + timedelta(days=177)).isoformat(),
+             "test_start": (start + timedelta(days=180)).isoformat(),
+             "test_end": (start + timedelta(days=189)).isoformat()},
+        ]
+        self.assertGreater(folds[-1]["test_end"], parent_last)
+        return folds
+
     def _execute(self, compiled):
         authority = compiled["card"]["authority"]["kind"]
         kwargs = {"approval": compiled["checked"]["plan_sha256"], "authorised": True}
@@ -188,8 +235,29 @@ class AdaptiveDimensions(unittest.TestCase):
                 self.root / "programme", summary["campaign_id"], "EXP-C",
                 child_id="HOR-EARLY", dimension="HORIZON",
                 change={"dataset": str(child_data), "from": 1, "to": 2,
-                        "target_built": True},
+                        "target_built": {"builder": "lab_v1.dataset.build_forward_target",
+                                         "horizon_periods": 2, "target": "target",
+                                         "dataset_sha256": D.verify(child_data)["sha256"]}},
                 justification="A longer target needs future observations, not an earlier slice.")
+
+    def test_horizon_child_with_a_rebuilt_target_executes(self):
+        summary = self._run()
+        child_data = self._horizon_dataset()
+        facts = D.verify(child_data)
+        compiled = AD.compile(
+            self.root / "programme", summary["campaign_id"], "EXP-C",
+            child_id="HOR-001", dimension="HORIZON",
+            change={"dataset": str(child_data), "from": 1, "to": 2,
+                    "target_built": {"builder": "lab_v1.dataset.build_forward_target",
+                                     "horizon_periods": 2, "target": "target",
+                                     "dataset_sha256": facts["sha256"]},
+                    "folds": self._horizon_folds()},
+            justification="The model failed at one day; test the same mechanism at two days "
+                          "with a rebuilt target and later folds.")
+        self.assertEqual(compiled["checked"]["status"], "READY")
+        self.assertEqual(compiled["card"]["failure_class"], "MODEL_FAILURE")
+        self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
+        self.assertIn("HOR-001", PR.load(self.root / "programme")["children"])
 
     def test_measurement_child_with_a_new_join_executes(self):
         summary = self._run_reversed()
@@ -205,6 +273,21 @@ class AdaptiveDimensions(unittest.TestCase):
         self.assertEqual(compiled["checked"]["status"], "READY")
         self.assertEqual(compiled["card"]["failure_class"], "DIRECTION_CONTRADICTED")
         self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
+
+    def test_replication_on_a_disjoint_sample_executes(self):
+        summary = self._run_reversed()
+        child_data = self._replication_dataset()
+        compiled = AD.compile(
+            self.root / "programme", summary["campaign_id"], "EXP-A",
+            child_id="REP-001", dimension="REPLICATION",
+            change={"dataset": str(child_data),
+                    "folds": self._replication_folds(child_data)},
+            justification="Run the contradicted direction on observations the parent did not use.",
+            evidence={"independent_sample": True})
+        self.assertEqual(compiled["checked"]["status"], "READY")
+        self.assertEqual(compiled["card"]["failure_class"], "DIRECTION_CONTRADICTED")
+        self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
+        self.assertIn("REP-001", PR.load(self.root / "programme")["children"])
 
     def test_replication_refuses_the_parent_sample(self):
         summary = self._run()
@@ -248,6 +331,29 @@ class AdaptiveDimensions(unittest.TestCase):
                             {"manifest": str(child_data), "sha256": "0" * 64})
         self.assertEqual(crucible["sample"]["filters"],
                          [{"column": "price", "op": "GT", "value": 0}])
+
+    def test_refused_compile_releases_the_child_id(self):
+        summary = self._run()
+        with self.assertRaisesRegex(Exception, "ADAPT|ADAPTIVE"):
+            AD.compile(
+                self.root / "programme", summary["campaign_id"], "EXP-C",
+                child_id="RETRY-001", dimension="PORTFOLIO",
+                change={"field": "quantile", "from": 0.2, "to": 0.3},
+                justification="A portfolio change cannot answer a model failure.")
+        self.assertFalse((self.root / "adaptive" / "RETRY-001").exists())
+        self.assertFalse((self.root / "adaptive-RETRY-001.json").exists())
+        campaign = json.loads((self.root / "campaign.json").read_text(encoding="utf-8"))
+        experiment = next(row for row in campaign["experiments"] if row["id"] == "EXP-C")
+        whetstone = json.loads((self.root / experiment["specs"]["whetstone"])
+                               .read_text(encoding="utf-8"))
+        primary = whetstone["model"]["primary"]
+        replacement = "OLS" if primary != "OLS" else "RIDGE"
+        compiled = AD.compile(
+            self.root / "programme", summary["campaign_id"], "EXP-C",
+            child_id="RETRY-001", dimension="MODEL",
+            change={"from": primary, "to": replacement, "params": {}},
+            justification="Retry the same child id after the refused declaration.")
+        self.assertEqual(compiled["checked"]["status"], "READY")
 
     def test_tampered_stage_summary_is_refused(self):
         summary = self._run()

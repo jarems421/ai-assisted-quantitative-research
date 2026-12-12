@@ -14,6 +14,7 @@ the exact child plan hash, exactly as any other campaign does.
 from __future__ import annotations
 
 import json
+import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,6 +42,12 @@ COST_FIELDS = {"commission_bps", "slippage_bps", "short_borrow_bps_per_year",
 
 def _now():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
+
+
+def _discard_child(base, child_id):
+    """Remove create-once specs and manifest left by a refused compile."""
+    shutil.rmtree(Path(base) / "adaptive" / child_id, ignore_errors=True)
+    (Path(base) / f"adaptive-{child_id}.json").unlink(missing_ok=True)
 
 
 def _result_entry(output, experiment_id, stage, entry):
@@ -197,9 +204,13 @@ def _apply_dimension(dimension, change, value, stage, binding):
     if dimension == "HORIZON":
         if stage == "crucible":
             return
-        need(change.get("target_built") is True,
-             "ADAPTIVE_HORIZON_NEEDS_TARGET_CONSTRUCTION: a field edit cannot relabel a precomputed target")
         before, after = _change_ints(change)
+        receipt = change.get("target_built")
+        need(isinstance(receipt, dict) and receipt.get("horizon_periods") == after
+             and isinstance(receipt.get("builder"), str) and receipt["builder"].strip()
+             and isinstance(receipt.get("target"), str) and receipt["target"].strip(),
+             "ADAPTIVE_HORIZON_NEEDS_TARGET_CONSTRUCTION: a field edit cannot relabel "
+             "a precomputed target; pass a construction receipt")
         need(1 <= after <= 2520, "ADAPTIVE_HORIZON_RANGE")
         if stage == "whetstone":
             need(value["validation"].get("target_horizon_periods") == before,
@@ -212,6 +223,7 @@ def _apply_dimension(dimension, change, value, stage, binding):
                 need(isinstance(folds, list) and len(folds) >= 2,
                      "ADAPTIVE_HORIZON_NEEDS_NEW_FOLDS: a longer target needs regenerated folds")
                 value["validation"]["folds"] = folds
+            value["portfolio"]["holding_periods"] = after
             inference = (value.get("metrics") or {}).get("ic_inference")
             if isinstance(inference, dict):
                 if inference.get("method") == "EWC":
@@ -222,9 +234,11 @@ def _apply_dimension(dimension, change, value, stage, binding):
                     inference["block_length"] = max(
                         int(inference.get("block_length") or 2), after)
         else:
-            need(value["portfolio"].get("holding_periods") == before,
-                 "ADAPTIVE_CHANGE: the declared from holding period is not the parent value")
-            value["portfolio"]["holding_periods"] = after
+            # Temper has no holding_periods field. Its rebalance interval is
+            # the declared portfolio clock that a changed horizon must match.
+            need(int(value["portfolio"].get("rebalance_days", 1)) == before,
+                 "ADAPTIVE_CHANGE: the declared from horizon is not the parent rebalance interval")
+            value["portfolio"]["rebalance_days"] = after
         return
     if dimension == "COST":
         if stage != "temper":
@@ -262,6 +276,12 @@ def _apply_dimension(dimension, change, value, stage, binding):
         return
     if dimension in {"POWER", "POPULATION", "MEASUREMENT", "REPLICATION"}:
         need(binding is not None, "ADAPTIVE_CHILD_DATASET_REQUIRED")
+        if stage == "whetstone" and change.get("folds") is not None:
+            folds = change["folds"]
+            need(isinstance(folds, list) and len(folds) >= 2
+                 and all(isinstance(item, dict) for item in folds),
+                 "ADAPTIVE_FOLDS")
+            value["validation"]["folds"] = folds
         if dimension == "POPULATION" and change.get("filters") is not None \
                 and stage == "crucible":
             filters = change["filters"]
@@ -338,19 +358,45 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                  or facts["range"]["start"] < parent_facts["range"]["start"]
                  or facts["range"]["end"] > parent_facts["range"]["end"],
                  "ADAPTIVE_POWER_NEEDS_MORE_OBSERVATIONS")
-        if dimension == "HORIZON" and change.get("target_built") is True:
+        if dimension == "HORIZON":
             before, after = _change_ints(change)
             if after > before:
+                receipt = change.get("target_built")
+                need(isinstance(receipt, dict)
+                     and receipt.get("horizon_periods") == after
+                     and isinstance(receipt.get("builder"), str) and receipt["builder"].strip()
+                     and isinstance(receipt.get("target"), str) and receipt["target"].strip(),
+                     "ADAPTIVE_HORIZON_NEEDS_TARGET_CONSTRUCTION: a field edit cannot "
+                     "relabel a precomputed target; pass a construction receipt")
+                need(receipt.get("dataset_sha256") == binding["sha256"],
+                     "ADAPTIVE_HORIZON_TARGET_DATASET: the target receipt does not bind "
+                     "the child dataset")
                 parent_facts = D.verify((base / manifest["dataset"]["manifest"]).resolve())
                 need(facts["range"]["end"] > parent_facts["range"]["end"],
                      "ADAPTIVE_HORIZON_NEEDS_LATER_SAMPLE: a longer target needs observations "
                      "after the parent range")
                 parent_whetstone = read_json(
                     (base / experiment["specs"]["whetstone"]).resolve())
+                parent_target = (parent_whetstone.get("variables") or {}).get("target")
+                need(receipt.get("target") == parent_target,
+                     "ADAPTIVE_HORIZON_TARGET_FIELD: the receipt names a different target field")
                 parent_folds = (parent_whetstone.get("validation") or {}).get("folds")
-                need(change.get("folds") != parent_folds,
+                need(isinstance(parent_folds, list) and parent_folds,
+                     "ADAPTIVE_HORIZON_PARENT_FOLDS")
+                folds = change.get("folds")
+                need(isinstance(folds, list) and len(folds) >= 2,
+                     "ADAPTIVE_HORIZON_NEEDS_NEW_FOLDS: a longer target needs regenerated folds")
+                need(all(isinstance(item, dict) and isinstance(item.get("test_end"), str)
+                         for item in folds), "ADAPTIVE_HORIZON_FOLDS")
+                need(folds != parent_folds,
                      "ADAPTIVE_HORIZON_NEEDS_NEW_FOLDS: the parent folds are not a new "
                      "target construction")
+                parent_ends = [str(item["test_end"]) for item in parent_folds
+                               if isinstance(item, dict) and item.get("test_end")]
+                need(parent_ends, "ADAPTIVE_HORIZON_PARENT_FOLDS")
+                need(max(item["test_end"] for item in folds) > max(parent_ends),
+                     "ADAPTIVE_HORIZON_NEEDS_LATER_FOLDS: the new folds do not reach "
+                     "observations after the parent folds")
         if dimension == "REPLICATION":
             parent_manifest_path = (base / manifest["dataset"]["manifest"]).resolve()
             parent_meta = read_json(parent_manifest_path)
@@ -364,23 +410,28 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
             need(PR.overlap(parent_obs, child_obs)["containment"] == 0.0,
                  "ADAPTIVE_REPLICATION_OVERLAPS_PARENT: a renamed or sliced parent is not independent")
     folder = root / "adaptive" / child_id
-    folder.mkdir(parents=True, exist_ok=True)
+    need(not folder.exists(), "ADAPTIVE_CHILD_EXISTS: child specs already exist")
+    folder.mkdir(parents=True)
     specs = {}
-    for stage in ("crucible", "whetstone", "temper"):
-        source = (base / experiment["specs"][stage]).resolve()
-        value = read_json(source)
-        if stage == "crucible":
-            value["investigation_id"] = f"INV-{child_id}"[:84]
-        elif stage == "whetstone":
-            value["evaluation_id"] = f"WHT-{child_id}"[:84]
-        else:
-            value["backtest_id"] = f"TMP-{child_id}"[:84]
-        _apply_dimension(dimension, change, value, stage, binding)
-        path = folder / f"{stage}.json"
-        raw = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
-        K.atomic_write_once(path, raw)
-        specs[stage] = path.relative_to(root).as_posix()
-    return specs, binding
+    try:
+        for stage in ("crucible", "whetstone", "temper"):
+            source = (base / experiment["specs"][stage]).resolve()
+            value = read_json(source)
+            if stage == "crucible":
+                value["investigation_id"] = f"INV-{child_id}"[:84]
+            elif stage == "whetstone":
+                value["evaluation_id"] = f"WHT-{child_id}"[:84]
+            else:
+                value["backtest_id"] = f"TMP-{child_id}"[:84]
+            _apply_dimension(dimension, change, value, stage, binding)
+            path = folder / f"{stage}.json"
+            raw = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+            K.atomic_write_once(path, raw)
+            specs[stage] = path.relative_to(root).as_posix()
+        return specs, binding
+    except Exception:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
 
 
 def compile(programme_root, run_id, experiment_id, *, child_id, dimension, change,
@@ -396,6 +447,24 @@ def compile(programme_root, run_id, experiment_id, *, child_id, dimension, chang
     parent_manifest_path = Path(run["manifest_path"])
     specs, binding = prepare_specs(parent_manifest_path, experiment_id, child_id=child_id,
                                    dimension=dimension, change=change, root=base)
+    manifest_path = base / f"adaptive-{child_id}.json"
+    try:
+        return _assemble(view=view, run=run, base=base,
+                         parent_manifest_path=parent_manifest_path, specs=specs,
+                         binding=binding, child_id=child_id, dimension=dimension,
+                         change=change, justification=justification,
+                         evidence=evidence, programme_root=programme_root,
+                         experiment_id=experiment_id, manifest_path=manifest_path,
+                         run_id=run_id)
+    except Exception:
+        _discard_child(base, child_id)
+        raise
+
+
+def _assemble(*, view, run, base, parent_manifest_path, specs, binding, child_id,
+              dimension, change, justification, evidence, programme_root,
+              experiment_id, manifest_path, run_id):
+    """Assemble and check one child after its specs exist."""
     variant = A.variant(
         f"{child_id}-VAR", dimension, justification,
         addresses=view["diagnosis"]["primary_failure_class"], specs=specs,
@@ -473,7 +542,6 @@ def compile(programme_root, run_id, experiment_id, *, child_id, dimension, chang
              "adaptive": adaptive}
     if v3:
         value["programme_id"] = parent_manifest["programme_id"]
-    manifest_path = base / f"adaptive-{child_id}.json"
     K.atomic_write_once(manifest_path,
                         (json.dumps(value, indent=2, sort_keys=True) + "\n").encode())
     checked = C.check(manifest_path)

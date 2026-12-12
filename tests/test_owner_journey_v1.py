@@ -197,13 +197,13 @@ class OwnerJourneyTests(unittest.TestCase):
 
     def test_every_module_entry_point_is_classified(self):
         surface = (ROOT / "docs" / "LIVE_SURFACE.md").read_text(encoding="utf-8")
-        modules = sorted(ROOT.glob("src/research/**/__main__.py"))
-        # The substantive check is the loop: every entry point, including a
-        # module added by concurrent work, must have its own surface row.
-        self.assertTrue(modules)
-        for path in modules:
-            relative = path.relative_to(ROOT).as_posix()
-            self.assertIn(f"`{relative}`", surface, relative)
+        modules = {path.relative_to(ROOT).as_posix()
+                   for path in ROOT.glob("src/research/**/__main__.py")}
+        rows = set(re.findall(r"^\| `(src/research/(?:[^`]+/)?__main__\.py)`", surface,
+                              flags=re.MULTILINE))
+        # Set equality catches an unclassified module, a stale row for a
+        # deleted module, and a duplicated surface entry.
+        self.assertEqual(modules, rows)
 
     def test_every_lab_command_is_classified(self):
         surface = (ROOT / "docs" / "LIVE_SURFACE.md").read_text(encoding="utf-8")

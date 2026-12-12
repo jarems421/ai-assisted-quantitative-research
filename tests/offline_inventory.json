@@ -620,6 +620,7 @@
   "baseline_ci": false,
   "declared_tests": [
    "AdaptiveDimensions.test_direction_contradiction_does_not_close_the_mechanism",
+   "AdaptiveDimensions.test_horizon_child_with_a_rebuilt_target_executes",
    "AdaptiveDimensions.test_horizon_is_refused_for_a_cost_failure",
    "AdaptiveDimensions.test_horizon_refuses_a_field_only_relabel",
    "AdaptiveDimensions.test_horizon_refuses_an_earlier_child_sample",
@@ -630,11 +631,13 @@
    "AdaptiveDimensions.test_portfolio_child_of_cost_failure_executes",
    "AdaptiveDimensions.test_power_child_binds_a_larger_verified_sample",
    "AdaptiveDimensions.test_power_refuses_an_unchanged_sample",
+   "AdaptiveDimensions.test_refused_compile_releases_the_child_id",
+   "AdaptiveDimensions.test_replication_on_a_disjoint_sample_executes",
    "AdaptiveDimensions.test_replication_refuses_the_parent_sample",
    "AdaptiveDimensions.test_supported_parent_proposes_no_direction_child",
    "AdaptiveDimensions.test_tampered_stage_summary_is_refused"
   ],
-  "reason": "WP-3 adaptive dimensions: a synthetic failed parent produces executable MODEL, COST, PORTFOLIO, POWER and MEASUREMENT children; POPULATION, HORIZON, REPLICATION and operational refusals are exercised; every child runs through the one conductor with programme-derived accounting and a verified stage result.",
+  "reason": "WP-3 adaptive dimensions: synthetic failed parents produce executable MODEL, COST, PORTFOLIO, POWER, MEASUREMENT, HORIZON and REPLICATION children, including a rebuilt forward target and a disjoint replication sample; POPULATION and operational refusals are exercised; a refused compile releases its child id; every child runs through the one conductor with programme-derived accounting and a verified stage result.",
   "runner": "additional"
  },
  "tests/test_adaptive_v1.py": {
