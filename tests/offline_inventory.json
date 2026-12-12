@@ -3595,9 +3595,12 @@
    "WorkstationTests.test_declare_build_and_refuse_a_wrong_seal",
    "WorkstationTests.test_edge_launch_uses_app_mode_without_fixed_bounds",
    "WorkstationTests.test_http_surface_serves_assets_and_declares",
+   "WorkstationTests.test_scout_rehearsal_compiles_reviewed_cards_and_runs",
+   "WorkstationTests.test_scout_rejects_changed_review_and_untrusted_options",
+   "WorkstationTests.test_scout_requires_all_routes_before_spending",
    "WorkstationTests.test_sealed_run_completes_and_reads_verified_artifacts"
   ],
-  "reason": "FORGEHALL V001 workstation: local HTTP surface and campaign store over the existing Lab demo. Temporary workspaces, loopback host guard, same-origin and JSON POST guards, synthetic calibration fixtures and one real sealed conductor subprocess. Runs as an explicit process test, not under the restricted additional runner. No provider, market data, capital or trading route.",
+  "reason": "FORGEHALL V001 workstation: local HTTP surface and campaign store over the existing Lab demo. Temporary workspaces, loopback host guard, same-origin and JSON POST guards, synthetic calibration fixtures and sealed conductor subprocesses for Scout and the classic demo. Runs as an explicit process test, not under the restricted additional runner. No provider, market data, capital or trading route.",
   "runner": "process"
  }
 }

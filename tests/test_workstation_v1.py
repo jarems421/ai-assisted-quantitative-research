@@ -72,6 +72,82 @@ class WorkstationTests(unittest.TestCase):
         with self.assertRaises(WorkstationError):
             self.store.create_build(objective["objective_id"])
 
+    def test_scout_rehearsal_compiles_reviewed_cards_and_runs(self):
+        result = self.store.create_objective("Does noise attenuate prediction?", "James",
+                                             scout_request={"focus": "weak", "limit": 10})
+        review = result["scout"]
+        self.assertEqual(review["calls"], ["GENERATION", "MEASUREMENT", "CRITIC",
+                                           "CRITIC", "CRITIC", "REFINEMENT"])
+        self.assertEqual(review["receipt"]["totals"]["attempts"], 10)
+        self.assertEqual(review["comparison"]["score"], "NOT_RUN")
+        self.assertEqual(len(review["findings"]), 1)
+        self.assertEqual(review["cards"][0]["falsifier"], "Nonpositive coefficient.")
+        ident = result["objective_id"]
+        sheet = self.store.blind_sheet(ident)
+        self.assertEqual(len(sheet["items"]), 6)
+        self.assertFalse({"seed", "key", "arms"} & set(sheet))
+        self.assertNotIn("FORGE_CONTROL", json.dumps(sheet))
+        blind_path = self.root / "scout" / ident / "blind.json"
+        blind_path.write_text("{}")
+        with self.assertRaisesRegex(WorkstationError, "BLIND_SHEET_CHANGED"):
+            self.store.blind_sheet(ident)
+        built = self.store.create_build(ident)
+        folder = self.root / "builds" / built["build_id"]
+        plan = json.loads((folder / "campaign.json").read_text())
+        handoff = json.loads((folder / "handoff.json").read_text())
+        self.assertEqual(plan["schema"], "LAB_CAMPAIGN_V003")
+        self.assertEqual(handoff["counts"], {"entered": 6, "cards": 2, "deferred": 0, "dropped": 4})
+        self.assertEqual(plan["handoff_sha256"], handoff["handoff_sha256"])
+        self.assertEqual([row["hypothesis"]["predictor"] for row in plan["experiments"]],
+                         ["x1", "x1_weak"])
+        for row in plan["experiments"]:
+            specs = {key: json.loads((folder / path).read_text())
+                     for key, path in row["specs"].items()}
+            feature = row["hypothesis"]["predictor"]
+            self.assertEqual(specs["crucible"]["variables"]["primary"], feature)
+            self.assertEqual(specs["whetstone"]["variables"]["features"], [feature])
+            self.assertEqual(specs["temper"]["variables"]["signal"], feature)
+        self.assertEqual(built["run"]["state"], "NOT_RUN")
+        self.store.seal_build(built["build_id"], "James", built["plan_sha256"])
+        self.assertEqual(self._wait(built["build_id"])["state"], "COMPLETE")
+        self.assertEqual(len(self.store.run_detail(built["build_id"])["experiments"]), 2)
+        self.assertGreater(self.store.memory()["count"], 0)
+        follow = self.store.create_objective(
+            "Does synthetic noise change the signal?", "James",
+            scout_request={"focus": "proxy", "limit": 6, "prior": built["build_id"]})
+        self.assertEqual(follow["scout"]["lane"], "FORGE_M")
+        self.assertGreater(follow["scout"]["memory"]["records"], 0)
+
+    def test_scout_rejects_changed_review_and_untrusted_options(self):
+        for options in ({"focus": "proxy", "limit": 6, "fixture": False},
+                        {"focus": "invalid", "limit": 6}, {"focus": "proxy", "limit": 5}):
+            with self.assertRaises(WorkstationError):
+                self.store.create_objective("A synthetic question", "James", scout_request=options)
+        objective = self.store.create_objective("A synthetic question", "James",
+                                                scout_request={"focus": "proxy", "limit": 6})
+        ident = objective["objective_id"]
+        path = self.root / "scout" / ident / "review.json"
+        content = json.loads(path.read_text())
+        content["cards"][0]["predictor"] = "target"
+        path.write_text(json.dumps(content))
+        with self.assertRaisesRegex(WorkstationError, "SCOUT_REVIEW_CHANGED"):
+            self.store.create_build(ident)
+        self.assertFalse(list(self.root.glob("builds/*/campaign.json")))
+        self.assertEqual(self.store.objectives_list()["count"], 1)
+
+    def test_scout_requires_all_routes_before_spending(self):
+        from src.research.intelligence_v1 import IntelligenceError
+        from src.research.workstation import scout
+
+        provider = scout.fixture_provider(self.root, {"objective_id": "OBJ-TEST", "owner": "James"},
+                                          scout.responses("proxy"), 6)
+        del provider.routing["routes"]["REFINEMENT"]
+        with self.assertRaisesRegex(IntelligenceError, "PROVIDER_ROLES_MISSING.*REFINEMENT"):
+            scout.op.run({"schema": scout.op.OBJECTIVE_SCHEMA}, "FORGE_MEASURE",
+                         provider, self.root / "generation")
+        self.assertEqual(provider.records, [])
+        self.assertFalse((self.root / "spend.jsonl").exists())
+
     def test_sealed_run_completes_and_reads_verified_artifacts(self):
         objective = self._declare()
         build = self.store.create_build(objective["objective_id"])

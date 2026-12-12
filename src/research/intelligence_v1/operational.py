@@ -10,10 +10,8 @@ exactly.
 
 Two rules make the workflow honest:
 
-1. A provider is supplied, never opened. The only provider this module will
-   call is an ``INJECTED_FIXTURE``; anything else is refused with
-   ``PROVIDER_ACTIVATION_REQUIRES_OWNER_AUTHORISATION``. A real call is an owner
-   decision, not a code path.
+1. Providers are supplied by the caller. Offline fixtures need no credential.
+   A live generation needs the budgeted ProviderSet and explicit authorisation.
 2. A handoff is validated against the Lab contract before it is returned. A
    card that keeps an unaddressed ``HARD`` criticism, duplicates another card's
    hypothesis fingerprint, or repeats a supported prior result is deferred, not
@@ -81,7 +79,7 @@ class FixtureProvider:
 
     def complete(self, prompt, *, role="GENERATION"):
         need(isinstance(prompt, str) and prompt.strip(), "PROVIDER_PROMPT")
-        need(role in {"GENERATION", "CRITIC"}, "PROVIDER_ROLE")
+        need(role in {"GENERATION", "MEASUREMENT", "CRITIC", "REFINEMENT"}, "PROVIDER_ROLE")
         self.prompt_chars += len(prompt)
         for row in self._rows:
             if row["used"]:
@@ -125,9 +123,10 @@ def check_provider(provider, *, authorised=False):
     # A ProviderSet owns the routing, budget ledger and transport together.
     # Accepting it here makes provider budget accounting part of the generation
     # path instead of a separate Jev-only path.
-    if (isinstance(getattr(provider, "routing", None), dict)
-            and callable(getattr(provider, "complete", None))
-            and callable(getattr(provider, "usage", None))):
+    from .provider_registry_v2 import ProviderSet
+    if isinstance(provider, ProviderSet):
+        need(provider.routing["fixture"] or authorised is True,
+             "PROVIDER_ACTIVATION_REQUIRES_OWNER_AUTHORISATION")
         return provider
     from . import provider_transport as PT
     need(authorised and kind == PT.KIND,
@@ -598,6 +597,17 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
         need(False, "PROVIDER_BUDGET_LEDGER_REQUIRED: wrap the live transport in ProviderSet")
     if refine is None:
         refine = critique
+    # Check all possible roles before consuming even the first reservation.
+    if hasattr(provider, "routing"):
+        roles = {"GENERATION"}
+        if lane in TWO_STAGE_LANES:
+            roles.add("MEASUREMENT")
+        if critique:
+            roles.add("CRITIC")
+            if refine:
+                roles.add("REFINEMENT")
+        missing = sorted(roles - provider.routing["routes"].keys())
+        need(not missing, f"PROVIDER_ROLES_MISSING:{missing}")
     out = Path(out)
     need(not (out / "session.json").exists(), "RUN_OUTPUT_EXISTS")
     out.mkdir(parents=True, exist_ok=True)
@@ -622,7 +632,7 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
         plan2["identity"] = identity
         plan2["plan_sha256"] = plan1["plan_sha256"]
         before = provider.usage()
-        reply2 = provider.complete(plan2["stage2_prompt"], role="GENERATION")
+        reply2 = provider.complete(plan2["stage2_prompt"], role="MEASUREMENT")
         DISC.guard_model_reply(reply2)
         marks["generation:stage2"] = _usage_delta(before, provider)
         recorded = S.ingest(batch, reply1, reply2, out / "batch", lane=lane, plan=plan2)
@@ -655,7 +665,7 @@ def run(session, lane, provider, out, *, index=None, memory_brief=None, feedback
         if refine and result["critique"]["findings"]:
             before = provider.usage()
             revised_reply = provider.complete(
-                refinement_prompt(cards, result["critique"]), role="GENERATION")
+                refinement_prompt(cards, result["critique"]), role="REFINEMENT")
             DISC.guard_model_reply(revised_reply)
             marks["refinement"] = _usage_delta(before, provider)
             need(isinstance(revised_reply, dict) and isinstance(revised_reply.get("cards"), list),
