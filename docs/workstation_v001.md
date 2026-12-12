@@ -161,10 +161,16 @@ requires the [pilot protocol](pilot_10_experiment_v001.md).
 
 ## Evidence and boundaries
 
-- Every campaign stocked here is a **synthetic** Lab calibration fixture. The
-  declaration, run and memory carry `SYNTHETIC`; no market claim is made.
-- The objective grade is fixed to `EXPLORATORY`. Confirmatory handoff, live provider
-  generation, data acquisition and adaptive children are not wired to this surface.
+- A campaign built from a scripted Scout review is a **synthetic** Lab
+  calibration fixture; its declaration, run and memory carry `SYNTHETIC`.
+- A campaign built from a live Scout review uses a **verified dataset** and the
+  existing Lab plan/conductor. The dataset must be registered by absolute path;
+  the build refuses a missing dataset, an unknown feature or an out-of-range
+  fold. Adaptive children are not started by this surface.
+- The provider settings page stores only the **name** of the environment
+  variable that holds a key. The browser never receives the value. A live Scout
+  reads it in the engine process at dispatch, uses the existing `ProviderSet`
+  budget and ledger, and writes a review. A card is a proposal, not a result.
 - The **Findings** tab reads the recorded EXP001 result. It is separate from the
   synthetic workstation runs and is stamped `RECORDED`.
 - Memory is read from each campaign's `records.jsonl`; nothing is inferred or
@@ -172,23 +178,27 @@ requires the [pilot protocol](pilot_10_experiment_v001.md).
 - Compare reads two complete run summaries. It does not recompute a metric.
 - The Forecasts screen shows a frozen scalar and its source hash. It has no observation clock,
   scoreboard or execution path.
-- The server has no credential, live provider client, outbound request or order route.
-  The only subprocess it starts is the Lab conductor.
+- The server holds no provider key, market feed or order route. A live Scout
+  uses the engine's environment and the existing provider transport. The
+  subprocesses it starts are the Lab conductor and the existing Scout path.
 
 ## Workspace layout
 
 ```text
 .research/workstation/
+  forgehall/provider.json  adapter, model and credential variable NAME only
   objectives/<OBJ-ID>.json
   scout/<OBJ-ID>/          prompt records, review, spend ledger and optional blind sheet
   builds/<CAM-ID>/
     campaign.json          declared plan, hashes and experiments
+    review.json            exact live review bound to the build
     workstation.json       workstation build metadata
     programme/             real programme declaration
     run/                   Lab run artifacts, ledger, stage results, summary
     run.log                conductor stderr/stdout
     run.json               workstation run reservation
     run-anchor/            Lab anchor record when one is written
+.research/datasets.json  verified dataset manifest paths
 ```
 
 Delete the folder to reset the hall. The repository ignores it; no recorded research
@@ -203,6 +213,10 @@ The browser uses the same small JSON API that an operator can inspect:
 | `/api/health` | GET | Version and server state. |
 | `/api/overview` | GET | Hearth counts, next action, boundaries, recent items. |
 | `/api/objectives` | GET, POST | List objectives or post one. |
+| `/api/providers` | GET, POST | Provider settings, model list and key-presence flag; stores no key. |
+| `/api/datasets` | GET, POST | Verified dataset registry. |
+| `/api/datasets/folds` | GET | Suggested expanding folds for one verified dataset. |
+| `/api/live/scout` | POST | One live Scout on the configured provider route. |
 | `/api/reviews/<objective-id>` | GET | Checked Scout review for one objective. |
 | `/api/blind/<objective-id>` | GET | Checked comparison items with the method key omitted. |
 | `/api/builds` | GET, POST | List builds or stock one from an objective. |

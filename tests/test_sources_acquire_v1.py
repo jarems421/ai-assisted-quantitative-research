@@ -130,6 +130,32 @@ class AcquisitionTests(unittest.TestCase):
         self.assertEqual(receipt["outcome"], "SIZE_STOP")
         self.assertFalse((out / "body.bin").exists())
 
+    def test_empty_success_body_is_a_refusal(self):
+        out = self.root / "empty"
+        opener = lambda request, timeout: A._Body(200, {}, b"")
+        with self.assertRaisesRegex(LabError, "ACQUISITION_EMPTY_BODY"):
+            A.fetch("SEC_EDGAR_API", A.sec_submissions_url("320193"), out,
+                    opener=opener)
+        receipt = json.loads((out / "receipt.json").read_text(encoding="utf-8"))
+        self.assertEqual(receipt["outcome"], "EMPTY_BODY")
+        self.assertFalse((out / "body.bin").exists())
+
+    def test_verify_rechecks_the_host_and_body_path(self):
+        out = self.root / "tamper"
+        opener = lambda request, timeout: A._Body(200, {}, b"{}")
+        _, path = A.fetch("SEC_EDGAR_API", A.sec_submissions_url("320193"), out,
+                          opener=opener)
+        receipt = json.loads(path.read_text(encoding="utf-8"))
+        receipt["host"] = "evil.example"
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "ACQUISITION_HOST_MISMATCH"):
+            A.verify(path)
+        receipt["host"] = "data.sec.gov"
+        receipt["body"] = "../body.bin"
+        path.write_text(json.dumps(receipt), encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "ACQUISITION_BODY_PATH"):
+            A.verify(path)
+
     def test_secret_query_is_redacted_and_never_recorded(self):
         out = self.root / "alpha"
         opener = lambda request, timeout: A._Body(200, {}, b'{"ok": true}')

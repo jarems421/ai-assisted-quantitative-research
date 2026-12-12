@@ -159,6 +159,48 @@ class FeatureTests(Base):
             rows = {(row["entity"], row["date"]): row for row in csv.DictReader(handle)}
         self.assertEqual(rows[("A", "2021-01-08")]["fund_value"], "2")
 
+    def test_a_malformed_row_is_not_silently_dropped(self):
+        base = self.pit_base()
+        table = self.root / "bad.csv"
+        table.write_text("entity,published_at,value\nA,2021-01-05,1\nA,,2\n",
+                         encoding="utf-8")
+        with self.assertRaisesRegex(LabError, "FEATURE_REFUSED_ROWS"):
+            F.build(self._write("spec.json", self.spec(base, table)),
+                    self.root / "bad")
+
+    def test_minimum_sources_is_row_wise_not_panel_wide(self):
+        import hashlib
+        base = self.pit_base()
+        left = self.root / "left.csv"
+        right = self.root / "right.csv"
+        left.write_text("entity,published_at,value\nA,2021-01-05,1\n", encoding="utf-8")
+        right.write_text("entity,published_at,value\nB,2021-01-05,2\n", encoding="utf-8")
+        spec = self.spec(base, left)
+        spec["sources"][0]["values"] = {"value": "left_value"}
+        spec["sources"].append({
+            "name": "other", "kind": "TABLE", "path": str(right),
+            "sha256": hashlib.sha256(right.read_bytes()).hexdigest(),
+            "entity": {"column": "entity", "align": "DIRECT"},
+            "time": {"column": "published_at", "mode": "PUBLICATION",
+                     "max_lag_days": 0},
+            "values": {"value": "right_value"}, "revision": "LATEST_AS_OF",
+            "missing": "NULL", "minimum_coverage": 0.0, "required": True})
+        spec["policy"]["minimum_sources"] = 2
+        with self.assertRaisesRegex(LabError, "FEATURE_MINIMUM_SOURCES"):
+            F.build(self._write("spec.json", spec), self.root / "row-wise")
+
+    def test_feature_coverage_is_per_feature(self):
+        base = self.pit_base()
+        table = self.root / "sparse.csv"
+        lines = ["entity,published_at,full,sparse"]
+        lines += ["A,2021-01-05,1,", "B,2021-01-05,1,1", "C,2021-01-05,1,1"]
+        table.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        spec = self.spec(base, table)
+        spec["sources"][0]["values"] = {"full": "full_value", "sparse": "sparse_value"}
+        spec["sources"][0]["minimum_coverage"] = 0.9
+        with self.assertRaisesRegex(LabError, "FEATURE_COVERAGE:fund:sparse"):
+            F.build(self._write("spec.json", spec), self.root / "sparse-out")
+
     def test_coverage_floor_is_enforced(self):
         base = self.pit_base()
         table = self.feature_table()
@@ -296,6 +338,20 @@ class PopulationTests(Base):
             rows = list(csv.DictReader(handle))
         self.assertFalse(any(row["entity"] == "C" and row["date"] == dates(10)[5]
                              for row in rows))
+
+    def test_later_rules_do_not_count_rows_already_excluded(self):
+        parent = self.legacy_base()
+        spec = self.spec(parent, rules=[
+            {"column": "score", "op": "GE", "value": 1,
+             "as_of": "score_at", "reason": "Material score."},
+            {"column": "sector", "op": "EQ", "value": "TECH",
+             "static": True, "reason": "Declared sector."},
+        ], static={"sector": "The sample sector is fixed."}, maximum=0.9)
+        manifest, _ = P.build(self._write("spec.json", spec), self.root / "two-rules")
+        self.assertEqual(manifest["rules"][0]["passed"], 24)
+        self.assertEqual(manifest["rules"][0]["excluded"], 6)
+        self.assertEqual(manifest["rules"][1]["passed"], 24)
+        self.assertEqual(manifest["rules"][1]["excluded"], 0)
 
     def test_oversel_is_refused(self):
         parent = self.legacy_base()

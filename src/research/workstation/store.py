@@ -377,6 +377,11 @@ class Store:
                                    "Stages run only after the owner seals this billet."]),
                         "authorises": []}
                 if live_meta:
+                    # The build keeps the exact review it was compiled from. The
+                    # objective review can later change; this copy is the bound
+                    # input that check_build and seal_build re-read.
+                    _write(build_dir / "review.json", review)
+                    meta["review_sha256"] = review.get("review_sha256")
                     meta["dataset_id"] = live_meta.get("dataset_id")
                     meta["dataset_manifest"] = live_meta.get("dataset_manifest")
                     meta["provider"] = live_meta.get("provider")
@@ -497,7 +502,9 @@ class Store:
         objective = self.get_objective(meta["objective_id"])
         review = self.scout_review(objective)
         if review:
-            need(read_json(campaign.parent / "review.json") == review, "SCOUT_REVIEW_CHANGED")
+            bound = campaign.parent / "review.json"
+            need(bound.is_file(), "SCOUT_REVIEW_MISSING")
+            need(read_json(bound) == review, "SCOUT_REVIEW_CHANGED")
         need(campaign.is_file(), "CAMPAIGN_MISSING")
         try:
             checked = C.check(campaign)
@@ -806,7 +813,8 @@ class Store:
                 "owner": state.get("owner"), "started_at": state.get("started_at"),
                 "finished_at": state.get("finished_at"), "progress": progress,
                 "stages": stages, "log_tail": self._log_tail(build_id),
-                "activity": self._activity(build_id), "synthetic": True,
+                "activity": self._activity(build_id),
+                "synthetic": meta.get("fixture") == "SYNTHETIC",
                 "run": state}
         if not isinstance(summary, dict):
             base["status"] = state["state"]
@@ -1196,10 +1204,10 @@ class Store:
                        "memory": memory},
             "next": next_action, "recent": recent[:8], "now": _now(),
             "boundaries": [
-                {"key": "SYNTHETIC", "label": "SYNTHETIC BILLETS",
-                 "detail": "Every build here is a Lab calibration fixture. It is not a market claim."},
-                {"key": "PROVIDER", "label": "NO PROVIDER ROUTE",
-                 "detail": "Scout generation, model calls and data acquisition are not configured."},
+                {"key": "SYNTHETIC", "label": "VERIFIED DATASETS",
+                 "detail": "A build uses a synthetic fixture or a registered verified dataset. Neither is a market claim."},
+                {"key": "PROVIDER", "label": "BOUNDED PROVIDER ROUTE",
+                 "detail": "A live Scout uses a key name from the engine environment, the existing budget and its ledger. No key reaches the browser."},
                 {"key": "FORWARD", "label": "NO FORWARD PANEL",
                  "detail": "Battle records are frozen notes. No live observation or order route exists."},
                 {"key": "AUTHORITY", "label": "NO CAPITAL AUTHORITY",

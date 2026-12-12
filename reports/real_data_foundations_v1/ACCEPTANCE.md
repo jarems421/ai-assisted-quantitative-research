@@ -62,8 +62,8 @@ transport is injectable, so every test runs without a socket.
 
 | Adapter | Output | Key behaviour |
 | --- | --- | --- |
-| `SEC_COMPANYCONCEPT_FUNDAMENTALS` | `fundamentals` | one XBRL concept, one row per filed fact, restatements as separate vintages |
-| `SEC_FSDS_FUNDAMENTALS` | `fundamentals`, `filings` | one quarterly as-filed archive, `sub.txt`/`num.txt`, acceptance clock |
+| `SEC_COMPANYCONCEPT_FUNDAMENTALS` | `fundamentals` | one XBRL concept, one row per filed fact, restatements as separate vintages; the date-only filing clock moves to the next day |
+| `SEC_FSDS_FUNDAMENTALS` | `fundamentals`, `filings` | one quarterly as-filed archive, `sub.txt`/`num.txt`, declared `qtrs`, empty `coreg`, acceptance date + 1 day |
 | `SEC_SUBMISSIONS_FILINGS` | `filings` | recent filings with filing and acceptance timestamps |
 | `ALPHA_VANTAGE_DAILY` | `prices`, `corporate_actions`, `distributions`, `security_master` | raw close, split coefficient and cash dividend; adjusted close recomputed, not treated as historical |
 | `FRED_SERIES` | `features` | declared publication lag or ALFRED realtime selection |
@@ -124,10 +124,11 @@ direction and falsified mechanism. It consumes a recorded stage result and
 optional measurement probe, eligibility record, design verdict and quality
 report.
 
-`MECHANISM_FALSIFIED` requires both a passing measurement probe and a valid
-design. A failed probe, failed quality gate or refused eligibility becomes the
-primary explanation before a scientific label. Refused labels keep their reason.
-`verify` re-checks the falsification gate.
+`MECHANISM_FALSIFIED` requires a passing measurement probe, adequate recorded
+power, clean quality and a valid design. A failed probe, failed quality gate,
+low power or refused eligibility becomes the primary explanation before a
+scientific label. Refused labels keep their reason. `verify` re-checks the
+falsification gate, including power and design.
 
 ### 1.7 Lifecycle and Forge Hall integration
 
@@ -151,6 +152,9 @@ primary explanation before a scientific label. Refused labels keep their reason.
 - The live Scout uses the existing `provider_registry_v2.ProviderSet`, its spend
   ledger, routing, retry count, reply parser and audit record. It does not create
   a second budget or conductor.
+- A custom endpoint is accepted only on the vendor's own host
+  (`api.anthropic.com` or `api.openai.com`). A public look-alike host is refused,
+  so a saved setting cannot exfiltrate the key.
 - A live review cannot be built into a campaign without a verified dataset.
 - `compile_campaign` refuses an unknown feature, a fold outside the verified
   range, an overlapping fold or a plan that `init`/`campaign.check` refuses.
@@ -260,8 +264,34 @@ acquisition is performed by this branch.
 
 ## 6. Independent audit findings
 
-_Pending the independent audit. This section will list each substantive finding,
-its correction and any residual limitation before the pull request is proposed._
+The independent audit was run against `d885773`. It found substantive gaps. Each
+one was corrected and the focused suites were rerun:
+
+| # | Finding | Correction |
+| --- | --- | --- |
+| 1 | A live Forge Hall build reached `READY`, then `check_build` failed because `review.json` was never written; `seal_build` therefore could not start. | `create_build` writes the exact review into the build, binds `review_sha256`, and `check_build` gives `SCOUT_REVIEW_MISSING` for a missing file. The live test builds and checks; `seal_build` calls the same check before it starts. |
+| 2 | Falsification could be produced with no power record; a low-power contradiction was labelled `DIRECTION_CONTRADICTED`; `verify` did not re-check design or power. | Falsification now requires recorded adequate power, a passing probe, clean quality and a valid design. Low power makes the direction unsupported and the primary `INSUFFICIENT_STATISTICAL_EVIDENCE`. `verify` checks power and design. |
+| 3 | A malformed probe row could pass; an unknown eligibility refusal fell through to insufficient evidence. | Probe rows require a dict, a non-empty check and a status in `PASS`/`FAIL`/`NOT_COMPUTED`. Every eligibility refusal is source/gate evidence, not a measurement result. |
+| 4 | SEC/FRED date-only clocks could be used on the same day, and FSDS ignored `qtrs`/`coreg`. | SEC filed/accepted and FRED realtime clocks move to the next day; the fact records the adjustment. FSDS requires `qtrs` and filters `coreg`; a quarterly flow is not mixed with an annual one. |
+| 5 | A custom provider endpoint could send the key to any public HTTPS host. | Custom endpoints are limited to `api.anthropic.com` or `api.openai.com`; an unknown public host is refused. |
+| 6 | Coverage was per source, `minimum_sources` was panel-wide, and a feature-on-feature base could not find the master. | Coverage is per feature; `minimum_sources` is row-wise; the master lookup walks the `derived_base` chain. Refused rows are bounded by `maximum_refused_fraction`. |
+| 7 | Later population rules counted rows already excluded by an earlier rule. | Evaluation stops at the first failing rule, so each rule's `passed`/`excluded` counts are conditional. |
+| 8 | An empty 200 body wrote a dead receipt; `verify` did not re-check the host or body path. | An empty 200 is `ACQUISITION_EMPTY_BODY`; `verify` re-runs the host check and requires a simple body filename. |
+| 9 | SEC adapters trusted the caller's entity label and did not bind the response tag/taxonomy. | The entity must match the response CIK; a supplied tag/taxonomy must match the response. |
+| 10 | Stale claims said Forge Hall had no provider route; `run_detail` hardcoded `synthetic: true`; a `feature__at` collision was unchecked; `_unique` was dead. | The workstation doc, README, docstrings and boundary cards now describe the live route. `synthetic` is derived from the build fixture. `__at` collisions are refused. `_unique` was removed. |
+
+Residual limits after the fixes:
+
+- The full restricted additional suite is not clean in this environment because
+  unrelated modules import system package metadata and hit the IO guard. The five
+  reviewed modules pass the same guard (84 tests, zero forbidden operations).
+- A custom provider gateway needs a deliberate host addition; the settings page
+  no longer accepts one.
+- The date-only clock is conservative, not an intraday timestamp. A provider
+  that exposes an acceptance time can preserve it in a future adapter.
+- The audit did not run a live provider, a real market extract or a sealed
+  campaign to completion. The live test reaches `READY`; the process suite covers
+  the conductor start, but not a live-data run.
 
 ## 7. Test and integration evidence
 
@@ -269,21 +299,28 @@ Commands run on 2026-12-12 (Python 3.13.15, Git Bash on Windows):
 
 ```text
 python -m unittest tests.test_sources_acquire_v1 tests.test_ingest_v1 \
-  tests.test_features_population_v1 tests.test_diagnosis_v1
-  -> 57 tests OK (before the final population-slice test)
+  tests.test_features_population_v1 tests.test_diagnosis_v1 \
+  tests.test_workstation_live_v1
+  -> 84 tests OK
 
-python -m unittest tests.test_features_population_v1 tests.test_sources_acquire_v1 \
-  tests.test_ingest_v1 tests.test_diagnosis_v1 tests.test_pit_eligibility_v1
-  -> 74 tests OK
+python -m unittest tests.test_sources_acquire_v1 tests.test_ingest_v1 \
+  tests.test_features_population_v1 tests.test_diagnosis_v1 \
+  tests.test_workstation_live_v1 tests.test_pit_eligibility_v1 \
+  tests.test_adaptive_v1 tests.test_adaptive_dimensions_v1
+  -> 128 tests OK
 
 python -m unittest tests.test_pit_dataset_v1 tests.test_pit_eligibility_v1 \
   tests.test_adaptive_v1 tests.test_adaptive_dimensions_v1 tests.test_lab_v1
   -> 117 tests OK
 
-python -m unittest tests.test_workstation_live_v1
-  -> 15 tests OK
 python -m unittest tests.test_workstation_v1
   -> 7 tests OK
+
+python -m src.research.offline_checks \
+  --modules tests/test_sources_acquire_v1.py,tests/test_ingest_v1.py,\
+  tests/test_features_population_v1.py,tests/test_diagnosis_v1.py,\
+  tests/test_workstation_live_v1.py
+  -> 84 run, 0 failures, 0 forbidden operations
 
 python -m src.research.docs_index build
   -> 304 documents
@@ -292,6 +329,13 @@ python -m src.research.docs_index check
 python -m src.research.offline_checks --inventory
   -> OK
 ```
+
+The full `python -m src.research.offline_checks` (all additional modules) was
+attempted and did not complete in this environment: unrelated modules import
+system package metadata and hit the restricted IO guard. That is an existing
+runner/environment limit, not a result of the five reviewed modules, which pass
+the same guard in isolation. The PIT, eligibility, adaptive and Lab suites were
+run separately.
 
 The tests use synthetic bodies, fake openers, injected transports and temporary
 directories. No test contacts a live host. Passing tests prove refusal and
@@ -319,6 +363,9 @@ determinism, not provider-schema correctness or a licence.
 - A cross-check that cannot be computed is recorded as `NOT_COMPUTED`, not
   passed; there is no implicit requirement that every declared check must
   compute.
+- SEC and FRED public clocks are date-only. They are moved to the next day, which
+  is conservative but loses intraday availability. FSDS users must declare
+  `qtrs` and cannot silently mix a consolidated value with a co-registrant one.
 - The population compiler does not choose rules, cutoffs or materiality. Those
   are scientific choices for the campaign.
 - The diagnosis layer classifies the evidence in the record. It does not prove a

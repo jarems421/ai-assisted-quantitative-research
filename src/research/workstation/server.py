@@ -1,7 +1,9 @@
 """Local HTTP surface for Forgehall.
 
 One JSON API, one set of static assets, one loopback interface. The server
-holds no credential, calls no provider and accepts no remote connection.
+never receives a provider key: a live Scout reads the named environment
+variable in the engine process. It accepts no remote connection and has no
+market-feed or order route.
 """
 from __future__ import annotations
 

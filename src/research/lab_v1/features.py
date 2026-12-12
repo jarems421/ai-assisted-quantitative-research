@@ -135,8 +135,13 @@ def _source_entry(value, index, base_header, seen_names):
         _text(feature, f"{where}_FEATURE_NAME", 60)
         need(NAME.fullmatch(feature), f"{where}_FEATURE_NAME")
         need(feature not in base_header, f"{where}_FEATURE_COLLIDES_BASE:{feature}")
+        need(f"{feature}__at" not in base_header,
+             f"{where}_FEATURE_COLLIDES_BASE:{feature}__at")
         need(feature not in seen_names, f"{where}_FEATURE_DUPLICATE:{feature}")
+        need(f"{feature}__at" not in seen_names,
+             f"{where}_FEATURE_DUPLICATE:{feature}__at")
         seen_names.add(feature)
+        seen_names.add(f"{feature}__at")
     need(value["revision"] in REVISIONS, f"{where}_REVISION")
     need(value["missing"] == "NULL", f"{where}_MISSING: only NULL is supported")
     _fraction(value["minimum_coverage"], f"{where}_MINIMUM_COVERAGE")
@@ -171,12 +176,15 @@ def _spec(value):
         _source_entry(source, index, header, seen)
     policy = value["policy"]
     need(isinstance(policy, dict) and set(policy) <= {
-        "minimum_sources", "minimum_rows_fraction", "forbid_future"}, "FEATURE_POLICY")
+        "minimum_sources", "minimum_rows_fraction", "forbid_future",
+        "maximum_refused_fraction"}, "FEATURE_POLICY")
     need({"minimum_sources", "minimum_rows_fraction"} <= set(policy), "FEATURE_POLICY")
     need(type(policy["minimum_sources"]) is int
-         and 0 <= policy["minimum_sources"] <= len(value["sources"]),
+         and 1 <= policy["minimum_sources"] <= len(value["sources"]),
          "FEATURE_MINIMUM_SOURCES")
     _fraction(policy["minimum_rows_fraction"], "FEATURE_MINIMUM_ROWS")
+    _fraction(policy.get("maximum_refused_fraction", 0.0),
+              "FEATURE_MAX_REFUSED")
     if "forbid_future" in policy:
         need(policy["forbid_future"] is True, "FEATURE_FORBID_FUTURE")
     checks = value.get("cross_checks") or []
@@ -252,8 +260,13 @@ def _read_table(path, header, entity_column, time_column, observation_column,
     return rows, refused
 
 
-def _master_windows(base_path, base_manifest):
-    """Return ``sec_id -> [(from, to, entity)]`` from the base master, if any."""
+def _master_windows(base_path, base_manifest, depth=0):
+    """Return ``sec_id -> [(from, to, entity)]`` from the base master, if any.
+
+    A feature or population base may itself be derived. Walk the declared
+    ``derived_base`` chain to the single PIT base that owns the master.
+    """
+    need(depth <= 8, "FEATURE_MASTER_DEPTH")
     parent = Path(base_path).parent
     candidates = []
     for name in ((base_manifest.get("inputs") or {}).keys()):
@@ -263,6 +276,15 @@ def _master_windows(base_path, base_manifest):
         candidates = [parent / "inputs" / "security_master.csv",
                       parent / "security_master.csv"]
     path = next((item for item in candidates if item.is_file()), None)
+    if path is None and base_manifest.get("derived_base"):
+        origin = base_manifest["derived_base"]
+        origin_path = Path(origin["manifest"])
+        if not origin_path.is_absolute():
+            origin_path = (parent / origin_path).resolve()
+        need(origin_path.is_file(), "FEATURE_MASTER_BASE_MISSING")
+        origin_manifest = read_json(origin_path)
+        need(hash_file(origin_path) == origin["sha256"], "FEATURE_MASTER_BASE_CHANGED")
+        return _master_windows(origin_path, origin_manifest, depth + 1)
     need(path is not None, "FEATURE_SECURITY_MASTER")
     windows = {}
     with path.open("r", encoding="utf-8-sig", newline="") as handle:
@@ -362,25 +384,38 @@ def _render(spec_path, spec):
         index = {}
         for row in rows:
             index.setdefault(row["entity"], []).append(row)
+        refused_denominator = len(rows) + refused
+        refused_fraction = refused / refused_denominator if refused_denominator else 1.0
+        need(refused_fraction <= spec["policy"].get("maximum_refused_fraction", 0.0),
+             f"FEATURE_REFUSED_ROWS:{name}:{refused_fraction:.6f}")
         prepared.append({"source": source, "index": index, "path": path,
-                         "sha256": table_sha, "rows": len(rows), "refused": refused})
+                         "sha256": table_sha, "rows": len(rows), "refused": refused,
+                         "refused_fraction": refused_fraction})
         feature_order.extend(source["values"].values())
         source_facts[name] = {"path": str(path), "sha256": table_sha,
                               "rows": len(rows), "refused_rows": refused,
+                              "refused_fraction": round(refused_fraction, 6),
                               "kind": source["kind"],
                               "revision": source["revision"],
                               "mode": time["mode"],
                               "matched": 0, "missing": 0, "future_excluded": 0,
                               "coverage": 0.0,
+                              "feature_coverage": {feature: 0.0 for feature in
+                                                   source["values"].values()},
                               "features": list(source["values"].values())}
 
-    out_rows, coverage_counts = [], {name: 0 for name in source_facts}
+    out_rows = []
+    coverage_counts = {name: {feature: 0 for feature in facts["features"]}
+                       for name, facts in source_facts.items()}
+    coverage_any = {name: 0 for name in source_facts}
     any_feature = 0
+    rows_with_minimum = 0
+    minimum_sources = spec["policy"]["minimum_sources"]
     for row in base_rows:
         day = _iso(row.get(date_column), "FEATURE_BASE_DATE")
         entity = row.get(entity_column)
         out = dict(row)
-        present = False
+        present_sources = 0
         for item in prepared:
             source, name = item["source"], item["source"]["name"]
             key = entity
@@ -415,28 +450,35 @@ def _render(spec_path, spec):
                 if feature in chosen["values"]:
                     out[feature] = f"{chosen['values'][feature]:.12g}"
                     out[f"{feature}__at"] = chosen["time"]
+                    coverage_counts[name][feature] += 1
                     supplied = True
                 else:
                     out[feature] = ""
                     out[f"{feature}__at"] = ""
             if supplied:
                 source_facts[name]["matched"] += 1
-                coverage_counts[name] += 1
-                present = True
-        if present:
+                coverage_any[name] += 1
+                present_sources += 1
+        if present_sources:
             any_feature += 1
+        if present_sources >= minimum_sources:
+            rows_with_minimum += 1
         out_rows.append(out)
     total = len(base_rows)
     need(total > 0, "FEATURE_BASE_EMPTY")
     for name, facts in source_facts.items():
-        facts["coverage"] = round(coverage_counts[name] / total, 6)
+        facts["coverage"] = round(coverage_any[name] / total, 6)
+        facts["feature_coverage"] = {
+            feature: round(count / total, 6)
+            for feature, count in coverage_counts[name].items()}
         source = next(item["source"] for item in prepared if item["source"]["name"] == name)
         if source["required"]:
-            need(facts["coverage"] >= source["minimum_coverage"],
-                 f"FEATURE_COVERAGE:{name}:{facts['coverage']}<{source['minimum_coverage']}")
+            for feature, fraction in facts["feature_coverage"].items():
+                need(fraction >= source["minimum_coverage"],
+                     f"FEATURE_COVERAGE:{name}:{feature}:{fraction}<{source['minimum_coverage']}")
     supplied_sources = sum(1 for facts in source_facts.values() if facts["matched"] > 0)
-    need(supplied_sources >= spec["policy"]["minimum_sources"],
-         f"FEATURE_MINIMUM_SOURCES:{supplied_sources}")
+    need(rows_with_minimum / total >= spec["policy"]["minimum_rows_fraction"],
+         f"FEATURE_MINIMUM_SOURCES:{rows_with_minimum / total:.6f}")
     need(any_feature / total >= spec["policy"]["minimum_rows_fraction"],
          f"FEATURE_MINIMUM_ROWS:{any_feature / total:.6f}")
     # Cross-source checks run before the panel is written.

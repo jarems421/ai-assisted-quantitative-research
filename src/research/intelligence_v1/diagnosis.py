@@ -34,7 +34,7 @@ from . import taxonomy as T
 
 SCHEMA = "FAILURE_DIAGNOSIS_V001"
 EVIDENCE = ("RECORDED", "MEASURED", "NONE")
-OPERATIONAL_STATUSES = {"ERROR", "INTERRUPTED", "STAGE_BUDGET", "NOT_RUN", "FAILED"}
+OPERATIONAL_STATUSES = {"ERROR", "INTERRUPTED", "STAGE_BUDGET", "NOT_RUN"}
 SOURCE_REFUSALS = ("SOURCE_", "LICENCE_", "CUSTODY_", "DATASET_NOT_VERIFIED",
                    "RETRIEVAL_")
 MEASUREMENT_REFUSALS = ("PRICE_ADJUSTED", "QUALITY_", "PROVENANCE_", "LEGACY_",
@@ -107,12 +107,14 @@ def _probe(probe):
     if rows is None and isinstance(probe.get("checks"), list):
         rows = probe["checks"]
     need(isinstance(rows, list), "DIAGNOSIS_PROBE_ROWS")
-    failed = [str(row.get("check")) for row in rows
-              if isinstance(row, dict) and str(row.get("status")).upper() == "FAIL"]
-    unknown = [str(row.get("check")) for row in rows
-               if isinstance(row, dict) and str(row.get("status")).upper() == "NOT_COMPUTED"]
-    passed = [str(row.get("check")) for row in rows
-              if isinstance(row, dict) and str(row.get("status")).upper() == "PASS"]
+    failed, unknown, passed = [], [], []
+    for row in rows:
+        need(isinstance(row, dict), "DIAGNOSIS_PROBE_ROW")
+        check = str(row.get("check") or "").strip()
+        need(check, "DIAGNOSIS_PROBE_CHECK")
+        status = str(row.get("status") or "").upper()
+        need(status in ("PASS", "FAIL", "NOT_COMPUTED"), "DIAGNOSIS_PROBE_STATUS")
+        {"FAIL": failed, "NOT_COMPUTED": unknown, "PASS": passed}[status].append(check)
     return {"status": "FAIL" if failed else "PASS" if rows and not unknown else "INCOMPLETE",
             "failed": sorted(set(failed)), "unknown": sorted(set(unknown)),
             "passed": sorted(set(passed)), "rows": len(rows)}
@@ -129,8 +131,15 @@ def _eligibility(record):
     measurement = sorted({item for item in refused
                           if any(item.startswith(prefix)
                                  for prefix in MEASUREMENT_REFUSALS)})
+    # An eligibility refusal always means the intended test did not run. If the
+    # code is not a known source or measurement prefix, it is still a gate that
+    # stopped the test, not evidence about the mechanism.
+    unknown = sorted(set(refused) - set(source) - set(measurement))
+    if status in ("REFUSED", "INELIGIBLE") and not source and not measurement:
+        source = unknown or ["ELIGIBILITY_REFUSED"]
+        unknown = []
     return {"status": status, "refusals": refused, "source": source,
-            "measurement": measurement,
+            "measurement": measurement, "unknown": unknown,
             "refused": status in ("REFUSED", "INELIGIBLE")}
 
 
@@ -210,19 +219,21 @@ def diagnose(record, *, probe=None, eligibility=None, design=None, quality=None)
         T.INSUFFICIENT_STATISTICAL_EVIDENCE, insufficient,
         "power or periods below the declared floor" if power and power["adequate"] is False
         else "the recorded classification is insufficient or not supported"))
-    contradicted = classification == "CONTRADICTED" and not falsifier
+    contradicted = (classification == "CONTRADICTED" and not falsifier
+                    and not (power is not None and power["adequate"] is False))
     candidates.append(_candidate(
         T.DIRECTION_CONTRADICTED, contradicted,
         "the sign is against the declared direction; no falsifier was observed"
-        if contradicted else "the sign was not contradicted, or a falsifier was observed"))
+        if contradicted else "the sign was not contradicted, a falsifier was observed, "
+                            "or power is below the declared floor"))
     falsified = classification == "CONTRADICTED" and falsifier and (
         measurement is not None and measurement["status"] == "PASS") and not data_quality["failed"] \
-        and valid_design is True and not (power is not None and power["adequate"] is False)
+        and valid_design is True and power is not None and power["adequate"] is True
     candidates.append(_candidate(
         T.MECHANISM_FALSIFIED, falsified,
         "falsifier observed under a passing measurement probe, clean quality and a valid design"
-        if falsified else "falsification needs a falsifier, a passing probe, clean quality "
-                          "and a valid design"))
+        if falsified else         "falsification needs a falsifier, a passing probe, clean quality, "
+                          "a valid design and adequate power"))
     stage_label = recorded_label["primary"]
     if stage_label in (T.MODEL_FAILURE, T.SELECTION_OVERFITTING,
                        T.PORTFOLIO_COST_FAILURE, T.ECONOMICALLY_IMMATERIAL):
@@ -248,7 +259,9 @@ def diagnose(record, *, probe=None, eligibility=None, design=None, quality=None)
             why.append("the measurement probe did not pass")
         if data_quality["failed"]:
             why.append("a quality gate failed")
-        if power is not None and power["adequate"] is False:
+        if power is None:
+            why.append("no power or period floor is recorded")
+        elif power["adequate"] is False:
             why.append("power is below the declared floor")
         if valid_design is not True:
             why.append("the design is not recorded as valid")
@@ -272,7 +285,6 @@ def diagnose(record, *, probe=None, eligibility=None, design=None, quality=None)
                 "POSITIVE_NET_PERFORMANCE_AFTER_COSTS") else T.NO_FAILURE_RECORDED
     mechanism = ("MECHANISM_CONTRADICTED_BY_THIS_TEST" if primary == T.MECHANISM_FALSIFIED
                  else "MECHANISM_NOT_CONTRADICTED" if primary == T.NO_FAILURE_RECORDED
-                 or primary == T.DIRECTION_CONTRADICTED
                  else "MECHANISM_NOT_TESTED")
     label = {"primary": primary, "mechanism_status": mechanism,
              "direction_contradicted": primary == T.DIRECTION_CONTRADICTED,
@@ -350,6 +362,13 @@ def verify(value):
         need(value.get("measurement", {}).get("status") == "PASS",
              "DIAGNOSIS_FALSIFIED_WITHOUT_PROBE")
         need(value.get("falsifier_observed") is True, "DIAGNOSIS_FALSIFIED_WITHOUT_FALSIFIER")
+        power = value.get("power")
+        need(isinstance(power, dict) and power.get("adequate") is True,
+             "DIAGNOSIS_FALSIFIED_WITHOUT_POWER")
+        need((value.get("design") or {}).get("valid") is True,
+             "DIAGNOSIS_FALSIFIED_WITHOUT_DESIGN")
+        need((value.get("quality") or {}).get("failed") is not True,
+             "DIAGNOSIS_FALSIFIED_WITH_QUALITY_FAILURE")
     return {"status": "VERIFIED", "primary": value["primary"],
             "mechanism_status": value["mechanism_status"],
             "refused_labels": value.get("refused_labels") or [], "authorises": []}

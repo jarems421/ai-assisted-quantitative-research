@@ -48,7 +48,7 @@ ADAPTERS = {
     },
     "SEC_FSDS_FUNDAMENTALS": {
         "source": "SEC_FINANCIAL_STATEMENT_DATASETS", "version": "001",
-        "required": ("tag", "unit"), "optional": ("forms", "cik"),
+        "required": ("tag", "unit", "qtrs"), "optional": ("forms", "cik", "coreg"),
         "tables": ("fundamentals", "filings"),
         "about": "One quarterly as-filed archive, one tag and one unit.",
     },
@@ -106,6 +106,16 @@ def _accepted_date(value, filed):
     return _iso_date(filed, "FILED")
 
 
+def _next_day(value):
+    """Move a date-only public clock one day forward.
+
+    A filing or release dated D may have become public at any time on D. A
+    decision dated D cannot safely use it, so the conservative public date is
+    D+1. The original date stays in the source table where it is available.
+    """
+    return (date.fromisoformat(value) + timedelta(days=1)).isoformat()
+
+
 def _number(value, where):
     if isinstance(value, str):
         value = value.strip().replace(",", "")
@@ -131,22 +141,6 @@ def _tsv(text):
                             quoting=csv.QUOTE_NONE)
     need(reader.fieldnames, "INGEST_TSV_HEADER")
     return reader.fieldnames, list(reader)
-
-
-def _unique(rows, key, label, refusals):
-    """Refuse two different values on one key. Identical rows collapse."""
-    seen, out = {}, []
-    for row in rows:
-        identity = tuple(row[index] for index in key)
-        if identity in seen:
-            if seen[identity] == row:
-                refusals.append({"code": f"{label}_DUPLICATE_IDENTICAL", "count": 1})
-                continue
-            refusals.append({"code": f"{label}_AMBIGUOUS_VINTAGE", "count": 1})
-            continue
-        seen[identity] = row
-        out.append(row)
-    return out
 
 
 def _table(header, rows):
@@ -198,11 +192,22 @@ def _sec_companyconcept(body, options, receipt):
          "INGEST_SEC_CONCEPT")
     unit = options["unit"]
     need(unit in value["units"], f"INGEST_SEC_UNIT:{unit}")
-    entity = options["entity"]
-    tag = options.get("tag") or value.get("tag")
-    taxonomy = options.get("taxonomy") or value.get("taxonomy")
+    response_cik = str(value.get("cik") or "").strip()
+    need(response_cik.isdigit(), "INGEST_SEC_CIK")
+    canonical = f"CIK{response_cik.zfill(10)}"
+    entity = str(options["entity"]).strip()
+    need(entity in (canonical, response_cik.zfill(10), response_cik),
+         f"INGEST_SEC_ENTITY:{entity}:{canonical}")
+    entity = canonical
+    response_tag = str(value.get("tag") or "").strip()
+    response_taxonomy = str(value.get("taxonomy") or "").strip()
+    tag = str(options.get("tag") or response_tag).strip()
+    taxonomy = str(options.get("taxonomy") or response_taxonomy).strip()
     need(isinstance(tag, str) and tag, "INGEST_SEC_TAG")
     need(isinstance(taxonomy, str) and taxonomy, "INGEST_SEC_TAXONOMY")
+    need(not response_tag or tag == response_tag, "INGEST_SEC_TAG_MISMATCH")
+    need(not response_taxonomy or taxonomy == response_taxonomy,
+         "INGEST_SEC_TAXONOMY_MISMATCH")
     forms = set(options.get("forms") or [])
     refusals, rows, seen = [], [], {}
     for fact in value["units"][unit]:
@@ -214,7 +219,7 @@ def _sec_companyconcept(body, options, receipt):
             continue
         try:
             period_end = _iso_date(fact["end"], "SEC_END")
-            published = _iso_date(fact["filed"], "SEC_FILED")
+            published = _next_day(_iso_date(fact["filed"], "SEC_FILED"))
             number = _number(fact.get("val"), "SEC_VALUE")
         except LabError:
             refusals.append({"code": "SEC_FACT_MALFORMED", "count": 1})
@@ -238,15 +243,17 @@ def _sec_companyconcept(body, options, receipt):
                    if sum(1 for row in rows if row[1] == period) > 1)
     return {"tables": {"fundamentals": _table(
                 ["entity", "period_end", "published_at", "vintage", "value"], rows)},
-            "facts": {"entity": entity, "taxonomy": taxonomy, "tag": tag, "unit": unit,
+            "facts": {"entity": entity, "cik": response_cik, "taxonomy": taxonomy,
+                      "tag": tag, "unit": unit,
                       "facts_read": len(value["units"][unit]), "rows": len(rows),
                       "periods": len(periods), "restated_periods": restated,
+                      "published_clock": "NEXT_DAY_AFTER_FILED",
                       "first_published": min(row[2] for row in rows),
                       "last_published": max(row[2] for row in rows)},
             "refusals": refusals,
             "limitations": [
                 "Only facts present in this concept response are available.",
-                "The publication clock is the filing date, not an intraday acceptance time.",
+                "The filing date is date-only; the public clock is moved to the next day to avoid same-day look-ahead.",
                 "A current taxonomy response may omit a value removed by a later amendment.",
             ]}
 
@@ -274,8 +281,11 @@ def _sec_fsds(body, options, receipt):
         num_header, nums = _tsv(_decode("num", archive.read(_zip_member(archive, "num.txt"))))
     need({"adsh", "cik", "form", "period", "filed", "accepted"} <= set(sub_header),
          "INGEST_FSDS_SUB_COLUMNS")
-    need({"adsh", "tag", "ddate", "uom", "value"} <= set(num_header),
+    need({"adsh", "tag", "ddate", "qtrs", "uom", "value"} <= set(num_header),
          "INGEST_FSDS_NUM_COLUMNS")
+    qtrs = options["qtrs"]
+    need(type(qtrs) is int and qtrs in (0, 1, 4), "INGEST_FSDS_QTRS")
+    coreg = str(options.get("coreg") or "").strip()
     forms = set(options.get("forms") or ["10-K", "10-Q", "10-K/A", "10-Q/A"])
     ciks = {str(item).zfill(10) for item in options.get("cik") or []}
     filings = {}
@@ -304,6 +314,15 @@ def _sec_fsds(body, options, receipt):
             continue
         if str(row.get("uom") or "").strip() != unit:
             continue
+        if str(row.get("coreg") or "").strip() != coreg:
+            continue
+        try:
+            row_qtrs = int(str(row.get("qtrs") or "").strip())
+        except ValueError:
+            refusals.append({"code": "FSDS_ROW_QTRS", "count": 1})
+            continue
+        if row_qtrs != qtrs:
+            continue
         adsh = str(row.get("adsh") or "").strip()
         filing = filings.get(adsh)
         if filing is None or not str(row.get("value") or "").strip():
@@ -314,7 +333,7 @@ def _sec_fsds(body, options, receipt):
         except LabError:
             refusals.append({"code": "FSDS_ROW_MALFORMED", "count": 1})
             continue
-        published = filing["accepted"] or filing["filed"]
+        published = _next_day(filing["accepted"] or filing["filed"])
         key = (filing["entity"], period_end, published)
         out = [filing["entity"], period_end, published, adsh[:80], f"{number:.12g}"]
         if key in seen:
@@ -336,8 +355,9 @@ def _sec_fsds(body, options, receipt):
                 "filings": _table(
                     ["entity", "accession", "form", "period_end", "filed",
                      "accepted"], filing_rows)},
-            "facts": {"tag": tag, "unit": unit, "filings_in_scope": len(filings),
-                      "rows": len(rows),
+            "facts": {"tag": tag, "unit": unit, "qtrs": qtrs, "coreg": coreg,
+                      "filings_in_scope": len(filings), "rows": len(rows),
+                      "published_clock": "NEXT_DAY_AFTER_ACCEPTANCE",
                       "periods": len({row[1] for row in rows}),
                       "entities": len({row[0] for row in rows}),
                       "restated_periods": sum(
@@ -349,7 +369,8 @@ def _sec_fsds(body, options, receipt):
                 "Face statements only; notes and segment detail are a separate product.",
                 "A quarterly archive holds only the filings filed in that quarter.",
                 "Tags vary by filer; the SEC does not normalise line items.",
-                "The acceptance date is the public clock; the acceptance time is not kept.",
+                "The acceptance date is date-only; the public clock is moved to the next day to avoid same-day look-ahead.",
+                "Only the declared qtrs and coreg rows are used; a consolidated annual flow is not mixed with a quarterly flow.",
             ]}
 
 
@@ -377,7 +398,13 @@ def _sec_submissions(body, options, receipt):
             "reportDate", "primaryDocument")
     lengths = {key: len(recent[key]) for key in keys if isinstance(recent.get(key), list)}
     need(len(set(lengths.values())) == 1, "INGEST_SEC_RECENT_COLUMNS")
-    entity = options["entity"]
+    response_cik = str(value.get("cik") or "").strip()
+    need(response_cik.isdigit(), "INGEST_SEC_CIK")
+    canonical = f"CIK{response_cik.zfill(10)}"
+    entity = str(options["entity"]).strip()
+    need(entity in (canonical, response_cik.zfill(10), response_cik),
+         f"INGEST_SEC_ENTITY:{entity}:{canonical}")
+    entity = canonical
     forms = set(options.get("forms") or [])
     refusals, rows, seen = [], [], set()
     for index in range(next(iter(lengths.values()), 0)):
@@ -528,7 +555,7 @@ def _fred(body, options, receipt):
             continue
         realtime = str(item.get("realtime_start") or "").strip()
         if realtime:
-            available = _iso_date(realtime, "FRED_REALTIME")
+            available = _next_day(_iso_date(realtime, "FRED_REALTIME"))
         else:
             available = (date.fromisoformat(day) + timedelta(days=lag)).isoformat()
         if day in seen:
@@ -541,7 +568,7 @@ def _fred(body, options, receipt):
     return {"tables": {"features": _table(
                 ["date", "entity", "series", "value", "available_at"], rows)},
             "facts": {"series_id": series_id, "entity": entity, "rows": len(rows),
-                      "publication_lag_days": lag,
+                      "publication_lag_days": lag, "clock_adjustment_days": 1,
                       "vintage_clock": bool(any(item.get("realtime_start")
                                                 for item in observations))},
             "refusals": refusals,
@@ -549,6 +576,7 @@ def _fred(body, options, receipt):
                 "Without an ALFRED realtime parameter the values are latest-vintage, not point-in-time.",
                 "FRED terms restrict caching and archiving; the retained body needs an owner decision.",
                 "The publication lag is a declared assumption when no realtime date is present.",
+                "A realtime date is moved to the next day to avoid same-day look-ahead.",
             ]}
 
 

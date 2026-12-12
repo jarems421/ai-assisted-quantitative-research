@@ -109,7 +109,8 @@ class CompanyConceptTests(Base):
         self.assertEqual(len(rows), 3)
         self.assertEqual(manifest["facts"]["restated_periods"], 1)
         self.assertEqual(rows[0][1], "2022-12-31")
-        self.assertEqual(rows[-1][2], "2024-03-01")
+        self.assertEqual(rows[-1][2], "2024-03-02")
+        self.assertEqual(manifest["facts"]["published_clock"], "NEXT_DAY_AFTER_FILED")
 
     def test_conflicting_duplicate_is_refused_not_used(self):
         body = companyconcept({"USD": [
@@ -117,7 +118,8 @@ class CompanyConceptTests(Base):
             {"end": "2023-12-31", "val": 1001, "accn": "a2", "filed": "2024-02-01"},
         ]})
         manifest, _ = I.derive(self.sec_receipt(body), "SEC_COMPANYCONCEPT_FUNDAMENTALS",
-                               self.root / "two", options={"entity": "E", "unit": "USD"})
+                               self.root / "two", options={"entity": "CIK0000000001",
+                                                           "unit": "USD"})
         codes = [row["code"] for row in manifest["refusals"]]
         self.assertIn("SEC_AMBIGUOUS_VINTAGE", codes)
         self.assertEqual(manifest["facts"]["rows"], 1)
@@ -146,7 +148,7 @@ class CompanyConceptTests(Base):
         manifest, path = I.derive(self.sec_receipt(companyconcept({"USD": [
             {"end": "2023-12-31", "val": 1, "accn": "a", "filed": "2024-01-01"},
         ]})), "SEC_COMPANYCONCEPT_FUNDAMENTALS", self.root / "six",
-            options={"entity": "E", "unit": "USD"})
+            options={"entity": "CIK0000000001", "unit": "USD"})
         table = I.table_path(path, "fundamentals")
         table.write_text("entity,period_end,published_at,vintage,value\nE,2023-12-31,2024-01-01,a,2\n",
                          encoding="utf-8")
@@ -159,15 +161,17 @@ class FsdsTests(Base):
         receipt = self.receipt("SEC_FINANCIAL_STATEMENT_DATASETS",
                                A.sec_financial_statement_url(2024, 1), fsds_zip())
         manifest, path = I.derive(receipt, "SEC_FSDS_FUNDAMENTALS", self.root / "q1",
-                                  options={"tag": "Revenues", "unit": "USD"})
+                                  options={"tag": "Revenues", "unit": "USD", "qtrs": 4})
         self.assertEqual(I.verify(path)["status"], "VERIFIED")
         _, fundamentals = self.rows(path, "fundamentals")
-        self.assertEqual(len(fundamentals), 2)
-        self.assertEqual(fundamentals[0][2], "2024-03-01")
-        self.assertEqual(fundamentals[1][2], "2024-05-01")
+        self.assertEqual(len(fundamentals), 1)
+        self.assertEqual(fundamentals[0][2], "2024-03-02")
+        self.assertEqual(manifest["facts"]["qtrs"], 4)
+        self.assertEqual(manifest["facts"]["published_clock"],
+                         "NEXT_DAY_AFTER_ACCEPTANCE")
         _, filings = self.rows(path, "filings")
         self.assertEqual(len(filings), 2)
-        self.assertEqual(manifest["facts"]["entities"], 2)
+        self.assertEqual(manifest["facts"]["entities"], 1)
 
     def test_no_matching_tag_is_a_refusal(self):
         receipt = self.receipt("SEC_FINANCIAL_STATEMENT_DATASETS",
@@ -175,7 +179,7 @@ class FsdsTests(Base):
                                fsds_zip(tag="Other"), name="no-tag")
         with self.assertRaisesRegex(LabError, "INGEST_NO_ROWS"):
             I.derive(receipt, "SEC_FSDS_FUNDAMENTALS", self.root / "none",
-                     options={"tag": "Revenues", "unit": "USD"})
+                     options={"tag": "Revenues", "unit": "USD", "qtrs": 4})
 
 
 class AlphaTests(Base):
@@ -217,7 +221,7 @@ class FredTests(Base):
         header, rows = self.rows(path, "features")
         self.assertEqual(header, ["date", "entity", "series", "value", "available_at"])
         self.assertEqual(len(rows), 2)
-        self.assertEqual(rows[0][4], "2024-01-05")
+        self.assertEqual(rows[0][4], "2024-01-06")
         self.assertEqual(rows[1][4], "2024-01-04")
         self.assertTrue(manifest["facts"]["vintage_clock"])
 
@@ -233,6 +237,7 @@ class FredTests(Base):
         _, rows = self.rows(path, "features")
         self.assertEqual(rows[0][4], "2024-01-04")
         self.assertFalse(manifest["facts"]["vintage_clock"])
+        self.assertEqual(manifest["facts"]["clock_adjustment_days"], 1)
 
 
 class AdapterShapeTests(unittest.TestCase):

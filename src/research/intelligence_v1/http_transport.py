@@ -46,6 +46,11 @@ DEFAULT_ENDPOINTS = {
     "OPENAI_RESPONSES": "https://api.openai.com/v1/responses",
     "OPENAI_CHAT": "https://api.openai.com/v1/chat/completions",
 }
+ALLOWED_HOSTS = {
+    "ANTHROPIC_MESSAGES": {"api.anthropic.com"},
+    "OPENAI_RESPONSES": {"api.openai.com"},
+    "OPENAI_CHAT": {"api.openai.com"},
+}
 SUPPORTED = ("ANTHROPIC_MESSAGES", "OPENAI_RESPONSES")
 WIRE = ("ANTHROPIC_MESSAGES", "OPENAI_RESPONSES", "OPENAI_CHAT")
 
@@ -71,6 +76,7 @@ def endpoint(adapter, value=None, *, openai_mode="responses"):
     need(not parts.fragment, "TRANSPORT_ENDPOINT_FRAGMENT")
     host = parts.hostname.lower()
     need(host not in {"localhost", "127.0.0.1", "::1"}, "TRANSPORT_HOST_PRIVATE")
+    need(host in ALLOWED_HOSTS[adapter], f"TRANSPORT_ENDPOINT_HOST:{host}")
     try:
         address = ipaddress.ip_address(host)
     except ValueError:

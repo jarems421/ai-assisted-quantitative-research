@@ -215,7 +215,9 @@ def fetch(source_id, url, out_dir, *, opener=None, timeout_s=120, max_bytes=MAX_
                     part = response.read(64 * 1024)
                 except Exception as error:  # a truncated body is a refusal, not a partial panel
                     failure = "BODY_READ_FAILED"
-                    raise LabError(f"ACQUISITION_BODY_READ:{type(error).__name__}") from error
+                    reason = type(error).__name__
+                    body = b""
+                    break
                 if not part:
                     break
                 size += len(part)
@@ -225,6 +227,9 @@ def fetch(source_id, url, out_dir, *, opener=None, timeout_s=120, max_bytes=MAX_
                     break
                 chunks.append(part)
             body = b"".join(chunks)
+            if failure is None and not body:
+                failure = "EMPTY_BODY"
+                reason = "a 200 response contained no bytes"
     except HTTPError as error:
         status, reason = int(error.code), str(error.reason)[:200]
         failure = f"HTTP_{status}"
@@ -280,9 +285,12 @@ def verify(receipt_path):
     S.require(receipt.get("source_id"))
     need(receipt.get("outcome") == "RECEIVED", "ACQUISITION_NOT_RECEIVED")
     need(isinstance(receipt.get("url"), str), "ACQUISITION_URL")
-    need(REDACTED not in receipt["url"].lower() or receipt.get("credential_sent") is not True
-         or "REDACTED" in receipt["url"], "ACQUISITION_URL")
-    body = receipt_path.parent / str(receipt.get("body") or "")
+    _check(receipt["source_id"], receipt["url"])
+    need(receipt.get("host") == urlsplit(receipt["url"]).hostname,
+         "ACQUISITION_HOST_MISMATCH")
+    name = str(receipt.get("body") or "")
+    need(name and Path(name).name == name, "ACQUISITION_BODY_PATH")
+    body = receipt_path.parent / name
     need(body.is_file(), "ACQUISITION_BODY_MISSING")
     raw = body.read_bytes()
     need(len(raw) == receipt.get("bytes"), "ACQUISITION_BYTES_MISMATCH")

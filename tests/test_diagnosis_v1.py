@@ -110,6 +110,39 @@ class DiagnosisTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "DIAGNOSIS_FALSIFIED_WITHOUT_PROBE"):
             DIAG.verify(value)
 
+    def test_falsification_needs_recorded_power(self):
+        record = {"stage": "CRUCIBLE", "status": "COMPLETE",
+                  "classification": "CONTRADICTED", "falsifier_observed": True}
+        value = DIAG.diagnose(record, probe=probe(), design={"valid": True})
+        self.assertNotEqual(value["primary"], T.MECHANISM_FALSIFIED)
+        self.assertTrue(any("power" in row["reason"]
+                            for row in value["refused_labels"]))
+
+    def test_low_power_contradiction_is_insufficient(self):
+        value = DIAG.diagnose(record("CONTRADICTED", achieved=0.1, target=0.8),
+                              probe=probe(), design={"valid": True})
+        self.assertEqual(value["primary"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
+
+    def test_malformed_probe_row_is_refused(self):
+        with self.assertRaisesRegex(Exception, "DIAGNOSIS_PROBE"):
+            DIAG.diagnose(record("NOT_SUPPORTED"), probe={"rows": ["garbage"]})
+
+    def test_unknown_eligibility_refusal_is_not_a_measurement_failure(self):
+        value = DIAG.diagnose(
+            record("NOT_SUPPORTED"),
+            eligibility={"status": "REFUSED",
+                         "refusals": ["FIXTURE_NOT_ELIGIBLE:PUBLIC"]})
+        self.assertEqual(value["primary"], T.SOURCE_UNAVAILABLE)
+        self.assertEqual(value["measurement"]["status"] if value["measurement"] else None, None)
+
+    def test_verify_refuses_a_falsification_without_a_valid_design(self):
+        value = DIAG.diagnose(record("CONTRADICTED", falsifier=True),
+                              probe=probe(), design={"valid": False})
+        value["primary"] = T.MECHANISM_FALSIFIED
+        value["falsifier_observed"] = True
+        with self.assertRaisesRegex(Exception, "DIAGNOSIS_FALSIFIED_WITHOUT_DESIGN"):
+            DIAG.verify(value)
+
     def test_measurement_validity_maps_observed_checks(self):
         validity = DIAG.measurement_validity(probe(failed=["UNIT_MISMATCH"]))
         self.assertEqual(validity["meaning_and_units"], "FAIL")

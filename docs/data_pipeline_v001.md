@@ -79,8 +79,8 @@ python -m src.research.lab_v1 acquire --source SEC_EDGAR_API \
 - a secret in the query unless `--secret-query` names it and the value comes
   from `--credential-env`.
 
-It then refuses a redirect rather than following it, reads at most the declared
-byte ceiling, and writes:
+It then refuses a redirect rather than following it, refuses a 200 response with
+no bytes, reads at most the declared byte ceiling, and writes:
 
 ```text
 data/raw/aapl_ap/
@@ -108,17 +108,26 @@ options or changed output.
 
 | Adapter | Input | Tables | Clock |
 | --- | --- | --- | --- |
-| `SEC_COMPANYCONCEPT_FUNDAMENTALS` | one XBRL concept JSON | `fundamentals` | `filed` date per fact; restatements are separate vintages |
-| `SEC_FSDS_FUNDAMENTALS` | one quarterly FSDS ZIP | `fundamentals`, `filings` | quarterly archive plus `accepted` timestamp |
+| `SEC_COMPANYCONCEPT_FUNDAMENTALS` | one XBRL concept JSON | `fundamentals` | `filed` date + 1 day; restatements are separate vintages |
+| `SEC_FSDS_FUNDAMENTALS` | one quarterly FSDS ZIP | `fundamentals`, `filings` | `accepted` date + 1 day, with declared `qtrs` and `coreg` filters |
 | `SEC_SUBMISSIONS_FILINGS` | one submissions JSON | `filings` | `filingDate` and `acceptanceDateTime` |
 | `ALPHA_VANTAGE_DAILY` | one daily adjusted JSON | `prices`, `corporate_actions`, `distributions`, `security_master` | retrieval date; raw close plus split/dividend events |
-| `FRED_SERIES` | one observations JSON | `features` | declared publication lag or ALFRED realtime |
+| `FRED_SERIES` | one observations JSON | `features` | declared publication lag or ALFRED realtime + 1 day |
 
-`SEC_COMPANYCONCEPT_FUNDAMENTALS` requires `entity` and `unit`; optional
-`tag`, `taxonomy` and `forms` narrow the facts. `SEC_FSDS_FUNDAMENTALS` requires
-`tag` and `unit`; optional `forms` and `cik` narrow the archive. `FRED_SERIES`
-requires `series_id`; optional `publication_lag_days` declares a lag when the
-response is not ALFRED realtime.
+A date-only public clock is moved one day forward. A filing dated D may have
+become public at any time on D, so a decision dated D cannot safely use it. The
+manifest records `NEXT_DAY_AFTER_FILED`, `NEXT_DAY_AFTER_ACCEPTANCE` or
+`clock_adjustment_days: 1`. The original date remains in the filings table where
+it is available.
+
+`SEC_COMPANYCONCEPT_FUNDAMENTALS` requires `entity` and `unit`; the entity must
+be the response CIK (`CIK0000320193` or `320193`) and a supplied `tag` or
+`taxonomy` must match the response. Optional `forms` narrows the facts.
+`SEC_FSDS_FUNDAMENTALS` requires `tag`, `unit` and `qtrs` (`0`, `1` or `4`);
+optional `coreg`, `forms` and `cik` narrow the archive. The `coreg` filter is
+empty by default, so a co-registrant value is not silently treated as the
+consolidated value. `FRED_SERIES` requires `series_id`; optional
+`publication_lag_days` declares a lag when the response is not ALFRED realtime.
 
 The Alpha Vantage adapter deliberately labels the result:
 
@@ -170,9 +179,14 @@ Rules the builder enforces:
   missing, not guessed.
 - **Missingness.** A missing value is an empty field with an empty `__at`
   companion. Every source reports matched, missing, future-excluded and refused
-  rows and its coverage.
-- **Coverage.** A required source below `minimum_coverage` refuses the build.
-  The panel also enforces `minimum_sources` and `minimum_rows_fraction`.
+  rows, its any-feature coverage and its per-feature coverage.
+- **Coverage.** A required source refuses the build if any one of its features
+  is below `minimum_coverage`. `minimum_sources` is row-wise: a row must have
+  at least that many sources to count. `minimum_rows_fraction` applies to both
+  the any-feature and the row-wise counts.
+- **Malformed rows.** `policy.maximum_refused_fraction` (default `0`) bounds the
+  share of source rows that failed parsing. A corrupt tail is refused, not
+  silently dropped.
 - **Cross-checks.** Two features can be compared with a relative tolerance and
   a maximum mismatch fraction. A computed mismatch above the maximum refuses
   the build; an uncomputed check is recorded as `NOT_COMPUTED`, not passed.
@@ -180,7 +194,8 @@ Rules the builder enforces:
   licence, universe, quality report and point-in-time policy. `feature-verify`
   re-derives and compares every inherited field, so a derived panel cannot
   relabel a synthetic base as public.
-- **Columns.** The manifest's `columns` map includes every new feature name, so a
+- **Columns.** The manifest's `columns` map includes every new feature name and
+  refuses a collision with a base name or a `feature__at` companion, so a
   campaign can check that a predictor and outcome exist.
 - **Slices.** `dataset.slice-panel` dispatches to the feature slicer; a slice
   verifies against its parent and carries no independent quality claim.
@@ -337,13 +352,17 @@ python -m src.research.workstation --root .research/forgehall --port 8765
 ```
 
 1. Open the workstation and set the provider adapter, model, reasoning and
-   credential **variable name**. The key stays in the engine process.
+   credential **variable name**. The key stays in the engine process. A custom
+   endpoint is allowed only on that vendor's host (`api.anthropic.com` or
+   `api.openai.com`); a public look-alike host is refused.
 2. Register the verified manifest at `data/populations/us/manifest.json`.
 3. Run a live Scout with the approved call ceiling.
 4. Review the cards. The Scout's output is a proposal, not a result.
 5. Choose a dataset, confirm or replace the suggested folds, and build the
-   campaign. `create_build` writes the plan and refuses an unknown feature, a
-   fold outside the verified range or a plan that `campaign.check` refuses.
+   campaign. `create_build` writes the plan, writes the exact review into the
+   build as `review.json`, and refuses an unknown feature, a fold outside the
+   verified range or a plan that `campaign.check` refuses. `check_build` and
+   `seal_build` re-read that bound review.
 6. Run the campaign through the existing `run` path. The same stage specs,
    reservation, ledger and confirmation rules apply.
 
@@ -368,6 +387,9 @@ feature selection, population tuning or repeated looks.
   search for a policy or optimise a cutoff.
 - The diagnosis layer classifies what the record proves. It does not create a
   falsification to make an adaptive path run.
+- No execution, order, capital or market route was added. A custom provider
+  gateway is refused unless its host is a vendor host; an owner who needs a
+  gateway must add the host deliberately, not through the settings page.
 - The separate empirical-evaluation programme owns the research questions,
   comparisons and evidence requirements. This branch supplies the infrastructure
   it needs and does not pre-empt its findings.
@@ -381,5 +403,8 @@ Forge Hall provider/dataset path. The tests use synthetic bodies, fake openers
 and temporary directories. They do not prove a provider's schema or a licence.
 
 `tests/offline_inventory.json` registers the new suites under the restricted
-`additional` runner. The full inventory check and the public documentation check
-must pass before the branch is proposed for review.
+`additional` runner. The five reviewed modules pass that guard (84 tests, zero
+forbidden operations) and the public documentation check passes. The full
+additional suite is not clean in this environment because unrelated modules read
+system package metadata; that existing runner limit is recorded in the
+acceptance report rather than hidden.

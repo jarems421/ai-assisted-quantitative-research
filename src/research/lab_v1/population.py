@@ -255,9 +255,8 @@ def _render(spec):
                         continue
                     facts["missing_excluded"] += 1
                     facts["excluded"] += 1
-                    if keep:
-                        keep, first_failure = False, index
-                    continue
+                    keep, first_failure = False, index
+                    break
             verdict = _matches(rule, row, day)
             if verdict is None:
                 if rule.get("on_missing") == "KEEP":
@@ -269,8 +268,8 @@ def _render(spec):
                 facts["passed"] += 1
                 continue
             facts["excluded"] += 1
-            if keep:
-                keep, first_failure = False, index
+            keep, first_failure = False, index
+            break
         if keep:
             if (row[date_column], entity) in protected_keys:
                 raise LabError("POPULATION_CONFIRMATION_OVERLAP")

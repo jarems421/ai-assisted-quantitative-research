@@ -164,7 +164,8 @@ class LiveWorkstationTests(unittest.TestCase):
     def test_endpoint_refuses_plain_http_and_private_hosts(self):
         for value in ("http://api.anthropic.com/v1/messages",
                       "https://127.0.0.1/v1/messages",
-                      "https://user:pass@api.anthropic.com/v1/messages"):
+                      "https://user:pass@api.anthropic.com/v1/messages",
+                      "https://evil.example/v1/messages"):
             with self.assertRaises(ValueError):
                 endpoint("ANTHROPIC_MESSAGES", value)
 
@@ -289,6 +290,14 @@ class LiveWorkstationTests(unittest.TestCase):
         self.assertEqual(build["dataset_sha256"], item["sha256"])
         self.assertEqual(build["synthetic"], item["fixture"] == "SYNTHETIC")
         self.assertEqual(len(build["experiments"]), 2)
+        checked = self.store.check_build(build["build_id"])
+        self.assertEqual(checked["status"], "READY")
+        bound = self.root / "builds" / build["build_id"] / "review.json"
+        self.assertTrue(bound.is_file())
+        self.assertEqual(json.loads(bound.read_text(encoding="utf-8"))["review_sha256"],
+                         build["scout"]["review_sha256"])
+        # seal_build calls this same check before it starts the conductor; the
+        # subprocess itself is covered by the workstation process suite.
         campaign = json.loads((self.root / "builds" / build["build_id"]
                                / "campaign.json").read_text(encoding="utf-8"))
         self.assertEqual(campaign["fixture"], item["fixture"])
