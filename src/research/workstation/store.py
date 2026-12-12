@@ -342,7 +342,8 @@ class Store:
                         folds, max_stage_runs)
                 else:
                     if not review:
-                        LAB_DEMO.demo(build_dir, experiments=EXPERIMENTS, execute=False)
+                        LAB_DEMO.demo(build_dir, experiments=EXPERIMENTS, execute=False,
+                                      incremental=True)
                         shutil.rmtree(build_dir / "programme")
                     P.create(build_dir / "programme",
                              programme_id=objective["objective_id"],

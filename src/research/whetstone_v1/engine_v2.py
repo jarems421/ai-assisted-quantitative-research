@@ -302,6 +302,46 @@ def _significance(metrics, spec):
             and (metrics["mean_rank_ic"] or 0) > 0)
 
 
+def _paired_difference(ic_model, ic_baseline):
+    """Paired model-minus-baseline IC on the same decision dates.
+
+    The primary test asks whether the model's IC is positive. This asks whether
+    its advantage over the strongest baseline is itself supported. A constant
+    baseline has no cross-sectional IC, so the model IC against zero is the
+    honest paired series for it.
+    """
+    left = {item["date"]: item["ic"] for item in ic_model}
+    right = {item["date"]: item["ic"] for item in ic_baseline}
+    dates = sorted(set(left) & set(right))
+    # A baseline with no cross-sectional IC on these dates cannot supply a
+    # paired incremental comparison. Model IC against zero is the primary test,
+    # not evidence that the model beats a baseline.
+    if len(dates) < max(2, len(left) // 2):
+        return {"periods": len(dates), "mean": None, "p_value": None,
+                "resolution": "UNRESOLVED_INSUFFICIENT_PERIODS",
+                "basis": "NO_SHARED_CROSS_SECTIONAL_BASELINE",
+                "significant": False}
+    diffs = [left[when] - right[when] for when in dates]
+    if len(diffs) < 2:
+        return {"periods": len(diffs), "mean": None, "p_value": None,
+                "resolution": "UNRESOLVED_INSUFFICIENT_PERIODS", "basis": "PAIRED_SAME_DATES",
+                "significant": False}
+    mean = float(np.mean(diffs))
+    result = {"periods": len(diffs), "mean": mean, "basis": "PAIRED_SAME_DATES",
+              "method": "EWC", "p_value": None,
+              "resolution": "UNRESOLVED_INSUFFICIENT_PERIODS"}
+    if len(diffs) >= 24:
+        from src.research.lab_v1 import inference_v2 as I2
+        try:
+            value = I2.classify(diffs, declared_minimum_effect=0.0, overlap=0)
+        except ValueError:
+            return result
+        result.update({"p_value": value["p_value"], "resolution": value["resolution"],
+                       "significant": bool(value["significant"]),
+                       "se": value.get("se"), "method": "EWC"})
+    return result
+
+
 def _classify(metrics):
     if metrics["ic_periods"] < MINIMUM_TEST_DATES:
         return "UNRESOLVED_INSUFFICIENT_PERIODS"
@@ -312,6 +352,15 @@ def _classify(metrics):
     if metrics.get("ic_ewc_resolution") == "UNRESOLVED_HIGH_PERSISTENCE":
         return "UNRESOLVED_HIGH_PERSISTENCE"
     if not metrics["ic_inference_significant"]:
+        return "NO_INCREMENTAL_SKILL"
+    paired = metrics.get("paired_ic_difference") or {}
+    if paired.get("basis") != "PAIRED_SAME_DATES":
+        return "UNRESOLVED_INSUFFICIENT_PERIODS"
+    if paired.get("resolution") == "UNRESOLVED_HIGH_PERSISTENCE":
+        return "UNRESOLVED_HIGH_PERSISTENCE"
+    if paired.get("resolution") == "UNRESOLVED_INSUFFICIENT_PERIODS":
+        return "UNRESOLVED_INSUFFICIENT_PERIODS"
+    if paired.get("resolution") != "SUPPORTED_ASSOCIATION" or paired.get("significant") is not True:
         return "NO_INCREMENTAL_SKILL"
     if (metrics["mean_rank_ic"] is not None
             and metrics["mean_rank_ic"] >= metrics["minimum_ic"]
@@ -439,14 +488,32 @@ def evaluate(spec, dataset):
         fold["baseline"] = best
         fold["baseline_rmse"] = float(np.sqrt(np.mean((targets - preds[best]) ** 2)))
         fold["periods"] = fold["test_dates"]
-    ic = E._period_ic(pooled_rows, pred.tolist())
-    all_ic_periods = len(ic)
-    stride = horizon if (spec["metrics"].get("ic_inference") or {}).get("method") == "EWC" else 1
+    raw_ic = E._period_ic(pooled_rows, pred.tolist())
+    all_ic_periods = len(raw_ic)
+    raw_baseline_ic = {kind: E._period_ic(pooled_rows,
+                                          np.asarray(pooled_baseline[kind], dtype=float).tolist())
+                       for kind in baselines}
+    method = (spec["metrics"].get("ic_inference") or {}).get("method")
+    stride = horizon if method == "EWC" else 1
+    grid = sorted({r.when.isoformat() for r in pooled_rows})
     # Anchor once across folds, before excluding undefined cross-sections.
     if stride > 1:
-        grid = sorted({r.when.isoformat() for r in pooled_rows})
         scheduled = set(grid[::stride])
-        ic = [item for item in ic if item["date"] in scheduled]
+        ic = [item for item in raw_ic if item["date"] in scheduled]
+        baseline_ic = {kind: [item for item in values if item["date"] in scheduled]
+                       for kind, values in raw_baseline_ic.items()}
+    else:
+        ic, baseline_ic = raw_ic, raw_baseline_ic
+    # The paired EWC test must not reuse overlapping target windows. When the
+    # primary method already spaced the dates, reuse that series. When it did
+    # not (HAC or bootstrap), space the paired series here by the horizon.
+    paired_ic, paired_baseline = ic, baseline_ic[best]
+    if horizon > 1 and stride == 1:
+        paired_scheduled = set(grid[::horizon])
+        paired_ic = [item for item in raw_ic if item["date"] in paired_scheduled]
+        paired_baseline = [item for item in raw_baseline_ic[best]
+                           if item["date"] in paired_scheduled]
+    paired = _paired_difference(paired_ic, paired_baseline)
     ics = np.asarray([x["ic"] for x in ic], dtype=float)
     mean_ic = float(np.mean(ics)) if len(ics) else None
     sd_ic = float(np.std(ics, ddof=1)) if len(ics) > 1 else None
@@ -489,7 +556,15 @@ def evaluate(spec, dataset):
         "rmse": math.sqrt(mse), "baseline": best,
         "baseline_rmse": baseline_rows[best]["rmse"],
         "skill_vs_baseline": (1 - mse / best_mse) if best_mse > 0 else None,
+        "skill_basis_paired": "MODEL_MINUS_BASELINE_IC_SAME_DATES",
+        "paired_ic_difference": paired,
+        "paired_ic_difference_mean": paired.get("mean"),
+        "paired_ic_difference_p": paired.get("p_value"),
+        "paired_ic_difference_periods": paired.get("periods"),
+        "paired_ic_difference_significant": paired.get("significant"),
+        "paired_ic_difference_resolution": paired.get("resolution"),
         "baselines": baseline_rows,
+        "target_basis": "OBSERVATION_CLOSE_TO_CLOSE",
         "minimum_ic": spec["metrics"]["minimum_ic"],
         "minimum_skill": spec["metrics"]["minimum_skill"],
         "ic_inference": inference["method"] if inference else "IID",

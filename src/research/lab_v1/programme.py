@@ -447,7 +447,8 @@ def record_confirmation(root, run_id, status, basis=None):
     # WP-04 adds the exploratory pass and the underpowered outcome. They are
     # distinct outcomes: an exploratory pass is not a confirmatory result, and
     # an underpowered test is not a rejection. Old rows stay valid.
-    need(status in {"CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED", "UNDERPOWERED",
+    need(status in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
+                    "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED", "UNDERPOWERED",
                     "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"},
          "PROGRAMME_CONFIRMATION_STATUS")
     state = load(root)

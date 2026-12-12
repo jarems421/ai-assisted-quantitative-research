@@ -325,8 +325,15 @@ def confirmation_record(context, experiment, confirmation):
         # An exploratory pass is an association at the exploratory grade. It is
         # not a confirmatory result and it does not close a mechanism.
         outcome, failure = "SUPPORTED", None
+    elif status == "SUPPORTED_BELOW_DECLARED_EFFECT":
+        # The predictive test passed, but the estimate is smaller than the
+        # declared minimum effect. It is not a confirmed effect of that size.
+        outcome, failure = "SUPPORTED", None
     elif status == "UNDERPOWERED":
         outcome, failure = "UNRESOLVED", "INSUFFICIENT_STATISTICAL_EVIDENCE"
+    elif status == "NOT_COMPUTED":
+        # No usable estimate is unresolved, not an operational crash.
+        outcome, failure = "UNRESOLVED", "NO_USABLE_ESTIMATE"
     elif status == "REJECTED":
         outcome, failure = "REJECTED", "INSUFFICIENT_STATISTICAL_EVIDENCE"
     else:

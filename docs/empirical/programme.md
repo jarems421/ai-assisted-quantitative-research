@@ -4,7 +4,15 @@ The first real campaign should establish whether the system can produce decision
 
 Use this as the development reference. Start with the [first-run worksheet](first_run.md), then choose a comparison from the [study designs](studies.md). These are research proposals. Existing owner decisions, [pilot V003](../pilot_10_experiment_v001.md), protected data, review, budget and access rules still govern. No new data, model call, experiment, human rating, approval or implementation is implied.
 
-**2026-12-12 · baseline [53c2668](https://github.com/jarems421/ai-assisted-quantitative-research/tree/53c2668)**
+**2026-12-12 · current scientific phase.** Phase A of the scientific
+correctness programme is complete and awaits review. Read the
+[Phase A report](../../reports/phase_a_scientific_correctness/PHASE_A_REPORT.md),
+the [claims ladder](../scientific_claims_v001.md), the proposed
+[calibration protocol](calibration_protocol_v001.md) and the
+[data readiness](data_readiness_v001.md) page. No real campaign
+or Phase B calibration is authorised by that report.
+
+**Baseline for the empirical notes below: [53c2668](https://github.com/jarems421/ai-assisted-quantitative-research/tree/53c2668)**
 
 For questions about the pipeline itself, use the [architecture review](architecture.md). The [diagnostic index](diagnostics.md) explains how to investigate recurring outcomes. The [controlled comparisons](architecture_trials.md) test alternative routes, component placement and removal.
 

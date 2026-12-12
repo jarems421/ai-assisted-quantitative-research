@@ -264,10 +264,11 @@ class WhetstoneV2Tests(unittest.TestCase):
 
     def test_ewc_spec_uses_the_calibrated_test(self):
         self.spec["metrics"]["ic_inference"] = {"method": "EWC", "overlap": 1}
-        # A linear baseline on the same features is a near-duplicate of the
-        # Ridge model, so it cannot show incremental skill. Use the required
-        # naive baselines instead; the EWC test is what this case checks.
-        self.spec["metrics"]["baselines"] = ["TRAIN_MEAN", "ZERO", "PERSISTENCE"]
+        # A cross-sectional baseline is required for a paired IC comparison.
+        # TRAIN_MEAN and ZERO have no cross-sectional score, so they cannot
+        # support an incremental claim even if they have the lowest RMSE.
+        self.spec["metrics"]["baselines"] = ["TRAIN_MEAN", "PERSISTENCE",
+                                             "EQUAL_WEIGHT_COMPOSITE"]
         self.write()
         result = self.run_at("ewc")
         metrics = result["analysis"]["metrics"]
@@ -303,6 +304,27 @@ class WhetstoneV2Tests(unittest.TestCase):
         self.assertEqual(E2._classify({**metrics, "ic_ewc_resolution":
                                        "UNRESOLVED_INSUFFICIENT_PERIODS"}),
                          "UNRESOLVED_INSUFFICIENT_PERIODS")
+
+    def test_paired_gate_is_required(self):
+        metrics = {"ic_periods": 90, "ic_ewc_resolution": "SUPPORTED_ASSOCIATION",
+                   "ic_inference_significant": True, "mean_rank_ic": 0.1,
+                   "minimum_ic": 0.02, "skill_vs_baseline": 0.1,
+                   "minimum_skill": 0.01}
+        no_pair = E2._classify({**metrics, "paired_ic_difference": {
+            "basis": "PAIRED_SAME_DATES", "resolution": "NO_ASSOCIATION_DETECTED",
+            "significant": False}})
+        self.assertEqual(no_pair, "NO_INCREMENTAL_SKILL")
+        persistent = E2._classify({**metrics, "paired_ic_difference": {
+            "basis": "PAIRED_SAME_DATES", "resolution": "UNRESOLVED_HIGH_PERSISTENCE"}})
+        self.assertEqual(persistent, "UNRESOLVED_HIGH_PERSISTENCE")
+        no_baseline = E2._classify({**metrics, "paired_ic_difference": {
+            "basis": "NO_SHARED_CROSS_SECTIONAL_BASELINE",
+            "resolution": "UNRESOLVED_INSUFFICIENT_PERIODS", "significant": False}})
+        self.assertEqual(no_baseline, "UNRESOLVED_INSUFFICIENT_PERIODS")
+        paired = E2._classify({**metrics, "paired_ic_difference": {
+            "basis": "PAIRED_SAME_DATES", "resolution": "SUPPORTED_ASSOCIATION",
+            "significant": True}})
+        self.assertEqual(paired, "INCREMENTAL_SKILL_SUPPORTED")
 
     def test_verified_result_reproduces(self):
         R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")

@@ -114,7 +114,7 @@ def _software():
     import scipy
     import sklearn
     import statsmodels
-    return {"engine_version": "WHETSTONE_V003", "gate_version": "LAB_GATES_V004",
+    return {"engine_version": "WHETSTONE_V003", "gate_version": "LAB_GATES_V005",
             "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,
             "statsmodels": statsmodels.__version__, "scikit_learn": sklearn.__version__,
             "platform": platform_label()}

@@ -4,6 +4,20 @@ This is the current rulebook. The full dated history, including every earlier ru
 disposition, is in `docs/history/agent_rules_2026.md`. History is evidence, not current
 authority. Read the programme register before a new research or engineering wave.
 
+## Scientific correctness programme: Phase A checkpoint (2026-12-12)
+
+- `reports/phase_a_scientific_correctness/PHASE_A_REPORT.md` is the Phase A record. It stops for independent scientific review. No real campaign, provider call or Phase B calibration is authorised by it.
+- Claim semantics are in `docs/scientific_claims_v001.md`; the proposed Phase B protocol is `docs/empirical/calibration_protocol_v001.md`; data routes and blockers are in `docs/empirical/data_readiness_v001.md`.
+- `src/research/lab_v1/feasibility.py` and `tools/feasibility_check.py` are deterministic. A 250-day confirmation panel is structurally incapable of 36 EWC periods at horizons of 5, 20 or 40 days. Non-synthetic preflight refuses such a design.
+- Feature `FIRST_AS_OF` is period-first and needs `history_complete_from`; it is the earliest retained publication with a declared complete history, not a certified genuine first release. Observation mode honours the revision policy.
+- Confirmation gate version V005 separates a small observed effect from an inadequate design. `SUPPORTED_BELOW_DECLARED_EFFECT` is not `CONFIRMED`. The V004 rule is kept only to re-derive frozen confirmations.
+- PBO split dispersion is dependent. Do not present it as a confidence bound. The five-strategy null rate is 0.6 because the centre rank is counted.
+- Whetstone now requires a paired model-minus-baseline IC test. The real baseline suite must be used in representative calibration.
+- The PIT target and the executable entry start one market period apart. Economic-value claims are restricted until a versioned executable-target builder exists. Temper is a diagnostic on this path, not an economic verdict.
+- The default synthetic demo stops at Whetstone because a constant/naive baseline has no cross-sectional IC. Use `demo(..., incremental=True)` for the two-signal positive control that reaches exploratory confirmation.
+- The five-survivor PBO requirement remains. Do not pool, inflate or substitute a family to make it pass. Report an underfilled family as unassessable.
+- Two-family, five-survivor, 250-day pilot designs need revision before a real campaign: use a 1-day horizon, lengthen the confirmation panel to at least 901 days for a 5-day horizon, or do not proceed.
+
 ## V1 implementation programme, wave 3-4: connection, surface and acceptance (2026-12-11)
 
 - This section supersedes the status lines in the wave-1 and wave-2 sections below. Those sections remain as history; the current status is `reports/v1_implementation_final/PROGRAMME_STATE.md` and `MASTER_IMPLEMENTATION_REGISTER.md`.

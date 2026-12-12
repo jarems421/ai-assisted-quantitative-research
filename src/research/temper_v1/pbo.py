@@ -120,6 +120,18 @@ def select_blocks(periods, *, minimum_block=2, minimum_splits=200, maximum_block
     return {"status": "OK", **best}
 
 
+def null_rank_rate(strategies):
+    """Expected overfit fraction under exchangeable continuous ranks.
+
+    The implementation counts ``logit(rank / (n + 1)) <= 0``. That includes the
+    centre rank, so an odd family has an exchangeable-null rate above one half:
+    five strategies count ranks 1, 2 and 3 of 5. This is a property of the
+    declared convention, not a defect in a strategy.
+    """
+    need(type(strategies) is int and strategies >= 2, "MATRIX_NEEDS_TWO_STRATEGIES")
+    return math.floor((strategies + 1) / 2) / strategies
+
+
 def compute(matrix, blocks=None):
     """Deterministic CSCV. Every split is evaluated; no random seed.
 
@@ -146,6 +158,8 @@ def compute(matrix, blocks=None):
     sums, squares, size = _block_stats(matrix, blocks)
     indices = np.arange(blocks)
     records = []
+    tie_counts = 0
+    near_tie_counts = 0
     for chosen in itertools.combinations(range(blocks), blocks // 2):
         is_idx = np.asarray(chosen)
         oos_idx = np.setdiff1d(indices, is_idx)
@@ -155,17 +169,23 @@ def compute(matrix, blocks=None):
         oos_sharpe = _sharpe(oos_sums, oos_squares, len(oos_idx) * size)
         best = int(np.argmax(is_sharpe))
         rank = int(np.sum(oos_sharpe <= oos_sharpe[best]))
+        ties = int(np.sum(oos_sharpe == oos_sharpe[best])) - 1
+        near = int(np.sum(np.isclose(oos_sharpe, oos_sharpe[best], rtol=1e-9,
+                                     atol=1e-12))) - 1
+        tie_counts += max(0, ties)
+        near_tie_counts += max(0, near)
         omega = rank / (n + 1)
         lam = math.log(omega / (1 - omega))
         records.append({"is_sharpe": float(is_sharpe[best]), "oos_sharpe": float(oos_sharpe[best]),
-                        "rank": rank, "omega": omega, "lambda": lam})
+                        "rank": rank, "ties": max(0, ties), "omega": omega, "lambda": lam})
     lambdas = np.asarray([r["lambda"] for r in records])
     is_values = np.asarray([r["is_sharpe"] for r in records])
     oos_values = np.asarray([r["oos_sharpe"] for r in records])
     slope = float(np.polyfit(is_values, oos_values, 1)[0]) if np.ptp(is_values) > 0 else None
     pbo = float(np.mean(lambdas <= 0))
-    # Binomial split standard error and a one-sided upper bound. The point PBO
-    # is still the gate; the bound shows how much the finite split count can move it.
+    # The splits reuse the same return rows. This dispersion describes how the
+    # split set moves the statistic; it is not a binomial standard error and
+    # not a confidence bound for PBO. Independent panels are required for that.
     split_se = math.sqrt(pbo * (1.0 - pbo) / len(records)) if records else None
     pbo_upper = (min(1.0, pbo + 1.6448536269514722 * split_se)
                  if split_se is not None else None)
@@ -179,13 +199,30 @@ def compute(matrix, blocks=None):
         "split_se": split_se,
         "pbo": pbo,
         "pbo_upper": pbo_upper,
+        "pbo_upper_interpretation":
+            "DESCRIPTIVE_SPLIT_DISPERSION_NOT_A_CONFIDENCE_BOUND",
+        "split_uncertainty": {
+            "basis": "DEPENDENT_SPLIT_REUSE",
+            "independent_splits": False,
+            "independent_panels_required": True,
+            "split_se": split_se,
+            "note": "The combinatorial splits reuse the same return rows. "
+                    "A binomial standard error over splits overstates precision."},
+        "rank_convention": "OMEGA=RANK/(N+1); COUNT LAMBDA<=0; CENTRE RANK INCLUDED",
+        "null_rank_reference": {
+            "strategies": int(n), "exchangeable_continuous_expected_pbo": null_rank_rate(int(n)),
+            "note": "Expected value under exchangeable continuous ranks. An odd "
+                    "family counts the centre rank, so the null rate is not 0.5."},
+        "ties_in_selected_rank": tie_counts,
+        "near_ties_in_selected_rank": near_tie_counts,
         "prob_loss": float(np.mean(oos_values < 0)),
         "lambda_mean": float(np.mean(lambdas)),
         "lambda_sd": float(np.std(lambdas, ddof=1)) if len(lambdas) > 1 else None,
         "is_oos_slope": slope,
         "selected_is_mean": float(np.mean(is_values)),
         "selected_oos_mean": float(np.mean(oos_values)),
-        "note": "PBO is a selection diagnostic. It does not prove or disprove an edge.",
+        "note": "PBO is a selection diagnostic. It does not prove or disprove an edge. "
+                "Its split dispersion is dependent and is not a confidence bound.",
         "authorises": [],
     }
 

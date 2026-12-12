@@ -34,8 +34,8 @@ class Base(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def pit_base(self, name="base"):
-        days = dates()
+    def pit_base(self, name="base", count=20):
+        days = dates(count)
         root = self.root / name
         root.mkdir()
         lines = ["date,entity,sec_id,price,available_at,ingested_at"]
@@ -92,23 +92,31 @@ class Base(unittest.TestCase):
         return path
 
     def spec(self, base, table, *, name="feat", align="DIRECT", revision="LATEST_AS_OF",
-             coverage=0.0, cross=None, entity_column="entity", values=None):
+             coverage=0.0, cross=None, entity_column="entity", values=None,
+             mode="PUBLICATION", period=None, history=None, max_age=None,
+             max_lag=0, minimum_rows=0.1):
         import hashlib
+        time = {"column": "published_at", "mode": mode, "max_lag_days": max_lag}
+        if period:
+            time["observation_column"] = period
+        if max_age is not None:
+            time["max_age_days"] = max_age
         source = {
             "name": "fund", "kind": "TABLE", "path": str(table),
             "sha256": hashlib.sha256(table.read_bytes()).hexdigest(),
             "entity": {"column": entity_column, "align": align},
-            "time": {"column": "published_at", "mode": "PUBLICATION",
-                     "max_lag_days": 0},
+            "time": time,
             "values": values or {"value": "fund_value"},
             "revision": revision, "missing": "NULL",
             "minimum_coverage": coverage, "required": True,
         }
+        if history:
+            source["history_complete_from"] = history
         return {
             "schema": F.SPEC_SCHEMA, "dataset_id": f"FEAT-{name}", "version": "001",
             "base": {"manifest": str(base), "sha256": D.verify(base)["sha256"]},
             "sources": [source], "policy": {"minimum_sources": 1,
-                                             "minimum_rows_fraction": 0.1},
+                                             "minimum_rows_fraction": minimum_rows},
             "cross_checks": cross or [], "known_defects": ["Synthetic test only."],
         }
 
@@ -136,16 +144,134 @@ class FeatureTests(Base):
         self.assertEqual(manifest["sources"]["fund"]["matched"], 57)
         self.assertEqual(D.verify(path)["rows"], 60)
 
-    def test_first_release_revision(self):
-        base = self.pit_base()
-        table = self.feature_table()
-        out = self.root / "first"
-        F.build(self._write("spec.json", self.spec(base, table, name="first",
-                                                   revision="FIRST_AS_OF")), out)
+    def period_table(self, rows, name="periods.csv"):
+        path = self.root / name
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            writer = csv.writer(handle, lineterminator="\n")
+            writer.writerow(["entity", "period", "published_at", "value"])
+            writer.writerows(rows)
+        return path
+
+    def first_release_panel(self, table, *, decision, revision, history="2020-01-01",
+                            name="first", mode="PUBLICATION", max_age=None,
+                            minimum_rows=0.1):
+        base = self.pit_base(name=f"{name}-base", count=80)
+        spec = self.spec(base, table, name=name, revision=revision, period="period",
+                         history=history, mode=mode, max_age=max_age,
+                         minimum_rows=minimum_rows)
+        out = self.root / name
+        F.build(self._write(f"{name}.json", spec), out)
         with (out / "panel.csv").open(encoding="utf-8", newline="") as handle:
             rows = {(row["entity"], row["date"]): row for row in csv.DictReader(handle)}
-        self.assertEqual(rows[("A", "2021-01-11")]["fund_value"], "1")
-        self.assertEqual(rows[("A", "2021-01-11")]["fund_value__at"], "2021-01-05")
+        return rows
+
+    def test_first_release_revision_uses_latest_period_then_earliest_vintage(self):
+        table = self.period_table([
+            ["A", "2021-01-31", "2021-02-10", "100"],
+            ["A", "2021-01-31", "2021-02-20", "105"],
+            ["A", "2021-02-28", "2021-03-10", "110"],
+            ["A", "2021-02-28", "2021-03-20", "115"],
+        ])
+        first = self.first_release_panel(table, decision="2021-03-25",
+                                         revision="FIRST_AS_OF", name="first")
+        latest = self.first_release_panel(table, decision="2021-03-25",
+                                          revision="LATEST_AS_OF", name="latest")
+        self.assertEqual(first[("A", "2021-03-25")]["fund_value"], "110")
+        self.assertEqual(first[("A", "2021-03-25")]["fund_value__period"], "2021-02-28")
+        self.assertEqual(latest[("A", "2021-03-25")]["fund_value"], "115")
+        # Before February's first release, January remains the latest period.
+        early = self.first_release_panel(table, decision="2021-03-05",
+                                         revision="FIRST_AS_OF", name="early")
+        self.assertEqual(early[("A", "2021-03-05")]["fund_value"], "100")
+
+    def test_quarterly_periods_select_the_latest_quarter_not_the_latest_revision(self):
+        table = self.period_table([
+            ["A", "2020-12-31", "2021-01-10", "100"],
+            ["A", "2020-12-31", "2021-02-10", "105"],
+            ["A", "2021-01-31", "2021-02-10", "110"],
+        ])
+        rows = self.first_release_panel(table, decision="2021-02-15",
+                                        revision="FIRST_AS_OF", name="quarterly")
+        self.assertEqual(rows[("A", "2021-02-15")]["fund_value"], "110")
+        self.assertEqual(rows[("A", "2021-02-15")]["fund_value__period"], "2021-01-31")
+
+    def test_a_late_revision_of_an_old_period_cannot_displace_a_newer_period(self):
+        table = self.period_table([
+            ["A", "2021-01-31", "2021-02-10", "100"],
+            ["A", "2021-01-31", "2021-03-22", "108"],
+            ["A", "2021-02-28", "2021-03-10", "110"],
+        ])
+        rows = self.first_release_panel(table, decision="2021-03-25",
+                                        revision="LATEST_AS_OF", name="late")
+        self.assertEqual(rows[("A", "2021-03-25")]["fund_value"], "110")
+        self.assertEqual(rows[("A", "2021-03-25")]["fund_value__period"], "2021-02-28")
+
+    def test_first_release_needs_a_period_key_and_a_complete_history_date(self):
+        base = self.pit_base()
+        table = self.feature_table()
+        with self.assertRaisesRegex(LabError, "FIRST_RELEASE_REQUIRES_PERIOD"):
+            F.build(self._write("no-period.json", self.spec(
+                base, table, name="no-period", revision="FIRST_AS_OF")),
+                self.root / "no-period")
+        with self.assertRaisesRegex(LabError, "FIRST_RELEASE_REQUIRES_HISTORY"):
+            F.build(self._write("no-history.json", self.spec(
+                base, table, name="no-history", revision="FIRST_AS_OF",
+                period="published_at")), self.root / "no-history")
+
+    def test_first_release_before_the_declared_complete_history_is_missing(self):
+        table = self.period_table([["A", "2020-12-31", "2021-01-05", "7"]])
+        rows = self.first_release_panel(table, decision="2021-01-20",
+                                        revision="FIRST_AS_OF", history="2021-01-01",
+                                        name="before-history", minimum_rows=0.0)
+        self.assertEqual(rows[("A", "2021-01-20")]["fund_value"], "")
+
+    def test_conflicting_vintages_at_the_same_timestamp_are_refused(self):
+        table = self.period_table([
+            ["A", "2021-01-31", "2021-02-10", "100"],
+            ["A", "2021-01-31", "2021-02-10", "101"],
+        ])
+        with self.assertRaisesRegex(LabError, "FEATURE_AMBIGUOUS_ASOF"):
+            self.first_release_panel(table, decision="2021-03-01",
+                                     revision="FIRST_AS_OF", name="conflict")
+
+    def test_observation_mode_honours_first_release_and_observation_age(self):
+        table = self.period_table([
+            ["A", "2021-01-31", "2021-02-10", "100"],
+            ["A", "2021-01-31", "2021-02-20", "105"],
+            ["A", "2021-02-28", "2021-03-10", "110"],
+        ])
+        rows = self.first_release_panel(table, decision="2021-03-25",
+                                        revision="FIRST_AS_OF", name="obs-first",
+                                        mode="OBSERVATION", max_age=90)
+        self.assertEqual(rows[("A", "2021-03-25")]["fund_value"], "110")
+        stale = self.first_release_panel(table, decision="2021-04-20",
+                                         revision="LATEST_AS_OF", name="stale",
+                                         mode="OBSERVATION", max_age=30,
+                                         minimum_rows=0.0)
+        self.assertEqual(stale[("A", "2021-04-20")]["fund_value"], "")
+
+    def test_delayed_vendor_availability_and_lag_leave_a_gap(self):
+        table = self.period_table([["A", "2021-02-28", "2021-03-20", "110"]])
+        rows = self.first_release_panel(table, decision="2021-03-15",
+                                        revision="LATEST_AS_OF", name="delayed",
+                                        minimum_rows=0.0)
+        self.assertEqual(rows[("A", "2021-03-15")]["fund_value"], "")
+
+    def test_field_level_missingness_keeps_other_fields(self):
+        table = self.root / "fields.csv"
+        table.write_text("entity,period,published_at,full,sparse\n"
+                         "A,2021-01-31,2021-02-10,1,\n"
+                         "B,2021-01-31,2021-02-10,2,9\n"
+                         "C,2021-01-31,2021-02-10,3,9\n", encoding="utf-8")
+        spec = self.spec(self.pit_base(count=80), table, name="fields", period="period",
+                         history="2020-01-01", minimum_rows=0.0,
+                         values={"full": "full_value", "sparse": "sparse_value"})
+        out = self.root / "fields"
+        F.build(self._write("fields.json", spec), out)
+        with (out / "panel.csv").open(encoding="utf-8", newline="") as handle:
+            rows = {(row["entity"], row["date"]): row for row in csv.DictReader(handle)}
+        self.assertEqual(rows[("A", "2021-02-10")]["full_value"], "1")
+        self.assertEqual(rows[("A", "2021-02-10")]["sparse_value"], "")
 
     def test_security_master_alignment(self):
         base = self.pit_base()

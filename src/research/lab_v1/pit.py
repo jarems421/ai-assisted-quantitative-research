@@ -688,6 +688,14 @@ def build(spec_path, out_dir):
                     if custody_path is not None else None),
         "builder": {"name": "lab_v1.pit", "version": "002" if v3 else "001",
                     "rule": "AS_OF_JOIN_ADJUST_AND_VERIFY_ONLY"},
+        "target_contract": {
+            "target_basis": "OBSERVATION_CLOSE_TO_CLOSE",
+            "entry_basis": "NEXT_SESSION_CLOSE",
+            "holding_period_rows": spec["policy"].get("target_horizon_rows", 1),
+            "executable_return": False,
+            "note": "The target starts at the observation close. Execution "
+                    "enters on the next market date, so the target is a "
+                    "predictive-information object, not an executable return."},
         "deterministic": True, "known_defects": spec["known_defects"],
         "scope": "PANEL", "created_at_utc": _now(), "authorises": [],
     }
@@ -754,6 +762,16 @@ def verify(manifest_path):
     need(manifest["policy"] == spec["policy"], "MANIFEST_POLICY_CHANGED")
     need(manifest["known_defects"] == spec["known_defects"], "MANIFEST_DEFECTS_CHANGED")
     need(manifest["version"] == str(spec.get("version", "001")), "MANIFEST_VERSION_CHANGED")
+    if "target_contract" in manifest:
+        need(manifest["target_contract"] == {
+            "target_basis": "OBSERVATION_CLOSE_TO_CLOSE",
+            "entry_basis": "NEXT_SESSION_CLOSE",
+            "holding_period_rows": spec["policy"].get("target_horizon_rows", 1),
+            "executable_return": False,
+            "note": "The target starts at the observation close. Execution "
+                    "enters on the next market date, so the target is a "
+                    "predictive-information object, not an executable return."},
+            "MANIFEST_TARGET_CONTRACT_CHANGED")
     if manifest.get("schema") == SCHEMA_V003:
         need(manifest.get("provenance") == spec.get("provenance"),
              "MANIFEST_PROVENANCE_CHANGED")

@@ -88,8 +88,9 @@ _register(Schema(
            # WP-04 adds two compatible outcome values. They do not change the
            # meaning of an existing row; a reader that knows only the old values
            # still validates every old record.
-           "outcome": {"PENDING", "CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
-                       "UNDERPOWERED", "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"}},
+           "outcome": {"PENDING", "CONFIRMED", "EXPLORATORY_CONFIRMED",
+                       "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED", "UNDERPOWERED",
+                       "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"}},
     purpose="One confirmation panel bound to one run. ACCESSED is permanent."))
 
 _register(Schema(
@@ -166,8 +167,10 @@ _register(Schema(
               "tuning": ANY, "whetstone_classification": STR, "temper_classification": STR,
               "whetstone_result_sha256": STR, "temper_result_sha256": STR,
               "handoff_sha256": STR, "handoff_rows": INT, "error_control": DICT,
-              "power": ANY, "ic_periods": INT, "observed_effect": ANY},
-    enums={"status": {"CONFIRMED", "REJECTED", "NOT_RUN", "EXPLORATORY_CONFIRMED",
+              "power": ANY, "ic_periods": INT, "observed_effect": ANY,
+              "mde_interpretation": DICT, "target_alignment": STR},
+    enums={"status": {"CONFIRMED", "REJECTED", "NOT_RUN", "NOT_COMPUTED",
+                      "EXPLORATORY_CONFIRMED", "SUPPORTED_BELOW_DECLARED_EFFECT",
                       "UNDERPOWERED"},
            "claim_grade": {"EXPLORATORY", "CONFIRMATORY"}},
     purpose="One one-use confirmation whose basis is the selection record (WP-17)."))
@@ -189,9 +192,12 @@ _register(Schema(
               "prob_loss": ANY, "lambda_mean": ANY, "lambda_sd": ANY, "is_oos_slope": ANY,
               "selected_is_mean": ANY, "selected_oos_mean": ANY, "note": STR,
               "authorises": LIST},
-    optional={"strategy_names": LIST},
+    optional={"strategy_names": LIST, "rank_convention": STR,
+              "null_rank_reference": ANY, "split_uncertainty": DICT,
+              "ties_in_selected_rank": ANY, "near_ties_in_selected_rank": ANY,
+              "pbo_upper_interpretation": STR},
     enums={"status": {"COMPUTED"}},
-    purpose="One deterministic CSCV result with its split standard error (WP-17)."))
+    purpose="One deterministic CSCV result with its dependent-split diagnostic (WP-17)."))
 
 
 _register(Schema(

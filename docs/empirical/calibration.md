@@ -1,5 +1,13 @@
 # Synthetic calibration before a first campaign
 
+**2026-12-12 Phase A note.** This page preserves the baseline at `45f8ccb`.
+The Phase A pass corrected feature vintage selection, the MDE label, PBO
+uncertainty wording and the incremental-skill test, and added a deterministic
+confirmation-geometry check. Those changes mean the old 200-pair numbers below
+are historical, not a current estimate. Current evidence and the supported
+operating domain are in
+[`reports/phase_a_scientific_correctness/PHASE_A_REPORT.md`](../../reports/phase_a_scientific_correctness/PHASE_A_REPORT.md).
+
 **Decision** Keep the first real exercise small. The synthetic chain rarely promoted even a planted signal. A stop at confirmation needs a power and coverage review before drawing a conclusion about the mechanism. Keep the thresholds fixed. Prioritise point-in-time data and the [first-run record](first_run.md) before adding governance or changing the architecture.
 
 ## How often did any experiment pass?

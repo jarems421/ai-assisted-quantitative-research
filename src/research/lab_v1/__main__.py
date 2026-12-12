@@ -78,8 +78,9 @@ def _demo_experiments(count):
 
 
 def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1",
-         execute=True, *, seed=20261209, signal_scale=1.0, entities=40, sparse=False):
-    """One synthetic campaign from dataset build to confirmation. No market claim."""
+         execute=True, *, seed=20261209, signal_scale=1.0, entities=40, sparse=False,
+         incremental=False):
+    """One synthetic campaign to its first scientific refusal or confirmation."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
     need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
@@ -109,9 +110,12 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         # must therefore be the return from D+1 to D+2, and that return must
         # depend on the signal at D.
         returns = [rng.gauss(0, 0.008)]
-        returns += [0.008 * signal_scale * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
+        returns += [0.008 * signal_scale * (signals[day - 1]
+                                            + (0.5 * noise_feature[day - 1] if incremental else 0.0))
+                    + rng.gauss(0, 0.008) for day in range(1, days)]
         # The last label matures beyond the price panel. Keep the main stream stable.
-        returns.append(0.008 * signal_scale * signals[-1] +
+        returns.append(0.008 * signal_scale * (signals[-1]
+                                               + (0.5 * noise_feature[-1] if incremental else 0.0)) +
                        random.Random(f"{seed}:tail:{entity}").gauss(0, 0.008))
         for day in range(days):
             target = returns[day + 1]
@@ -201,9 +205,20 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
                 "portfolio": {"holding_periods": 1},
                 "notes": base_notes}
     whetstone_a = whetstone("WHT-LAB-A", "RIDGE", {"alpha": 1.0}, "TRAIN_MEAN")
+    if incremental:
+        # A positive control for complexity: the target needs both x1 and the
+        # second cross-sectional feature, so a one-feature sort cannot capture
+        # all of the signal.
+        whetstone_a["variables"]["features"] = ["x1", "noise"]
+        whetstone_a["metrics"]["baselines"] = ["TRAIN_MEAN", "PERSISTENCE",
+                                                 "ONE_FEATURE_SORT", "EQUAL_WEIGHT_COMPOSITE"]
     whetstone_b = whetstone("WHT-LAB-B", "OLS", {}, "LINEAR")
     whetstone_b["variables"]["features"] = ["x1_b"]
     whetstone_b["question"] = "Does a near-copy synthetic feature predict the next-date target out of sample?"
+    if incremental:
+        whetstone_b["variables"]["features"] = ["x1_b", "noise"]
+        whetstone_b["metrics"]["baselines"] = ["TRAIN_MEAN", "PERSISTENCE",
+                                                 "ONE_FEATURE_SORT", "EQUAL_WEIGHT_COMPOSITE"]
     whetstone_c = whetstone("WHT-LAB-C", "OLS", {}, "TRAIN_MEAN")
     whetstone_c["variables"]["features"] = ["x1_weak"]
     whetstone_c["question"] = "Does a weak synthetic feature predict the next-date target out of sample?"

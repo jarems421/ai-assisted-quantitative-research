@@ -1,6 +1,7 @@
 """PIT dataset V002: vintages, link windows, delistings, actions, quality gates."""
 from __future__ import annotations
 
+import csv
 import json
 import tempfile
 import unittest
@@ -267,6 +268,38 @@ class BuildTests(Base):
             self.build({"prices": prices(days), "security_master": master(days),
                         "fundamentals": fundamentals()}, fixture="LICENSED",
                        source={"kind": "LICENSED_VENDOR", "licence": "VENDOR_TERMS"})
+
+
+class AlignmentTests(Base):
+    def test_the_pit_target_and_the_executable_entry_start_on_different_sessions(self):
+        days = dates(10)
+        lines = [HEADER]
+        for entity in ENTITIES:
+            for index, when in enumerate(days):
+                if entity != "A":
+                    price = 100.0
+                elif index == 0:
+                    price = 100.0
+                elif index == 1:
+                    price = 100.0
+                else:
+                    price = 120.0
+                lines.append(f"{when},{entity},S{entity},{price:.6f},{when},{when}")
+        inputs = {"prices": "\n".join(lines) + "\n",
+                  "security_master": master(days), "fundamentals": fundamentals()}
+        manifest, path = self.build(inputs, name="alignment")
+        self.assertEqual(manifest["target_contract"]["target_basis"],
+                         "OBSERVATION_CLOSE_TO_CLOSE")
+        self.assertEqual(manifest["target_contract"]["entry_basis"],
+                         "NEXT_SESSION_CLOSE")
+        self.assertFalse(manifest["target_contract"]["executable_return"])
+        with (path.parent / manifest["panel"]).open("r", encoding="utf-8",
+                                                     newline="") as handle:
+            rows = {(row["entity"], row["date"]): row for row in csv.DictReader(handle)}
+        # The model target from day 0 is flat; the handoff enters at day 1 close
+        # and would earn the 20% move from day 1 to day 2.
+        self.assertAlmostEqual(float(rows[("A", days[0])]["target"]), 0.0, places=9)
+        self.assertAlmostEqual(float(rows[("A", days[1])]["target"]), 0.2, places=9)
 
 
 class AsOfTests(Base):

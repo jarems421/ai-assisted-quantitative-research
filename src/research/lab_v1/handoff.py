@@ -111,4 +111,13 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
     spec["sample"] = {**spec["sample"], "start": min(row[0] for row in rows),
                       "end": max(row[0] for row in rows)}
     spec["question"] = temper_template["question"]
+    # The current panel target runs from the observation close. The handoff
+    # enters one market date later. These are not the same return window, so
+    # the hashed Temper spec records the distinction instead of implying that
+    # the predictive target is an executable return.
+    note = ("Target alignment: Whetstone target basis OBSERVATION_CLOSE_TO_CLOSE; "
+            "execution entry basis NEXT_SESSION_CLOSE; the predictive target is "
+            "not an executable-return claim.")
+    spec["notes"] = ((str(spec.get("notes") or "").strip() + "\n" + note).strip()
+                     if spec.get("notes") else note)
     return spec, path, rows

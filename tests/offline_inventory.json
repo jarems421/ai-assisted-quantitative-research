@@ -851,9 +851,11 @@
  "tests/test_claim_grade_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
-   "EffectTests.test_a_declared_mde_can_make_an_exploratory_result_underpowered",
+   "EffectTests.test_a_small_effect_is_not_called_underpowered",
+   "EffectTests.test_an_exploratory_pass_does_not_claim_the_declared_effect",
+   "EffectTests.test_mde_assessment_separates_effect_size_from_design_power",
    "EffectTests.test_mde_formula_has_the_declared_power",
-   "EffectTests.test_underpowered_is_not_a_rejection",
+   "EffectTests.test_power_uses_the_programme_threshold",
    "ErrorControlTests.test_a_bad_q_is_refused",
    "ErrorControlTests.test_bh_adjustment_is_recomputed",
    "ErrorControlTests.test_hierarchical_control_preserves_raw_values",
@@ -970,6 +972,30 @@
    "CustodyTests.test_terms_check_date_required"
   ],
   "reason": "Dataset-level custody V001: synthetic custody records in temporary directories; create-once, canonical form, rights refusal and manifest binding to the record hash. No vendor call or download.",
+  "runner": "additional"
+ },
+ "tests/test_diagnosis_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "DiagnosisTests.test_contradicted_direction_is_not_falsification",
+   "DiagnosisTests.test_falsification_needs_a_probe_and_a_valid_design",
+   "DiagnosisTests.test_falsification_needs_recorded_power",
+   "DiagnosisTests.test_incomplete_probe_is_recorded_not_passed",
+   "DiagnosisTests.test_low_power_contradiction_is_insufficient",
+   "DiagnosisTests.test_low_power_is_insufficient_not_falsification",
+   "DiagnosisTests.test_malformed_probe_row_is_refused",
+   "DiagnosisTests.test_measurement_probe_failure_wins_over_a_contradicted_sign",
+   "DiagnosisTests.test_measurement_validity_maps_observed_checks",
+   "DiagnosisTests.test_operational_failure_is_not_scientific",
+   "DiagnosisTests.test_quality_failure_is_a_measurement_failure",
+   "DiagnosisTests.test_stage_specific_labels_are_kept",
+   "DiagnosisTests.test_unavailable_source_is_not_a_measurement_failure",
+   "DiagnosisTests.test_unknown_eligibility_refusal_is_not_a_measurement_failure",
+   "DiagnosisTests.test_valid_test_can_falsify",
+   "DiagnosisTests.test_verify_refuses_a_falsification_without_a_valid_design",
+   "DiagnosisTests.test_verify_refuses_manufactured_falsification"
+  ],
+  "reason": "Evidence-gated failure diagnosis: operational, source, measurement, insufficient, contradicted and falsified outcomes, falsification refused without a passing probe and a valid design, verification of the refusal. Recorded dictionaries only.",
   "runner": "additional"
  },
  "tests/test_discovery_lab.py": {
@@ -1093,6 +1119,20 @@
    "PlanTests.test_unknown_feature_is_rejected_not_ignored"
   ],
   "reason": "Offline source planning: a fictional three-source catalogue in a temporary directory; access ceilings, institutional eligibility flags, no-known-source and create-once. No request, credential or network.",
+  "runner": "additional"
+ },
+ "tests/test_evidence_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "EvidenceTests.test_all_proposals_and_reasons_are_retained",
+   "EvidenceTests.test_capture_reconciles_all_stages_and_keeps_missing_delivery",
+   "EvidenceTests.test_original_and_final_cards_are_separate",
+   "EvidenceTests.test_stage_one_ideas_are_kept_before_screening",
+   "EvidenceTests.test_verify_refuses_a_missing_source",
+   "EvidenceTests.test_verify_rehashes_sources_and_refuses_change",
+   "EvidenceTests.test_worksheet_map_marks_human_review_missing"
+  ],
+  "reason": "First-run cohort evidence: a projection over synthetic session, comparison, campaign, programme, memory, adaptive and operator artifacts in a temporary directory. Reconciles assigned denominators, missing deliveries, original and final cards, source hashes and worksheet gaps. No provider, network, human rating or authority.",
   "runner": "additional"
  },
  "tests/test_exp001.py": {
@@ -1355,6 +1395,22 @@
   "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
   "runner": "public"
  },
+ "tests/test_exposure_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "ExposureTests.test_a_missing_ledger_is_not_a_valid_empty_audit",
+   "ExposureTests.test_append_two_rows_and_verify_chain",
+   "ExposureTests.test_duplicate_event_id_is_refused",
+   "ExposureTests.test_genuine_forward_claim_cannot_reuse_a_task",
+   "ExposureTests.test_missing_and_unknown_fields_are_refused",
+   "ExposureTests.test_report_counts_alternatives_and_reuse",
+   "ExposureTests.test_reused_protected_task_is_refused",
+   "ExposureTests.test_tamper_is_refused",
+   "ExposureTests.test_unreadable_chain_is_refused"
+  ],
+  "reason": "Architecture exposure ledger: append-only hash-chained JSONL in a temporary directory. Refuses duplicate events, changed records, broken chains, reused protected tasks and false fresh-forward claims; reports alternatives and reuse. No provider, network, human rating or authority.",
+  "runner": "additional"
+ },
  "tests/test_fda_pilot.py": {
   "baseline_ci": true,
   "declared_tests": [
@@ -1370,6 +1426,57 @@
   ],
   "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
   "runner": "public"
+ },
+ "tests/test_feasibility_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "ConfirmationGeometryTests.test_a_declared_effect_below_the_mde_is_labeled_underpowered_design",
+   "ConfirmationGeometryTests.test_a_longer_panel_can_supply_36_spaced_periods",
+   "ConfirmationGeometryTests.test_pbo_families_report_structural_shortfall",
+   "ConfirmationGeometryTests.test_the_250_day_panel_is_structurally_incapable_above_one_day",
+   "ConfirmationGeometryTests.test_the_250_day_panel_supplies_78_test_days",
+   "ConfirmationGeometryTests.test_usable_periods_fall_with_the_horizon",
+   "PboConventionTests.test_split_uncertainty_is_labeled_dependent",
+   "PboConventionTests.test_the_centre_rank_is_counted_for_an_odd_family"
+  ],
+  "reason": "Phase A feasibility: deterministic confirmation-window geometry, minimum panel days, PBO family shortfall and the dependent-split/null-rank convention. Pure functions on declared panel sizes; no data, provider or campaign run.",
+  "runner": "additional"
+ },
+ "tests/test_features_population_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "FeatureTests.test_a_derived_panel_cannot_claim_a_different_fixture",
+   "FeatureTests.test_a_late_revision_of_an_old_period_cannot_displace_a_newer_period",
+   "FeatureTests.test_a_malformed_row_is_not_silently_dropped",
+   "FeatureTests.test_as_of_vintage_and_availability",
+   "FeatureTests.test_changed_source_is_refused_on_verify",
+   "FeatureTests.test_conflicting_vintages_at_the_same_timestamp_are_refused",
+   "FeatureTests.test_coverage_floor_is_enforced",
+   "FeatureTests.test_cross_source_mismatch_is_refused",
+   "FeatureTests.test_delayed_vendor_availability_and_lag_leave_a_gap",
+   "FeatureTests.test_feature_coverage_is_per_feature",
+   "FeatureTests.test_field_level_missingness_keeps_other_fields",
+   "FeatureTests.test_first_release_before_the_declared_complete_history_is_missing",
+   "FeatureTests.test_first_release_needs_a_period_key_and_a_complete_history_date",
+   "FeatureTests.test_first_release_revision_uses_latest_period_then_earliest_vintage",
+   "FeatureTests.test_minimum_sources_is_row_wise_not_panel_wide",
+   "FeatureTests.test_observation_mode_honours_first_release_and_observation_age",
+   "FeatureTests.test_quarterly_periods_select_the_latest_quarter_not_the_latest_revision",
+   "FeatureTests.test_security_master_alignment",
+   "FeatureTests.test_slice_and_dataset_delegation",
+   "PopulationTests.test_changed_spec_is_refused",
+   "PopulationTests.test_future_as_of_is_excluded_not_used",
+   "PopulationTests.test_later_rules_do_not_count_rows_already_excluded",
+   "PopulationTests.test_numeric_equality_compares_numbers_not_strings",
+   "PopulationTests.test_oversel_is_refused",
+   "PopulationTests.test_population_slice_points_at_the_population",
+   "PopulationTests.test_protected_overlap_is_refused",
+   "PopulationTests.test_static_rule_needs_a_written_justification",
+   "PopulationTests.test_time_safe_selection_and_accounting",
+   "PopulationTests.test_too_few_rows_refused"
+  ],
+  "reason": "Multi-source feature panel and population compiler: as-of vintage selection, first release, security-master alignment, coverage floor, cross-source mismatch, source and slice verification, dataset delegation; time-safe population rules, missing and future exclusions, over-selection, static justification, protected overlap. Synthetic PIT fixtures only.",
+  "runner": "additional"
  },
  "tests/test_graph.py": {
   "baseline_ci": true,
@@ -1599,6 +1706,26 @@
    "InferenceV2Tests.test_refusals_are_stable_codes"
   ],
   "reason": "WP-13 inference V002: EWC with overlap-aware degrees of freedom, a sample floor, a persistence gate and a minimum detectable effect. Deterministic Monte Carlo reports size and power and the module refuses outside its declared domain. Synthetic data only; this is calibration, not market evidence.",
+  "runner": "additional"
+ },
+ "tests/test_ingest_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "AdapterShapeTests.test_every_adapter_is_declared_with_a_source",
+   "AlphaTests.test_error_message_refused",
+   "AlphaTests.test_prices_splits_and_dividends",
+   "CompanyConceptTests.test_changed_table_is_refused",
+   "CompanyConceptTests.test_conflicting_duplicate_is_refused_not_used",
+   "CompanyConceptTests.test_missing_unit_refused",
+   "CompanyConceptTests.test_source_mismatch_refused",
+   "CompanyConceptTests.test_unknown_option_refused",
+   "CompanyConceptTests.test_vintages_and_restatement_count",
+   "FredTests.test_declared_lag_without_realtime",
+   "FredTests.test_realtime_clock_used",
+   "FsdsTests.test_no_matching_tag_is_a_refusal",
+   "FsdsTests.test_quarter_builds_fundamentals_and_filings"
+  ],
+  "reason": "Deterministic adapters from retained bytes: SEC companyconcept vintages, ambiguous vintage refusal, SEC Financial Statement Data Sets as-filed quarter, Alpha Vantage raw close/split/dividend, FRED and ALFRED clock, source mismatch, changed table refusal. Synthetic bodies only; no fetch.",
   "runner": "additional"
  },
  "tests/test_injection_disclosure.py": {
@@ -2097,7 +2224,7 @@
    "CampaignTests.test_comparison_family_policy_mismatch_is_refused",
    "CampaignTests.test_confirmation_folds_apply_horizon_gap",
    "CampaignTests.test_declared_embargo_and_horizon_reach_the_v002_validation_block",
-   "CampaignTests.test_demo_end_to_end",
+   "CampaignTests.test_demo_end_to_end_stops_without_incremental_skill",
    "CampaignTests.test_full_family_floor_is_scoped_to_a_fresh_plan",
    "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
    "CampaignTests.test_hundred_experiment_plan_fits_a_declared_budget",
@@ -2553,6 +2680,7 @@
  "tests/test_pit_dataset_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
+   "AlignmentTests.test_the_pit_target_and_the_executable_entry_start_on_different_sessions",
    "AsOfTests.test_delisting_return_is_carried_on_the_last_row",
    "AsOfTests.test_restatement_is_not_used_early",
    "AsOfTests.test_row_availability_never_exceeds_the_decision_date",
@@ -3402,6 +3530,31 @@
   "reason": "Source-search offline V001: in-memory fictional Codex JSONL, Responses snapshots and supplied baseline outputs only. Per-test filesystem-open, socket/DNS, shell and subprocess denial, plus the restricted runner audit hook. No provider SDK, source retrieval, credential, native dispatch or human record. Parser and candidate validation with exact hashes, invalid/negative retention and provenance distinctions.",
   "runner": "additional"
  },
+ "tests/test_sources_acquire_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "AcquisitionTests.test_changed_body_is_refused",
+   "AcquisitionTests.test_empty_success_body_is_a_refusal",
+   "AcquisitionTests.test_exact_url_builders",
+   "AcquisitionTests.test_host_and_scheme_are_refused",
+   "AcquisitionTests.test_http_error_writes_a_refusal_receipt",
+   "AcquisitionTests.test_missing_credential_refuses_before_a_call",
+   "AcquisitionTests.test_plan_performs_no_call",
+   "AcquisitionTests.test_receipt_binds_bytes_and_verifies",
+   "AcquisitionTests.test_sec_needs_a_contact",
+   "AcquisitionTests.test_secret_query_is_redacted_and_never_recorded",
+   "AcquisitionTests.test_size_stop_stores_no_body",
+   "AcquisitionTests.test_stopped_source_is_refused_before_a_call",
+   "AcquisitionTests.test_verify_rechecks_the_host_and_body_path",
+   "SourceTests.test_catalogue_is_stable_and_declares_every_field",
+   "SourceTests.test_coverage_names_what_can_supply_a_capability",
+   "SourceTests.test_owner_extract_is_the_flexible_route",
+   "SourceTests.test_stopped_and_excluded_routes_are_never_usable",
+   "SourceTests.test_unknown_source_refused"
+  ],
+  "reason": "Real data source catalogue and bounded acquisition: stable catalogue, stopped and unlicensed routes refused, capability coverage, host/scheme/contact/credential refusals, one-shot HTTPS receipt, byte and hash verification, redacted secret query, HTTP error and size-stop receipts. Fake openers only; no live request.",
+  "runner": "additional"
+ },
  "tests/test_status_rederivation_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
@@ -3612,6 +3765,7 @@
    "WhetstoneV2Tests.test_negative_skill_floor_is_refused",
    "WhetstoneV2Tests.test_nested_tuning_never_reads_the_outer_test",
    "WhetstoneV2Tests.test_non_synthetic_fixture_requires_enforced",
+   "WhetstoneV2Tests.test_paired_gate_is_required",
    "WhetstoneV2Tests.test_rank_baselines_have_return_units_and_remove_day_effects",
    "WhetstoneV2Tests.test_row_available_after_its_decision_is_refused",
    "WhetstoneV2Tests.test_row_clock_keeps_every_enforced_test_date",
@@ -3621,117 +3775,6 @@
    "WhetstoneV2Tests.test_zero_ic_floor_is_refused"
   ],
   "reason": "WP-14 Whetstone V002: per-row decision clocks, realised-target purge, explicit horizons, nested tuning, preprocessing isolation and a baseline suite. Leakage and colliding purge cases are refused. Synthetic data only.",
-  "runner": "additional"
- },
- "tests/test_workstation_v1.py": {
-  "baseline_ci": false,
-  "declared_tests": [
-   "WorkstationTests.test_declare_build_and_refuse_a_wrong_seal",
-   "WorkstationTests.test_edge_launch_uses_app_mode_without_fixed_bounds",
-   "WorkstationTests.test_http_surface_serves_assets_and_declares",
-   "WorkstationTests.test_scout_rehearsal_compiles_reviewed_cards_and_runs",
-   "WorkstationTests.test_scout_rejects_changed_review_and_untrusted_options",
-   "WorkstationTests.test_scout_requires_all_routes_before_spending",
-   "WorkstationTests.test_sealed_run_completes_and_reads_verified_artifacts"
-  ],
-  "reason": "FORGEHALL V001 workstation: local HTTP surface and campaign store over the existing Lab demo. Temporary workspaces, loopback host guard, same-origin and JSON POST guards, synthetic calibration fixtures and sealed conductor subprocesses for Scout and the classic demo. Runs as an explicit process test, not under the restricted additional runner. No provider, market data, capital or trading route.",
-  "runner": "process"
- },
- "tests/test_sources_acquire_v1.py": {
-  "baseline_ci": false,
-  "declared_tests": [
-   "AcquisitionTests.test_changed_body_is_refused",
-   "AcquisitionTests.test_empty_success_body_is_a_refusal",
-   "AcquisitionTests.test_exact_url_builders",
-   "AcquisitionTests.test_host_and_scheme_are_refused",
-   "AcquisitionTests.test_http_error_writes_a_refusal_receipt",
-   "AcquisitionTests.test_missing_credential_refuses_before_a_call",
-   "AcquisitionTests.test_plan_performs_no_call",
-   "AcquisitionTests.test_receipt_binds_bytes_and_verifies",
-   "AcquisitionTests.test_sec_needs_a_contact",
-   "AcquisitionTests.test_secret_query_is_redacted_and_never_recorded",
-   "AcquisitionTests.test_size_stop_stores_no_body",
-   "AcquisitionTests.test_stopped_source_is_refused_before_a_call",
-   "AcquisitionTests.test_verify_rechecks_the_host_and_body_path",
-   "SourceTests.test_catalogue_is_stable_and_declares_every_field",
-   "SourceTests.test_coverage_names_what_can_supply_a_capability",
-   "SourceTests.test_owner_extract_is_the_flexible_route",
-   "SourceTests.test_stopped_and_excluded_routes_are_never_usable",
-   "SourceTests.test_unknown_source_refused"
-  ],
-  "reason": "Real data source catalogue and bounded acquisition: stable catalogue, stopped and unlicensed routes refused, capability coverage, host/scheme/contact/credential refusals, one-shot HTTPS receipt, byte and hash verification, redacted secret query, HTTP error and size-stop receipts. Fake openers only; no live request.",
-  "runner": "additional"
- },
- "tests/test_ingest_v1.py": {
-  "baseline_ci": false,
-  "declared_tests": [
-   "AdapterShapeTests.test_every_adapter_is_declared_with_a_source",
-   "AlphaTests.test_error_message_refused",
-   "AlphaTests.test_prices_splits_and_dividends",
-   "CompanyConceptTests.test_changed_table_is_refused",
-   "CompanyConceptTests.test_conflicting_duplicate_is_refused_not_used",
-   "CompanyConceptTests.test_missing_unit_refused",
-   "CompanyConceptTests.test_source_mismatch_refused",
-   "CompanyConceptTests.test_unknown_option_refused",
-   "CompanyConceptTests.test_vintages_and_restatement_count",
-   "FredTests.test_declared_lag_without_realtime",
-   "FredTests.test_realtime_clock_used",
-   "FsdsTests.test_no_matching_tag_is_a_refusal",
-   "FsdsTests.test_quarter_builds_fundamentals_and_filings"
-  ],
-  "reason": "Deterministic adapters from retained bytes: SEC companyconcept vintages, ambiguous vintage refusal, SEC Financial Statement Data Sets as-filed quarter, Alpha Vantage raw close/split/dividend, FRED and ALFRED clock, source mismatch, changed table refusal. Synthetic bodies only; no fetch.",
-  "runner": "additional"
- },
- "tests/test_features_population_v1.py": {
-  "baseline_ci": false,
-  "declared_tests": [
-   "FeatureTests.test_a_derived_panel_cannot_claim_a_different_fixture",
-   "FeatureTests.test_a_malformed_row_is_not_silently_dropped",
-   "FeatureTests.test_as_of_vintage_and_availability",
-   "FeatureTests.test_changed_source_is_refused_on_verify",
-   "FeatureTests.test_coverage_floor_is_enforced",
-   "FeatureTests.test_cross_source_mismatch_is_refused",
-   "FeatureTests.test_feature_coverage_is_per_feature",
-   "FeatureTests.test_first_release_revision",
-   "FeatureTests.test_minimum_sources_is_row_wise_not_panel_wide",
-   "FeatureTests.test_security_master_alignment",
-   "FeatureTests.test_slice_and_dataset_delegation",
-   "PopulationTests.test_changed_spec_is_refused",
-   "PopulationTests.test_future_as_of_is_excluded_not_used",
-   "PopulationTests.test_later_rules_do_not_count_rows_already_excluded",
-   "PopulationTests.test_numeric_equality_compares_numbers_not_strings",
-   "PopulationTests.test_oversel_is_refused",
-   "PopulationTests.test_population_slice_points_at_the_population",
-   "PopulationTests.test_protected_overlap_is_refused",
-   "PopulationTests.test_static_rule_needs_a_written_justification",
-   "PopulationTests.test_time_safe_selection_and_accounting",
-   "PopulationTests.test_too_few_rows_refused"
-  ],
-  "reason": "Multi-source feature panel and population compiler: as-of vintage selection, first release, security-master alignment, coverage floor, cross-source mismatch, source and slice verification, dataset delegation; time-safe population rules, missing and future exclusions, over-selection, static justification, protected overlap. Synthetic PIT fixtures only.",
-  "runner": "additional"
- },
- "tests/test_diagnosis_v1.py": {
-  "baseline_ci": false,
-  "declared_tests": [
-   "DiagnosisTests.test_contradicted_direction_is_not_falsification",
-   "DiagnosisTests.test_falsification_needs_a_probe_and_a_valid_design",
-   "DiagnosisTests.test_falsification_needs_recorded_power",
-   "DiagnosisTests.test_incomplete_probe_is_recorded_not_passed",
-   "DiagnosisTests.test_low_power_contradiction_is_insufficient",
-   "DiagnosisTests.test_low_power_is_insufficient_not_falsification",
-   "DiagnosisTests.test_malformed_probe_row_is_refused",
-   "DiagnosisTests.test_measurement_probe_failure_wins_over_a_contradicted_sign",
-   "DiagnosisTests.test_measurement_validity_maps_observed_checks",
-   "DiagnosisTests.test_operational_failure_is_not_scientific",
-   "DiagnosisTests.test_quality_failure_is_a_measurement_failure",
-   "DiagnosisTests.test_stage_specific_labels_are_kept",
-   "DiagnosisTests.test_unavailable_source_is_not_a_measurement_failure",
-   "DiagnosisTests.test_unknown_eligibility_refusal_is_not_a_measurement_failure",
-   "DiagnosisTests.test_valid_test_can_falsify",
-   "DiagnosisTests.test_verify_refuses_a_falsification_without_a_valid_design",
-   "DiagnosisTests.test_verify_refuses_manufactured_falsification"
-  ],
-  "reason": "Evidence-gated failure diagnosis: operational, source, measurement, insufficient, contradicted and falsified outcomes, falsification refused without a passing probe and a valid design, verification of the refusal. Recorded dictionaries only.",
   "runner": "additional"
  },
  "tests/test_workstation_live_v1.py": {
@@ -3757,34 +3800,18 @@
   "reason": "Forge Hall live provider and dataset integration: key non-disclosure, classified transport failures, budget refusal, live Scout through a fake transport and replay, provider config, dataset registry verification, campaign from cards on a verified dataset. Injected transport and temporary directories only.",
   "runner": "additional"
  },
- "tests/test_evidence_v1.py": {
+ "tests/test_workstation_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
-   "EvidenceTests.test_all_proposals_and_reasons_are_retained",
-   "EvidenceTests.test_capture_reconciles_all_stages_and_keeps_missing_delivery",
-   "EvidenceTests.test_original_and_final_cards_are_separate",
-   "EvidenceTests.test_stage_one_ideas_are_kept_before_screening",
-   "EvidenceTests.test_verify_refuses_a_missing_source",
-   "EvidenceTests.test_verify_rehashes_sources_and_refuses_change",
-   "EvidenceTests.test_worksheet_map_marks_human_review_missing"
+   "WorkstationTests.test_declare_build_and_refuse_a_wrong_seal",
+   "WorkstationTests.test_edge_launch_uses_app_mode_without_fixed_bounds",
+   "WorkstationTests.test_http_surface_serves_assets_and_declares",
+   "WorkstationTests.test_scout_rehearsal_compiles_reviewed_cards_and_runs",
+   "WorkstationTests.test_scout_rejects_changed_review_and_untrusted_options",
+   "WorkstationTests.test_scout_requires_all_routes_before_spending",
+   "WorkstationTests.test_sealed_run_completes_and_reads_verified_artifacts"
   ],
-  "reason": "First-run cohort evidence: a projection over synthetic session, comparison, campaign, programme, memory, adaptive and operator artifacts in a temporary directory. Reconciles assigned denominators, missing deliveries, original and final cards, source hashes and worksheet gaps. No provider, network, human rating or authority.",
-  "runner": "additional"
- },
- "tests/test_exposure_v1.py": {
-  "baseline_ci": false,
-  "declared_tests": [
-   "ExposureTests.test_a_missing_ledger_is_not_a_valid_empty_audit",
-   "ExposureTests.test_append_two_rows_and_verify_chain",
-   "ExposureTests.test_duplicate_event_id_is_refused",
-   "ExposureTests.test_genuine_forward_claim_cannot_reuse_a_task",
-   "ExposureTests.test_missing_and_unknown_fields_are_refused",
-   "ExposureTests.test_report_counts_alternatives_and_reuse",
-   "ExposureTests.test_reused_protected_task_is_refused",
-   "ExposureTests.test_tamper_is_refused",
-   "ExposureTests.test_unreadable_chain_is_refused"
-  ],
-  "reason": "Architecture exposure ledger: append-only hash-chained JSONL in a temporary directory. Refuses duplicate events, changed records, broken chains, reused protected tasks and false fresh-forward claims; reports alternatives and reuse. No provider, network, human rating or authority.",
-  "runner": "additional"
+  "reason": "FORGEHALL V001 workstation: local HTTP surface and campaign store over the existing Lab demo. Temporary workspaces, loopback host guard, same-origin and JSON POST guards, synthetic calibration fixtures and sealed conductor subprocesses for Scout and the classic demo. Runs as an explicit process test, not under the restricted additional runner. No provider, market data, capital or trading route.",
+  "runner": "process"
  }
 }

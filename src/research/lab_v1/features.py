@@ -8,6 +8,13 @@ every base row:
 3. Which revision was used, and when was it published?
 4. What is missing, and why?
 
+A source that names an economic period is selected period-first: the latest
+eligible period, then the declared vintage. ``FIRST_AS_OF`` needs a period key
+and a declared ``history_complete_from`` date; it is the earliest retained
+publication, not a certified genuine first release. ``LATEST_AS_OF`` takes the
+latest publication of that period. The selected period is kept beside the
+selected publication.
+
 The builder never forward-fills without a declared age limit, never uses a row
 published after the decision, never guesses an identity and never repairs a
 duplicate key. It writes one panel, one coverage report, one provenance manifest
@@ -87,7 +94,8 @@ def _source_entry(value, index, base_header, seen_names):
     where = f"FEATURE_SOURCE_{index}"
     need(isinstance(value, dict), f"{where}_OBJECT")
     allowed = {"name", "kind", "path", "sha256", "derivation", "entity", "time",
-               "values", "revision", "missing", "minimum_coverage", "required"}
+               "values", "revision", "missing", "minimum_coverage", "required",
+               "history_complete_from"}
     need(set(value) <= allowed, f"{where}_FIELDS")
     for key in ("name", "kind", "entity", "time", "values", "revision", "missing",
                 "minimum_coverage", "required"):
@@ -118,12 +126,19 @@ def _source_entry(value, index, base_header, seen_names):
     time = value["time"]
     need(isinstance(time, dict), f"{where}_TIME")
     need(set(time) <= {"column", "mode", "observation_column", "max_lag_days",
-                       "max_age_days"}, f"{where}_TIME_FIELDS")
+                       "max_age_days", "history_complete_from"}, f"{where}_TIME_FIELDS")
+    if "history_complete_from" in time:
+        _iso(time["history_complete_from"], f"{where}_HISTORY_COMPLETE_FROM")
     _text(time.get("column"), f"{where}_TIME_COLUMN", 80)
     need(time.get("mode") in MODES, f"{where}_TIME_MODE")
     if time["mode"] == "OBSERVATION":
         _text(time.get("observation_column"), f"{where}_OBSERVATION_COLUMN", 80)
         time.setdefault("max_age_days", 0)
+    elif "observation_column" in time:
+        # Publication mode may also name the economic period. Selection is then
+        # period-first, so a late revision of an old period cannot displace a
+        # newer period.
+        _text(time.get("observation_column"), f"{where}_OBSERVATION_COLUMN", 80)
     for key in ("max_lag_days", "max_age_days"):
         if time.get(key) is not None:
             need(type(time[key]) is int and 0 <= time[key] <= 3650,
@@ -138,12 +153,26 @@ def _source_entry(value, index, base_header, seen_names):
         need(feature not in base_header, f"{where}_FEATURE_COLLIDES_BASE:{feature}")
         need(f"{feature}__at" not in base_header,
              f"{where}_FEATURE_COLLIDES_BASE:{feature}__at")
+        need(f"{feature}__period" not in base_header,
+             f"{where}_FEATURE_COLLIDES_BASE:{feature}__period")
         need(feature not in seen_names, f"{where}_FEATURE_DUPLICATE:{feature}")
         need(f"{feature}__at" not in seen_names,
              f"{where}_FEATURE_DUPLICATE:{feature}__at")
+        need(f"{feature}__period" not in seen_names,
+             f"{where}_FEATURE_DUPLICATE:{feature}__period")
         seen_names.add(feature)
         seen_names.add(f"{feature}__at")
+        seen_names.add(f"{feature}__period")
     need(value["revision"] in REVISIONS, f"{where}_REVISION")
+    # A first-release claim needs an economic period key and a declared date
+    # from which the retained vintage history is complete. The earliest row a
+    # vendor retains is not necessarily the genuine first release.
+    if value["revision"] == "FIRST_AS_OF":
+        need("observation_column" in time, f"{where}_FIRST_RELEASE_REQUIRES_PERIOD")
+        need("history_complete_from" in value or "history_complete_from" in time,
+             f"{where}_FIRST_RELEASE_REQUIRES_HISTORY")
+        complete = value.get("history_complete_from", time.get("history_complete_from"))
+        _iso(complete, f"{where}_HISTORY_COMPLETE_FROM")
     need(value["missing"] == "NULL", f"{where}_MISSING: only NULL is supported")
     _fraction(value["minimum_coverage"], f"{where}_MINIMUM_COVERAGE")
     need(type(value["required"]) is bool, f"{where}_REQUIRED")
@@ -311,29 +340,53 @@ def _resolve_security(windows, sec_id, when):
     return matches[0] if matches else None
 
 
-def _eligible(rows, cutoff, mode, observed_day, max_age, revision, name):
-    """Choose the one row that answers this decision. Refuse an ambiguous tie."""
-    if mode == "OBSERVATION":
+def _eligible(rows, cutoff, mode, observed_day, max_age, revision, name, *,
+              period_column=None, history_complete_from=None):
+    """Choose the one row that answers this decision. Refuse an ambiguous tie.
+
+    A source that names an economic period is selected period-first: the latest
+    eligible period, then the declared vintage of that period. ``FIRST_AS_OF``
+    takes that period's earliest retained publication and is refused unless a
+    complete-history date covers it. ``LATEST_AS_OF`` takes that period's latest
+    publication. A source without a period key keeps the historical
+    publication-time selection for ``LATEST_AS_OF``; ``FIRST_AS_OF`` is refused
+    at spec validation.
+    """
+    if observed_day is None:
+        return None
+    if mode == "OBSERVATION" and max_age is None:
+        return None
+    if period_column:
         eligible = [row for row in rows
-                    if row["time"] <= cutoff
-                    and (observed_day is None or row["observed"] <= observed_day)
-                    and max_age is not None
-                    and (observed_day - row["observed"]).days <= max_age]
+                    if row["time"] <= cutoff and row["observed"] <= observed_day]
+        if max_age is not None:
+            if mode == "OBSERVATION":
+                # Observation age: how old the economic period is at the decision.
+                eligible = [row for row in eligible
+                            if (observed_day - row["observed"]).days <= max_age]
+            else:
+                # Publication age: how old the retained publication is.
+                eligible = [row for row in eligible
+                            if (cutoff - row["time"]).days <= max_age]
         if not eligible:
             return None
-        best = max(eligible, key=lambda row: (row["observed"], row["time"]))
-        tied = [row for row in eligible
-                if (row["observed"], row["time"]) == (best["observed"], best["time"])]
+        latest = max(row["observed"] for row in eligible)
+        if revision == "FIRST_AS_OF":
+            if history_complete_from is None or latest < history_complete_from:
+                return None
+        pool = [row for row in eligible if row["observed"] == latest]
+        if revision == "FIRST_AS_OF":
+            best = min(pool, key=lambda row: (row["time"], row["entity"]))
+        else:
+            best = max(pool, key=lambda row: (row["time"], row["entity"]))
+        tied = [row for row in pool if row["time"] == best["time"]]
     else:
         eligible = [row for row in rows if row["time"] <= cutoff]
         if not eligible:
             return None
-        if revision == "FIRST_AS_OF":
-            best = min(eligible, key=lambda row: (row["time"], row["entity"]))
-            tied = [row for row in eligible if row["time"] == best["time"]]
-        else:
-            best = max(eligible, key=lambda row: (row["time"], row["entity"]))
-            tied = [row for row in eligible if row["time"] == best["time"]]
+        # No economic period key: only the latest publication is defined.
+        best = max(eligible, key=lambda row: (row["time"], row["entity"]))
+        tied = [row for row in eligible if row["time"] == best["time"]]
         if max_age is not None and (cutoff - best["time"]).days > max_age:
             return None
     if len(tied) > 1:
@@ -383,7 +436,7 @@ def _render(spec_path, spec):
         # require the PIT builder's explicit session cutoffs.
         if base_manifest.get("fixture") != "SYNTHETIC":
             need(time.get("max_lag_days", 0) >= 1, "FEATURE_DAILY_LAG_REQUIRED")
-        observation = time.get("observation_column") if time["mode"] == "OBSERVATION" else None
+        observation = time.get("observation_column")
         rows, refused = _read_table(path, header, source["entity"]["column"],
                                     time["column"], observation, source["values"], name)
         index = {}
@@ -441,7 +494,13 @@ def _render(spec_path, spec):
             lag = int(time.get("max_lag_days", 0))
             cutoff = day - timedelta(days=lag)
             chosen = _eligible(rows, cutoff, time["mode"], day,
-                               time.get("max_age_days"), source["revision"], name)
+                               time.get("max_age_days"), source["revision"], name,
+                               period_column=time.get("observation_column"),
+                               history_complete_from=(
+                                   date.fromisoformat(source["history_complete_from"])
+                                   if source.get("history_complete_from") else
+                                   date.fromisoformat(time["history_complete_from"])
+                                   if time.get("history_complete_from") else None))
             if chosen is None:
                 if any(item["time"] > day for item in rows):
                     source_facts[name]["future_excluded"] += 1
@@ -455,11 +514,20 @@ def _render(spec_path, spec):
                 if feature in chosen["values"]:
                     out[feature] = f"{chosen['values'][feature]:.12g}"
                     out[f"{feature}__at"] = chosen["time"]
+                    if time.get("observation_column"):
+                        out[f"{feature}__period"] = chosen["observed"]
                     coverage_counts[name][feature] += 1
                     supplied = True
                 else:
                     out[feature] = ""
                     out[f"{feature}__at"] = ""
+                    if time.get("observation_column"):
+                        out[f"{feature}__period"] = ""
+            if not supplied and time.get("observation_column"):
+                # A period-first source that has no eligible vintage leaves an
+                # explicit period marker empty rather than reusing a field from
+                # an earlier row.
+                pass
             if supplied:
                 source_facts[name]["matched"] += 1
                 coverage_any[name] += 1
@@ -507,7 +575,13 @@ def _render(spec_path, spec):
         checks.append(row)
         need(row["status"] != "FAIL", f"FEATURE_CROSS_SOURCE_MISMATCH:{left}:{right}")
     out_rows.sort(key=lambda item: (item[date_column], item[entity_column]))
-    output_header = list(header) + feature_order + [f"{feature}__at" for feature in feature_order]
+    period_features = {feature for item in prepared
+                       if item["source"]["time"].get("observation_column")
+                       for feature in item["source"]["values"].values()}
+    output_header = (list(header) + feature_order
+                     + [f"{feature}__at" for feature in feature_order]
+                     + [f"{feature}__period" for feature in feature_order
+                        if feature in period_features])
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=output_header, lineterminator="\n",
                             extrasaction="ignore")
@@ -537,8 +611,30 @@ def _render(spec_path, spec):
                      "fraction": round(any_feature / total, 6),
                      "sources_supplied": supplied_sources},
         "feature_policy": spec["policy"],
-        "builder": {"name": "lab_v1.features", "version": "001",
+        "builder": {"name": "lab_v1.features", "version": "002",
                     "rule": "AS_OF_JOIN_IDENTITY_ALIGN_AND_VERIFY_ONLY"},
+        "revision_semantics": {
+            "basis": "PERIOD_THEN_VINTAGE",
+            "first_release": "EARLIEST_RETAINED_PUBLICATION_WITH_DECLARED_COMPLETE_HISTORY",
+            "latest_vintage": "LATEST_PUBLICATION_OF_LATEST_ELIGIBLE_PERIOD",
+            "age_basis": "ECONOMIC_OBSERVATION_AGE_IN_OBSERVATION_MODE_"
+                         "PUBLICATION_AGE_IN_PUBLICATION_MODE",
+            "sources": {name: {"mode": facts["mode"], "revision": facts["revision"],
+                               "period_column": next(item["source"]["time"].get(
+                                   "observation_column") for item in prepared
+                                   if item["source"]["name"] == name),
+                               "history_complete_from": next(
+                                   (item["source"].get("history_complete_from")
+                                    or item["source"]["time"].get("history_complete_from"))
+                                   for item in prepared
+                                   if item["source"]["name"] == name)}
+                        for name, facts in source_facts.items()},
+            "note": "The earliest retained vendor record is not certified as a "
+                    "genuine first release; FIRST_AS_OF needs a declared "
+                    "history_complete_from date."},
+        "target_basis": {"feature_availability": "DECISION_CUTOFF",
+                         "selected_vintage": "RECORDED_IN_FEATURE_AT",
+                         "selected_period": "RECORDED_IN_FEATURE_PERIOD"},
         "scope": SCOPE_PANEL, "known_defects": list(spec.get("known_defects") or []),
         "quality_status": verified.get("quality_status"),
         "gates": verified.get("gates"),
@@ -607,6 +703,9 @@ def verify(manifest_path):
                 "quality_status", "gates"):
         need(fresh.get(key) == manifest.get(key),
              f"FEATURE_{key.upper()}_CHANGED")
+    if "revision_semantics" in manifest:
+        need(fresh.get("revision_semantics") == manifest["revision_semantics"],
+             "FEATURE_REVISION_SEMANTICS_CHANGED")
     return {"status": "VERIFIED", "dataset_id": manifest["dataset_id"],
             "sha256": manifest["sha256"], "rows": manifest["rows"],
             "entities": manifest["entities"], "range": manifest["range"],

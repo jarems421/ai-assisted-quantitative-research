@@ -715,7 +715,8 @@ def capture(*, cohort_id, out, objective=None, assigned_slots=None, configuratio
             status = view["confirmation_status"]
             if status in {"CONFIRMED", "EXPLORATORY_CONFIRMED"}:
                 disposition = "advanced"
-            elif status in {"REJECTED", "UNDERPOWERED", "NOT_RUN"}:
+            elif status in {"SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED",
+                           "UNDERPOWERED", "NOT_RUN"}:
                 disposition = "stopped_on_evidence"
             else:
                 disposition = "blocked_or_failed"

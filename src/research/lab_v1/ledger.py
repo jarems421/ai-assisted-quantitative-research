@@ -127,8 +127,10 @@ def write_confirmation(path, value):
                     "confirmation_dataset_sha256", "claim_grade"):
             need(key in value, f"CONFIRMATION_{key.upper()}")
         need(value["one_use"] is True, "CONFIRMATION_ONE_USE")
-    need(value["status"] in {"CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
-                             "UNDERPOWERED", "NOT_RUN"}, "CONFIRMATION_STATUS")
+    need(value["status"] in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
+                             "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED",
+                             "UNDERPOWERED", "NOT_COMPUTED", "NOT_RUN"},
+         "CONFIRMATION_STATUS")
     raw = (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
     if path.exists():
         need(path.read_bytes() == raw, "CONFIRMATION_EXISTS_DIFFERENT")

@@ -242,8 +242,10 @@ def jev_record(strategy, feedback, assessment=None, *, pending=0, confirmation_s
     if confirmation_status is None:
         confirmation = "UNVERIFIED" if strategy.get("confirmation_result_sha256") else "NONE"
     else:
-        need(confirmation_status in {"CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
-                                     "UNVERIFIED", "NONE"}, "JEV_CONFIRMATION_STATUS")
+        need(confirmation_status in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
+                                     "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED",
+                                     "UNDERPOWERED", "UNVERIFIED", "NONE"},
+             "JEV_CONFIRMATION_STATUS")
         confirmation = confirmation_status
     return {
         "stage": "BATTLE",

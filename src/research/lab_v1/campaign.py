@@ -30,6 +30,7 @@ from . import accounting as ACC
 from . import claims as CL
 from . import contracts_v003 as K
 from . import dataset as D
+from . import feasibility as F
 from . import ledger as L
 from . import memory as M
 from . import policy as POL
@@ -490,7 +491,7 @@ def _plan_value(manifest):
     control = manifest["rules"].get("error_control") or {}
     need(control.get("method", "ALPHA_SPENDING") == "ALPHA_SPENDING"
          and control.get("q", CL.DEFAULT_Q) <= CL.DEFAULT_Q, "PROGRAMME_REQUIRES_ALPHA_SPENDING")
-    rules["gate_version"] = "LAB_GATES_V004"
+    rules["gate_version"] = "LAB_GATES_V005"
     rules["attempt_index"] = 1
     rules["prior_stage_reservations"] = 0
     if programme_of(manifest) is not None:
@@ -589,17 +590,75 @@ def _require_budget(manifest):
     return reservation, verdict
 
 
+def _design_feasibility(manifest, base):
+    """Deterministic confirmation and PBO geometry for the declared plan."""
+    groups = {}
+    for experiment in manifest["experiments"]:
+        try:
+            temper = read_json((Path(base) / experiment["specs"]["temper"]))
+            key = _pbo_key({"comparison_family": experiment["comparison_family"],
+                            "portfolio": temper["portfolio"], "costs": temper["costs"]})
+            name = f"{experiment['comparison_family']}:{key[:8]}"
+        except (KeyError, TypeError, LabError):
+            # A legacy or reduced manifest still gets a structural count. The
+            # full grouping key needs the validated Temper policy.
+            name = experiment["comparison_family"]
+        groups[name] = groups.get(name, 0) + 1
+    minimum = manifest["rules"].get(
+        "minimum_pbo_group", 5 if manifest["fixture"] != "SYNTHETIC" else 2)
+    pbo = F.assess_pbo_families(groups, minimum_group=minimum)
+    confirmation = manifest["rules"].get("confirmation") or {}
+    rows, incapable = [], []
+    if confirmation.get("enabled"):
+        conf_path = Path(confirmation["_path"])
+        conf_manifest = read_json(conf_path)
+        panel_path = conf_path.parent / conf_manifest["panel"]
+        column = (conf_manifest.get("columns") or {}).get("date", "date")
+        with panel_path.open("r", encoding="utf-8", newline="") as handle:
+            dates = {row.get(column) for row in csv.DictReader(handle)
+                     if (row.get(column) or "").strip()}
+        for experiment in manifest["experiments"]:
+            spec = read_json((Path(base) / experiment["specs"]["whetstone"]))
+            horizon = spec["validation"].get("target_horizon_periods",
+                                              spec["validation"].get("target_horizon_days", 1))
+            method = (spec["metrics"].get("ic_inference") or {}).get("method", "IID")
+            row = F.assess_confirmation(len(dates), int(horizon), inference=method)
+            row["experiment_id"] = experiment["id"]
+            rows.append(row)
+            if row["status"] == "STRUCTURALLY_INCAPABLE":
+                incapable.append({"experiment_id": experiment["id"],
+                                  "horizon": horizon, "usable_periods":
+                                  row["usable_ic_periods"],
+                                  "minimum_panel_days": row["minimum_panel_days"]})
+    return {"confirmation": ({"panel_days": len(dates) if rows else None,
+                              "experiments": rows, "incapable": incapable}
+                             if confirmation.get("enabled") else None),
+            "pbo": pbo, "authorises": []}
+
+
 def check(manifest_path):
     manifest_path = Path(manifest_path)
     manifest = _validate(read_json(manifest_path), manifest_path.parent)
     manifest["_base"] = str(manifest_path.parent)
     value = _plan_value(manifest)
     reservation, verdict = budget_reservation(manifest)
-    return {"status": "READY" if verdict["status"] == "FEASIBLE" else "REFUSED",
+    design = _design_feasibility(manifest, manifest_path.parent)
+    status = "READY" if verdict["status"] == "FEASIBLE" else "REFUSED"
+    reasons = []
+    confirmation = design.get("confirmation") or {}
+    if (manifest["fixture"] != "SYNTHETIC" and confirmation.get("incapable")):
+        status = "REFUSED"
+        reasons.append("CONFIRMATION_STRUCTURALLY_INCAPABLE")
+    if (manifest["fixture"] != "SYNTHETIC"
+            and not design["pbo"]["all_families_structurally_capable"]):
+        status = "REFUSED"
+        reasons.append("PBO_GROUP_UNDERFILLED")
+    return {"status": status, "reason": reasons or None,
             "campaign_id": manifest["campaign_id"],
             "plan_sha256": digest(value), "dataset_sha256": value["dataset"]["sha256"],
             "experiments": len(value["experiments"]), "policy": value["selection"]["policy"],
             "budget": verdict, "reservation": reservation,
+            "feasibility": design,
             "selection_unit": ACC.SELECTION_UNIT,
             "authorises": []}
 
@@ -1509,8 +1568,10 @@ def status(out):
                 basis = (value.get("analysis", {}).get("metrics", {})
                          .get("deflated_sharpe", {}).get("deflation_basis"))
                 need(final.get("deflation_basis") == basis, "FINAL_DEFLATION_CHANGED")
-                gate = _sensitivity_pass(final.get("sensitivity"),
-                                         programme=plan["rules"].get("gate_version") == "LAB_GATES_V004")
+                gate = _sensitivity_pass(
+                    final.get("sensitivity"),
+                    programme=plan["rules"].get("gate_version") in
+                    {"LAB_GATES_V004", "LAB_GATES_V005"})
                 need(candidate.get("sensitivity_gate") is gate["pass"],
                      "CANDIDATE_ELIGIBLE_CHANGED")
                 sensitivity_pass = gate["pass"]
@@ -1526,7 +1587,9 @@ def status(out):
             need(confirmation.get("schema") in {"LAB_CONFIRMATION_V001", "LAB_CONFIRMATION_V003"},
                  "CONFIRMATION_SCHEMA_CHANGED")
             need(confirmation.get("status") in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
-                                               "REJECTED", "UNDERPOWERED"},
+                                               "SUPPORTED_BELOW_DECLARED_EFFECT",
+                                               "REJECTED", "UNDERPOWERED",
+                                               "NOT_COMPUTED"},
                  "CONFIRMATION_STATUS_CHANGED")
             rule = plan["rules"].get("confirmation") or {}
             need(rule.get("selection") == CONFIRMATION_SELECTION, "CONFIRMATION_SELECTION_CHANGED")
@@ -1580,11 +1643,17 @@ def status(out):
                 # A V001 confirmation predates claim grades. Its frozen label is
                 # re-derived under its own rule, never relabelled.
                 expected = "CONFIRMED" if passed else "REJECTED"
+            elif plan["rules"].get("gate_version") == "LAB_GATES_V004":
+                # A frozen V004 confirmation re-derives under the rule that
+                # produced it, including the MDE mislabel it contains.
+                expected = CL.confirmation_status_v004(
+                    grade, passed, metrics.get("mean_rank_ic"), declared_mde,
+                    metrics.get("ic_periods"))
             else:
                 expected = CL.confirmation_status(
                     grade, passed, metrics.get("mean_rank_ic"), declared_mde,
                     metrics.get("ic_periods"))
-            if plan["rules"].get("gate_version") == "LAB_GATES_V004":
+            if plan["rules"].get("gate_version") in {"LAB_GATES_V004", "LAB_GATES_V005"}:
                 control = confirmation["error_control"]
                 q = ((plan["rules"].get("claim") or {}).get("error_control") or {}).get("q", CL.DEFAULT_Q)
                 need(control == CL.sequential_control(CL.p_value(whetstone), plan["rules"]["attempt_index"], q),

@@ -104,7 +104,7 @@ def plan(spec_path, out, owner):
 def _software():
     import numpy
     import scipy
-    return {"engine_version": "TEMPER_V003", "gate_version": "LAB_GATES_V004",
+    return {"engine_version": "TEMPER_V003", "gate_version": "LAB_GATES_V005",
             "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,
             "platform": platform_label()}
 

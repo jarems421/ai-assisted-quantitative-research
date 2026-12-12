@@ -87,15 +87,33 @@ class GradeTests(unittest.TestCase):
 
 
 class EffectTests(unittest.TestCase):
-    def test_underpowered_is_not_a_rejection(self):
+    def test_a_small_effect_is_not_called_underpowered(self):
         self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.01, 0.03, 60),
-                         "UNDERPOWERED")
+                         "SUPPORTED_BELOW_DECLARED_EFFECT")
         self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.031, 0.03, 60),
                          "CONFIRMED")
         self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, None, 0.03, 60),
-                         "UNDERPOWERED")
+                         "NOT_COMPUTED")
         self.assertEqual(CL.confirmation_status("CONFIRMATORY", False, 0.5, 0.03, 60),
                          "REJECTED")
+        self.assertEqual(CL.confirmation_status_v004("CONFIRMATORY", True, 0.01, 0.03, 60),
+                         "UNDERPOWERED")
+
+    def test_mde_assessment_separates_effect_size_from_design_power(self):
+        below = CL.mde_assessment(0.01, 0.03, [0.001, 0.02])
+        self.assertEqual(below["status"], "BELOW_DECLARED_EFFECT_WITH_PRECISION")
+        against = CL.mde_assessment(0.001, 0.03, [-0.02, 0.01])
+        self.assertEqual(against["status"], "EVIDENCE_AGAINST_DECLARED_EFFECT")
+        above = CL.mde_assessment(0.04, 0.03, [0.01, 0.07])
+        self.assertEqual(above["status"], "REACHES_DECLARED_EFFECT")
+        imprecise = CL.mde_assessment(0.01, 0.03, [-0.02, 0.04])
+        self.assertEqual(imprecise["status"], "BELOW_DECLARED_EFFECT_INCONCLUSIVE")
+
+    def test_power_uses_the_programme_threshold(self):
+        self.assertAlmostEqual(CL.programme_threshold(0.10, 5), 0.10 / 30, places=12)
+        ordinary = CL.power(0.03, 0.10, 250, alpha=0.05)
+        programme = CL.power_at_programme_threshold(0.03, 0.10, 250, 0.10, 5)
+        self.assertLess(programme, ordinary)
 
     def test_mde_formula_has_the_declared_power(self):
         value = CL.mde(0.10, 250, power=0.8, alpha=0.05)
@@ -103,9 +121,9 @@ class EffectTests(unittest.TestCase):
         recovered = CL.power(value["value"], 0.10, 250, alpha=0.05)
         self.assertAlmostEqual(recovered, 0.8, places=6)
 
-    def test_a_declared_mde_can_make_an_exploratory_result_underpowered(self):
+    def test_an_exploratory_pass_does_not_claim_the_declared_effect(self):
         self.assertEqual(CL.confirmation_status("EXPLORATORY", True, 0.01, 0.03, 60),
-                         "UNDERPOWERED")
+                         "EXPLORATORY_CONFIRMED")
         self.assertEqual(CL.confirmation_status("EXPLORATORY", True, 0.05, 0.03, 60),
                          "EXPLORATORY_CONFIRMED")
 

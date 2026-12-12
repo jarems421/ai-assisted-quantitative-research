@@ -307,6 +307,8 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     periods = metrics.get("ic_periods")
     status = CL.confirmation_status(grade, whetstone_ok and temper_ok,
                                     observed, declared_mde, periods)
+    effect_reading = CL.mde_assessment(observed, declared_mde,
+                                       metrics.get("ic_ci_95")) if declared_mde else None
     raw_p = CL.p_value(whetstone_result)
     control = rules.get("error_control") or {}
     index, _ = _prior_attempts(manifest)
@@ -332,6 +334,10 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
         "selection_accounting_sha256": selection["record_sha256"],
         "dsr": deflation.get("dsr"), "gate": 0.95,
         "mde": declared_mde if declared_mde is not None else _inference_mde(whetstone_result),
+        "mde_interpretation": effect_reading,
+        "target_alignment": ("ALIGNED" if metrics.get("target_basis")
+                             == "EXECUTABLE_NEXT_SESSION_CLOSE"
+                             else "PREDICTIVE_TARGET_NOT_EXECUTABLE_RETURN"),
         "error_control": error_control,
         "one_use": True,
         "temper_deflation_basis": deflation.get("deflation_basis"),

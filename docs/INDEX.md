@@ -2,7 +2,7 @@
 
 # Documentation index
 
-313 Markdown documents across 17 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+316 Markdown documents across 17 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 50 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 51 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -44,7 +44,7 @@ Status is not inferred here. Each document states its own state in its opening l
 | Strategy / graph pilot R3 | 2 | R3 packet records and adjudication provenance. |
 | Strategy / graph pilot R4 AI review | 3 | Frozen reviewer checklist, prompts and templates. |
 | Acceleration / Nexus Support | 1 | Documents in this directory. |
-| Empirical | 7 | Documents in this directory. |
+| Empirical | 9 | Documents in this directory. |
 | History | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V002 | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V003 | 1 | Documents in this directory. |
@@ -95,6 +95,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Research lifecycle V001: canonical architecture and operating guide](research_lifecycle_v001.md) | 2026-12-10 | 2026-12-10. Branch development/operational-v1. Offline synthetic evidence only. |
 | [Research OS operator V001](research_operator_v001.md) | — | Workflow automation, not authority. The operator runs existing offline stages in order, records what each one did, and stops at the exact human or evidence gate. It never records a human judgment, acquires a source... |
 | [Research OS architecture and operating contracts](research_os.md) | 2026-10-24 | 2026-10-24 Jev direction: Jev Research Navigation V001 supplies three read-only tasks: Evidence Prospector over authorised supplied copies (future Quarry input), Research Memory Navigator over the Armoury/Graph, and... |
+| [Scientific claims and estimands, V001](scientific_claims_v001.md) | — | This document fixes what each Research OS gate may claim. It is a Phase A proposal for independent review. It changes no threshold by itself. |
 | [Search V001: bounded campaign conductor](search_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO HYPOTHESIS GENERATION OR AUTHORITY. |
 | [Source Custody V001: verified retrieval into Quarry custody](source_custody_v001.md) | — | Source Custody V001 takes one verified Source Retrieval V001 target receipt and makes it one native Quarry package. That package exports through Quarry's unchanged interface into the existing Jev navigation input. |
 | [Source Discovery Shared Interface V001 (exported original) and reconciliation](source_discovery_shared_interface_v001.md) | 2026-10-25 | Status: historical design record, superseded where the implemented contracts differ. The executable contracts in src/research/source_v1/, src/research/campaign_v1/ and src/research/source_search_v1/ govern. |
@@ -444,7 +445,9 @@ Documents in this directory.
 | --- | --- | --- |
 | [Which parts of Research OS earn their place?](empirical/architecture.md) | 2026-12-12 | Use this reference when deciding whether to keep a stage, change how it works, move it, split it or retire it. Start with a decision that could have gone differently. Trace the evidence backwards before assigning... |
 | [Controlled architecture comparisons for one researcher](empirical/architecture_trials.md) | 2026-12-12 | Start with a disputed decision from the diagnostic index. Choose the smallest comparison that could change the architecture decision. These are prospective designs, not features assumed to exist. Use the study... |
-| [Synthetic calibration before a first campaign](empirical/calibration.md) | — | Decision Keep the first real exercise small. The synthetic chain rarely promoted even a planted signal. A stop at confirmation needs a power and coverage review before drawing a conclusion about the mechanism. Keep the... |
+| [Synthetic calibration before a first campaign](empirical/calibration.md) | 2026-12-12 | 2026-12-12 Phase A note. This page preserves the baseline at 45f8ccb. The Phase A pass corrected feature vintage selection, the MDE label, PBO uncertainty wording and the incremental-skill test, and added a... |
+| [Calibration protocol V001 (Phase B proposal)](empirical/calibration_protocol_v001.md) | — | Status: PROPOSED, NOT FROZEN. This is the Phase B design for independent scientific review. No calibration run is authorised by this document. |
+| [Real-data readiness, V001](empirical/data_readiness_v001.md) | 2026-12-12 | Status: investigation only. No subscription, account, credential or provider call was used or created. This page records what exists in the repository, what is unverified and the exact owner action for each route. |
 | [Research OS diagnostic index](empirical/diagnostics.md) | 2026-12-12 | Use a repeated pattern to choose the next check. Each entry names competing explanations, a way to separate them and an architectural response that would be warranted if the explanation holds. The responsibility review... |
 | [First real campaign · evaluation worksheet](empirical/first_run.md) | 2026-12-12 | Use this alongside the empirical programme and pilot V003. Complete the pre-exposure sections before the first decision they describe, including a decision to reject an idea. Keep licensed evidence, source identifiers... |
 | [How to tell whether Research OS improves research](empirical/programme.md) | 2026-12-12 | The first real campaign should establish whether the system can produce decisions another analyst can defend, how often it loses a testable idea, and where the next hour of work would help most. A portfolio gain cannot... |

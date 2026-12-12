@@ -170,9 +170,16 @@ Rules the builder enforces:
 - **Clock.** A value is used only when `published_at <= decision_date -
   max_lag_days`. `OBSERVATION` mode also needs an `observation_column` and a
   declared `max_age_days`; there is no unbounded forward fill.
-- **Revision.** `LATEST_AS_OF` takes the latest publication at or before the
-  cutoff. `FIRST_AS_OF` takes the first. An ambiguous tie with different values
-  is refused, not averaged.
+- **Revision.** A source that declares an `observation_column` is selected
+  period-first: the latest eligible economic period, then the declared vintage.
+  `LATEST_AS_OF` takes that period's latest publication. `FIRST_AS_OF` takes
+  that period's earliest retained publication and needs a declared
+  `history_complete_from` date; before it, the value is missing, not filled.
+  The selected period is written to `feature__period` and the publication to
+  `feature__at`. A source without a period key uses publication time only; a
+  `FIRST_AS_OF` claim without a period key is refused. An ambiguous tie with
+  different values is refused, not averaged. The earliest retained vendor row
+  is not certified as the genuine first release.
 - **Identity.** `DIRECT` joins on the source key. `SECURITY_MASTER` resolves the
   base row's `sec_id` through the base master's `valid_from`/`valid_to` windows
   at the decision date. An ambiguous window is refused; a missing one is

@@ -23,10 +23,11 @@
   ]);
   const BAD = new Set([
     'REFUSED', 'FAILED', 'FAIL', 'REJECTED', 'ARTIFACT_CHANGED', 'NOT_ELIGIBLE',
-    'UNDERPOWERED', 'ERROR', 'SERVER_FAULT',
+    'ERROR', 'SERVER_FAULT',
   ]);
   const LIVE = new Set(['RUNNING', 'ACTIVE', 'SEALED', 'STARTED']);
-  const WARN = new Set(['UNANCHORED', 'INTERRUPTED', 'WAITING', 'AT_ANVIL', 'OPEN']);
+  const WARN = new Set(['UNANCHORED', 'INTERRUPTED', 'WAITING', 'AT_ANVIL', 'OPEN',
+                        'SUPPORTED_BELOW_DECLARED_EFFECT', 'UNDERPOWERED']);
 
   const esc = (value) => String(value == null ? '' : value).replace(/[&<>"']/g, (char) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]

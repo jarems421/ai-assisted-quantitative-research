@@ -11,9 +11,9 @@ declared before the run and enters the approved plan hash.
     confirmation. It may produce ``CONFIRMED``.
 
 The MDE is a design quantity, not a result. It is computed before the run from
-a declared dispersion and period count, or declared with its basis. A result
-smaller than the MDE is ``UNDERPOWERED``: the run could not have detected an
-effect of the declared size, so it is not evidence of absence.
+a declared dispersion and period count, or declared with its basis.
+``UNDERPOWERED`` describes an inadequate design (too few periods or missing
+design facts), never a small observed effect.
 
 The conductor spends a summable alpha budget over registered attempts.
 Benjamini-Hochberg is available for a fixed batch only.
@@ -30,8 +30,8 @@ from src.research.artifact_v1 import hash_file, read_json
 from . import LabError, need
 
 GRADES = ("EXPLORATORY", "CONFIRMATORY")
-STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
-            "UNDERPOWERED", "NOT_COMPUTED")
+STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED", "SUPPORTED_BELOW_DECLARED_EFFECT",
+            "REJECTED", "UNDERPOWERED", "NOT_COMPUTED")
 SUCCESS_STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED")
 PACKET_SCHEMAS = ("LEVEL_A_READINESS_V001", "LEVEL_A_STUDY_PACKET_V001")
 METHODS = ("BENJAMINI_HOCHBERG", "HIERARCHICAL_GATE", "ALPHA_SPENDING")
@@ -203,7 +203,36 @@ def plan_block(rules):
 
 
 def confirmation_status(grade, stage_pass, observed, mde_value, periods):
-    """The one status a confirmation may carry under the declared grade."""
+    """The one status a confirmation may carry under the declared grade.
+
+    A small observed effect never becomes ``UNDERPOWERED``. The design facts
+    decide power; the observed estimate decides only whether the confirmed
+    claim reaches the declared effect. A passing test below that effect is
+    ``SUPPORTED_BELOW_DECLARED_EFFECT``: it supports a positive effect, not the
+    declared magnitude.
+    """
+    need(grade in GRADES, "CLAIM_GRADE")
+    if not stage_pass:
+        return "REJECTED"
+    if grade == "EXPLORATORY":
+        return "EXPLORATORY_CONFIRMED"
+    need(mde_value is not None and type(mde_value) in (int, float) and mde_value > 0,
+         "CLAIM_GRADE_UNSUPPORTED:MDE")
+    need(type(periods) is int and periods >= MIN_PERIODS,
+         "CLAIM_GRADE_UNSUPPORTED:PERIODS")
+    if observed is None or not isinstance(observed, (int, float)) or not math.isfinite(observed):
+        return "NOT_COMPUTED"
+    if abs(float(observed)) < float(mde_value):
+        return "SUPPORTED_BELOW_DECLARED_EFFECT"
+    return "CONFIRMED"
+
+
+def confirmation_status_v004(grade, stage_pass, observed, mde_value, periods):
+    """The historical V004 rule, kept only to re-derive frozen confirmations.
+
+    It labels a passing estimate below the MDE ``UNDERPOWERED``. That is the
+    defect the V005 rule corrects; do not use this function for a new run.
+    """
     need(grade in GRADES, "CLAIM_GRADE")
     if not stage_pass:
         return "REJECTED"
@@ -220,6 +249,46 @@ def confirmation_status(grade, stage_pass, observed, mde_value, periods):
     if observed is None or not isinstance(observed, (int, float)) or not math.isfinite(observed):
         return "UNDERPOWERED"
     return "CONFIRMED" if abs(float(observed)) >= float(mde_value) else "UNDERPOWERED"
+
+
+def mde_assessment(observed, mde_value, ci=None):
+    """Describe the effect evidence without calling a small estimate underpowered."""
+    need(type(mde_value) in (int, float) and math.isfinite(float(mde_value))
+         and float(mde_value) > 0, "CLAIM_MDE")
+    if observed is None or type(observed) not in (int, float) or not math.isfinite(float(observed)):
+        return {"status": "NOT_COMPUTED", "observed": None, "mde": float(mde_value),
+                "ci_95": ci, "authorises": []}
+    estimate, mde = float(observed), float(mde_value)
+    low = high = None
+    if isinstance(ci, (list, tuple)) and len(ci) == 2 \
+            and all(type(x) in (int, float) and math.isfinite(float(x)) for x in ci):
+        low, high = sorted((float(ci[0]), float(ci[1])))
+    if abs(estimate) >= mde:
+        status = "REACHES_DECLARED_EFFECT"
+    elif high is not None and high < mde and low is not None and low < 0:
+        status = "EVIDENCE_AGAINST_DECLARED_EFFECT"
+    elif high is not None and high < mde and low is not None:
+        status = "BELOW_DECLARED_EFFECT_WITH_PRECISION"
+    elif low is not None and low >= mde:
+        status = "REACHES_DECLARED_EFFECT"
+    else:
+        status = "BELOW_DECLARED_EFFECT_INCONCLUSIVE"
+    return {"status": status, "observed": estimate, "mde": mde,
+            "ci_95": [low, high] if low is not None else None,
+            "signed_estimate": estimate >= 0, "authorises": []}
+
+
+def programme_threshold(q, index):
+    """The alpha available to registered attempt ``index``."""
+    need(type(index) is int and index >= 1, "PROGRAMME_INDEX")
+    need(type(q) in (int, float) and 0.0 < float(q) <= DEFAULT_Q,
+         "PROGRAMME_ALPHA")
+    return float(q) / (index * (index + 1))
+
+
+def power_at_programme_threshold(effect, sigma, periods, q, index):
+    """Prospective power at the alpha this registered attempt will receive."""
+    return power(effect, sigma, periods, alpha=programme_threshold(q, index))
 
 
 def check_status(grade, status):
@@ -332,5 +401,7 @@ def ic_periods(result):
 
 __all__ = ["GRADES", "STATUSES", "SUCCESS_STATUSES", "MIN_POWER", "MIN_PERIODS",
            "mde", "power", "declaration", "plan_block", "bind_packet",
-           "confirmation_status", "check_status", "bh_adjust", "programme_control",
-           "p_value", "observed_effect", "ic_periods"]
+           "confirmation_status", "confirmation_status_v004", "mde_assessment",
+           "programme_threshold", "power_at_programme_threshold", "check_status",
+           "bh_adjust", "programme_control", "p_value", "observed_effect",
+           "ic_periods"]
