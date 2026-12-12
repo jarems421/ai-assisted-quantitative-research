@@ -2,14 +2,19 @@
 
 **Read this file first. It is the resume entry point. It is not a market or live-readiness claim.**
 
-Last updated: 2026-12-11.
+Last updated: 2026-12-12.
+
+**Current continuation:** the four research-intelligence work packages are on
+`development/research-intelligence-completion` (based on `0004053`), unmerged.
+Their evidence package is `reports/research_intelligence_v1/`. This section is
+historical V1 status; the new package is the current record for that pass.
 
 ## Position
 
 | Item | State |
 | --- | --- |
 | Audit baseline | `0e404f4` / `a9422d0`, preserved unchanged |
-| Branch | `development/v1-implementation` (not merged into `main`) |
+| Branch | `development/research-intelligence-completion`, based on `0004053` (not merged into `main`) |
 | Tested source | `9c23556` (source), with report-only commits after it; `WP24_ACCEPTANCE.md` names the checks |
 | Gate G0 contracts | Passed |
 | Gate G1 integrity and engines | Passed on synthetic evidence |
@@ -59,8 +64,11 @@ Last updated: 2026-12-11.
   critic roles, refinement and diversity controls.
 - `lab_v1/consumer.py`: V002 handoff to `LAB_CAMPAIGN_V003`, programme-bound,
   with claim, mechanism, measurement and three spec hashes.
-- `lab_v1/adaptive.py`: one MODEL child per declaration executes through the
-  conductor; MEASUREMENT and COST are explicitly refused.
+- `lab_v1/adaptive.py`: all eight declared dimensions have an executable child
+  path. MODEL, COST and PORTFOLIO execute directly; POWER and POPULATION execute
+  with a verified child dataset; HORIZON needs a rebuilt target; MEASUREMENT and
+  REPLICATION need a verified child dataset with zero parent or confirmation
+  overlap. No child acquires data.
 - `battle_v1/`, `lab_v1/battle_bridge.py`, `lab_v1/battle_lifecycle.py`: verified
   source, locked ledger, family key, stop accrual and a forward failure retained
   in the scoreboard, monitoring decision, memory and export.

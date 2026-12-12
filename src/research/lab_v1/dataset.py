@@ -24,6 +24,7 @@ from . import DATASET_SCHEMA, LabError, need
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$")
 FIXTURES = {"SYNTHETIC", "PUBLIC", "LICENSED", "RETROSPECTIVE"}
 KINDS = {"SYNTHETIC_FIXTURE", "PUBLIC_DOCUMENT", "PUBLIC_MARKET", "LICENSED_VENDOR", "UNKNOWN"}
+FORWARD_TARGET_BUILDER = "lab_v1.dataset.build_forward_target"
 
 
 def _now():
@@ -245,3 +246,198 @@ def slice_panel(manifest_path, start, end, out_dir):
     write_once(child_path, (__import__("json").dumps(child, indent=2, sort_keys=True) + "\n").encode())
     verify(child_path)
     return child, child_path
+
+
+def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
+                         realised="target_realised_at", price=None, date_column=None,
+                         entity=None):
+    """Rebuild one forward-return target at a declared horizon.
+
+    The decision at date ``t`` uses the price at ``t+1`` and the price at
+    ``t+1+horizon``. This is the same rule the synthetic Lab demo uses at
+    horizon one, generalised for a longer declared horizon. Rows without
+    enough future observations get an empty target, so the consumer's
+    complete-case rule drops them.
+
+    This is a deterministic panel transformation. It does not fetch data and
+    it does not claim a real execution price or a corporate-action adjustment.
+    A real dataset still needs its own target contract.
+    """
+    if type(horizon) is not int or not 1 <= horizon <= 2520:
+        raise LabError("TARGET_HORIZON_RANGE")
+    manifest_path = Path(manifest_path)
+    verified = verify(manifest_path)
+    manifest = read_json(manifest_path)
+    need(manifest.get("schema") == DATASET_SCHEMA, "TARGET_BUILDER_SCHEMA")
+    columns = manifest["columns"]
+    date_column = date_column or columns["date"]
+    entity = entity or columns["entity"]
+    panel = manifest_path.parent / manifest["panel"]
+    with panel.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        header = reader.fieldnames or []
+        rows = [dict(row) for row in reader]
+    need(target in header and realised in header,
+         "TARGET_COLUMNS: target and realised fields are required")
+    price = price or ("price_adjusted" if "price_adjusted" in header else columns["price"])
+    need(price in header, "TARGET_PRICE_COLUMN")
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row[entity], []).append(row)
+    for entity_rows in grouped.values():
+        entity_rows.sort(key=lambda item: item[date_column])
+        for index, row in enumerate(entity_rows):
+            future = index + 1 + horizon
+            if future >= len(entity_rows):
+                row[target] = ""
+                row[realised] = ""
+                continue
+            base_price = _float(entity_rows[index + 1].get(price), "TARGET_BASE_PRICE")
+            future_price = _float(entity_rows[future].get(price), "TARGET_FUTURE_PRICE")
+            need(base_price > 0 and future_price > 0, "TARGET_PRICE_NONPOSITIVE")
+            row[target] = f"{future_price / base_price - 1.0:.10f}"
+            row[realised] = entity_rows[future][date_column]
+    rows.sort(key=lambda item: (item[date_column], item[entity]))
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=False)
+    raw_path = out_dir / "raw.csv"
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=header, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    raw_path.write_text(buffer.getvalue(), encoding="utf-8")
+    meta = {
+        "schema": "LAB_DATASET_META_V001",
+        "dataset_id": f"{manifest['dataset_id']}-H{horizon}",
+        "version": manifest.get("version", "001"),
+        "fixture": manifest["fixture"],
+        "source": manifest["source"],
+        "columns": columns,
+        "universe": manifest["universe"],
+        "known_defects": list(manifest.get("known_defects") or []) + [
+            f"Forward target rebuilt deterministically at horizon {horizon}."],
+    }
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(__import__("json").dumps(meta, indent=2, sort_keys=True) + "\n",
+                         encoding="utf-8")
+    child, child_path = build(raw_path, meta_path, out_dir / "dataset")
+    child["builder"] = {
+        "name": FORWARD_TARGET_BUILDER, "version": "001",
+        "rule": "NEXT_DECISION_FORWARD_RETURN", "horizon_periods": horizon,
+        "target": target, "realised": realised, "price": price,
+        "source_sha256": verified["sha256"],
+    }
+    child_path.write_text(__import__("json").dumps(child, indent=2, sort_keys=True) + "\n",
+                          encoding="utf-8")
+    verify(child_path)
+    return child, child_path
+
+
+def validate_forward_target(manifest_path, horizon, *, target=None, realised=None):
+    """Recompute a built forward target and compare every stored value.
+
+    A HORIZON child may not merely claim a new horizon. The target panel must
+    carry the builder receipt, and every non-empty target must equal the
+    forward return from the next decision price to the declared horizon. This
+    refuses a horizon-one panel relabelled with a horizon-two receipt.
+    """
+    if type(horizon) is not int or not 1 <= horizon <= 2520:
+        raise LabError("TARGET_HORIZON_RANGE")
+    manifest_path = Path(manifest_path)
+    verify(manifest_path)
+    manifest = read_json(manifest_path)
+    builder = manifest.get("builder") or {}
+    need(builder.get("name") == FORWARD_TARGET_BUILDER, "TARGET_BUILDER_NAME")
+    need(builder.get("horizon_periods") == horizon, "TARGET_BUILDER_HORIZON")
+    target = target or builder.get("target")
+    realised = realised or builder.get("realised")
+    price = builder.get("price") or manifest["columns"]["price"]
+    date_column = manifest["columns"]["date"]
+    entity = manifest["columns"]["entity"]
+    need(isinstance(target, str) and target.strip()
+         and isinstance(realised, str) and realised.strip(), "TARGET_BUILDER_FIELDS")
+    panel = manifest_path.parent / manifest["panel"]
+    with panel.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        header = reader.fieldnames or []
+        rows = [dict(row) for row in reader]
+    need(target in header and realised in header and price in header,
+         "TARGET_COLUMNS")
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row[entity], []).append(row)
+    checked = 0
+    for entity_rows in grouped.values():
+        entity_rows.sort(key=lambda item: item[date_column])
+        for index, row in enumerate(entity_rows):
+            future = index + 1 + horizon
+            stored = str(row.get(target) or "").strip()
+            stored_date = str(row.get(realised) or "").strip()
+            if future >= len(entity_rows):
+                need(stored == "" and stored_date == "", "TARGET_EMPTY_MISMATCH")
+                continue
+            base_price = _float(entity_rows[index + 1].get(price), "TARGET_BASE_PRICE")
+            future_price = _float(entity_rows[future].get(price), "TARGET_FUTURE_PRICE")
+            need(base_price > 0 and future_price > 0, "TARGET_PRICE_NONPOSITIVE")
+            expected = future_price / base_price - 1.0
+            try:
+                actual = float(stored)
+            except ValueError as error:
+                raise LabError("TARGET_VALUE_NOT_NUMERIC") from error
+            need(abs(actual - expected) <= 1e-9, "TARGET_VALUE_MISMATCH")
+            need(stored_date == entity_rows[future][date_column], "TARGET_REALISED_MISMATCH")
+            checked += 1
+    return {"status": "VERIFIED", "builder": builder["name"],
+            "source_sha256": builder.get("source_sha256"),
+            "horizon_periods": horizon, "target": target,
+            "rows": len(rows), "target_rows": checked, "authorises": []}
+
+
+def validate_parent_continuity(child_manifest_path, parent_manifest_path):
+    """Require every parent observation to survive unchanged in a horizon child.
+
+    A HORIZON child may rebuild its target, but it may not also replace the
+    underlying prices, features or entities. The child must contain the parent
+    date range, and every parent row in that range must match on every field
+    except the target and its realised date.
+    """
+    child_path, parent_path = Path(child_manifest_path), Path(parent_manifest_path)
+    child_facts = verify(child_path)
+    parent_facts = verify(parent_path)
+    child = read_json(child_path)
+    parent = read_json(parent_path)
+    need(child_facts["range"]["start"] <= parent_facts["range"]["start"]
+         and child_facts["range"]["end"] >= parent_facts["range"]["end"],
+         "TARGET_PARENT_RANGE: the child must contain the parent date range")
+    builder = child.get("builder") or {}
+    excluded = {builder.get("target") or "target",
+                builder.get("realised") or "target_realised_at"}
+    child_columns, parent_columns = child["columns"], parent["columns"]
+    with (child_path.parent / child["panel"]).open("r", encoding="utf-8", newline="") as handle:
+        child_reader = csv.DictReader(handle)
+        child_header = child_reader.fieldnames or []
+        child_rows = [dict(row) for row in child_reader]
+    with (parent_path.parent / parent["panel"]).open("r", encoding="utf-8", newline="") as handle:
+        parent_reader = csv.DictReader(handle)
+        parent_header = parent_reader.fieldnames or []
+        parent_rows = [dict(row) for row in parent_reader]
+    need(set(parent_header) <= set(child_header), "TARGET_PARENT_COLUMNS")
+    compared = [name for name in parent_header if name not in excluded]
+    by_key = {(row[child_columns["entity"]], row[child_columns["date"]]): row
+              for row in child_rows}
+    checked = 0
+    for row in parent_rows:
+        when = row[parent_columns["date"]]
+        if not parent_facts["range"]["start"] <= when <= parent_facts["range"]["end"]:
+            continue
+        key = (row[parent_columns["entity"]], when)
+        need(key in by_key, f"TARGET_PARENT_ROW_MISSING: {when}:{key[0]}")
+        child_row = by_key[key]
+        for name in compared:
+            need(str(child_row.get(name)) == str(row.get(name)),
+                 f"TARGET_PARENT_DATA_CHANGED: {name} at {when}:{key[0]}")
+        checked += 1
+    need(checked == parent_facts["rows"], "TARGET_PARENT_ROWS")
+    return {"status": "VERIFIED", "parent_rows": checked,
+            "child_rows": child_facts["rows"], "columns": compared,
+            "authorises": []}

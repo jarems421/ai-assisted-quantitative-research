@@ -128,6 +128,8 @@ brief is an index over recorded rows; it cannot change one.
 
 ```
 python -m src.research.intelligence_v1 taxonomy        # failure classes and blockers
+python -m src.research.lab_v1 adaptive-compile         # declare one changed dimension
+python -m src.research.lab_v1 adaptive-execute         # run it through the conductor
 python -m src.research.lab_v1 battle-strategy          # freeze one strategy state
 python -m src.research.lab_v1 battle-strategy-verify   # re-derive it from artifacts
 python -m src.research.lab_v1 battle-lifecycle         # freeze, value, observe, score, feedback
@@ -137,7 +139,11 @@ python -m src.research.lab_v1 battle-demo --out <tmp>  # synthetic end-to-end
 An adaptive child has a stable parent, one changed dimension, an evidence-linked
 justification and a bounded budget. Cost-only chains are restricted, and a
 confirmatory parent is never adapted. Confirmation data never enters exploratory
-adaptation.
+adaptation. All eight dimensions compile: MODEL, MEASUREMENT, COST, PORTFOLIO,
+HORIZON, POWER, POPULATION and REPLICATION. A sample-dependent child needs a
+verified child dataset. A longer horizon needs a rebuilt target and regenerated
+folds; a field-only relabel is refused. A replication needs zero observation
+overlap with the parent. No child acquires data.
 
 ## 4. Canonical modes
 

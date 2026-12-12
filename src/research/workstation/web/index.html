@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0b09">
+  <title>FORGEHALL — Research OS</title>
+  <link rel="icon" href="forgehall.ico" sizes="any" type="image/x-icon">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="application-name" content="FORGEHALL">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body class="home">
+  <div class="landscape" aria-hidden="true">
+    <img src="hearth.png" alt="" fetchpriority="high">
+    <div class="firelight"></div>
+    <div id="embers"></div>
+  </div>
+  <div class="shell">
+    <header class="hall-head">
+      <a class="brand" href="#/hearth" aria-label="Forgehall, go to the hearth">
+        <span class="brand-mark" data-art="anvil" aria-hidden="true"></span>
+        <span class="brand-type">
+          <span class="brand-name">FORGEHALL</span>
+        </span>
+      </a>
+
+      <nav class="nav" id="nav" aria-label="Hall sections">
+        <a class="nav-btn" data-route="anvil" href="#/anvil"><span class="nav-icon" data-art="anvil"></span><span class="nav-label">Campaigns</span></a>
+        <a class="nav-btn" data-route="blade" href="#/blade"><span class="nav-icon" data-art="scroll"></span><span class="nav-label">Results</span></a>
+        <a class="nav-btn" data-route="battle" href="#/battle"><span class="nav-icon" data-art="shield"></span><span class="nav-label">Forecasts</span></a>
+        <a class="nav-btn" data-route="armoury" href="#/armoury"><span class="nav-icon" data-art="chest"></span><span class="nav-label">Archive</span></a>
+      </nav>
+
+      <a class="launch" href="#/forge"><span data-art="hammer"></span>New run</a>
+    </header>
+
+    <main class="view" id="view" tabindex="-1">
+      <div class="boot-plate plate">
+        <span class="boot-flame" data-art="flame"></span>
+        <p>BANKING THE COALS…</p>
+      </div>
+    </main>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+  <div class="modal-root" id="modal-root"></div>
+  <div class="veil" id="veil" hidden>
+    <div class="veil-plate plate">
+      <div id="forge-scene" aria-hidden="true"></div>
+      <b id="veil-title">WORKING THE BILLET</b>
+      <span id="veil-sub">THE CONDUCTOR IS RUNNING</span>
+      <div class="veil-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <noscript><div class="noscript">FORGEHALL NEEDS JAVASCRIPT. THE HALL IS LOCAL AND OFFLINE.</div></noscript>
+
+  <script src="art.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

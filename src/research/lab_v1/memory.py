@@ -215,33 +215,36 @@ def _mechanism(experiment):
     }
 
 
-def _stage_mapping(stage, classification):
-    """Map one recorded stage outcome to (outcome_class, failure_class)."""
+def _stage_mapping(stage, classification, *, falsifier_observed=False, reason=None):
+    """Map one recorded stage outcome through the one canonical table.
+
+    The outcome class is the memory-facing shape. The failure class is the
+    taxonomy primary. An unobserved falsifier can never produce
+    ``MECHANISM_FALSIFIED``: it maps to ``DIRECTION_CONTRADICTED`` instead.
+    """
     from src.research.intelligence_v1 import taxonomy as T
 
     stage = str(stage or "").upper()
     classification = str(classification or "UNKNOWN").upper()
-    success = {"CRUCIBLE": "SUPPORTED_ASSOCIATION",
-               "WHETSTONE": "INCREMENTAL_SKILL_SUPPORTED",
-               "TEMPER": "POSITIVE_NET_PERFORMANCE_AFTER_COSTS"}
     if classification in {"ERROR", "INTERRUPTED", "STOPPED", "NOT_RUN", "UNKNOWN"}:
         return "OPERATIONAL_FAILURE", T.OPERATIONAL_FAILURE
-    if stage in success and classification == success[stage]:
-        return "SUPPORTED", None
-    if stage == "CRUCIBLE" and classification == "CONTRADICTED":
-        return "CONTRADICTED", T.MECHANISM_FALSIFIED
-    if classification in {"NOT_SUPPORTED", "UNRESOLVED_INSUFFICIENT_PERIODS"}:
-        return "UNRESOLVED", T.INSUFFICIENT_STATISTICAL_EVIDENCE
-    if classification in {"NO_INCREMENTAL_SKILL", "POSITIVE_BUT_NOT_DEFLATED",
-                          "NO_POSITIVE_NET_PERFORMANCE"}:
-        specific = {"NO_INCREMENTAL_SKILL": T.MODEL_FAILURE,
-                    "POSITIVE_BUT_NOT_DEFLATED": T.SELECTION_OVERFITTING,
-                    "NO_POSITIVE_NET_PERFORMANCE": T.PORTFOLIO_COST_FAILURE}[classification]
-        return "UNINFORMATIVE", specific
     try:
-        return "UNRESOLVED", T.classify(stage, classification)["primary"]
+        label = T.classify(stage, classification, reason=reason,
+                           falsifier_observed=falsifier_observed is True)
     except ValueError:
         return "UNRESOLVED", T.INSUFFICIENT_STATISTICAL_EVIDENCE
+    primary = label["primary"]
+    if primary == T.NO_FAILURE_RECORDED:
+        return "SUPPORTED", None
+    if primary == T.MECHANISM_FALSIFIED:
+        return "CONTRADICTED", primary
+    if primary == T.DIRECTION_CONTRADICTED:
+        return "CONTRADICTED", primary
+    if primary == T.OPERATIONAL_FAILURE:
+        return "OPERATIONAL_FAILURE", primary
+    if primary == T.INSUFFICIENT_STATISTICAL_EVIDENCE:
+        return "UNRESOLVED", primary
+    return "UNINFORMATIVE", primary
 
 
 def _reconsider(outcome):
@@ -264,7 +267,10 @@ def memory_record(context, experiment, stage, result):
     """
     need(isinstance(context, dict), "MEMORY_CONTEXT")
     need(isinstance(result, dict), "MEMORY_RESULT")
-    outcome, failure = _stage_mapping(stage, result.get("classification"))
+    falsifier_observed = result.get("falsifier_observed") is True
+    outcome, failure = _stage_mapping(stage, result.get("classification"),
+                                      falsifier_observed=falsifier_observed,
+                                      reason=result.get("reason"))
     hypothesis = experiment.get("hypothesis") or {}
     result_hash = result.get("result_sha256")
     dataset = result.get("dataset") if isinstance(result.get("dataset"), dict) else {}
@@ -287,6 +293,13 @@ def memory_record(context, experiment, stage, result):
         "stage": str(stage).upper(),
         "outcome_class": outcome,
         "failure_class": failure,
+        "falsifier_observed": falsifier_observed,
+        "direction_contradicted": outcome == "CONTRADICTED",
+        "statistical_evidence": {
+            "sample": _sample(result),
+            "power": result.get("power"),
+            "classification": str(result.get("classification") or "UNKNOWN"),
+        },
         "evidence_grade": str(context.get("fixture") or "SYNTHETIC"),
         "blockers": [],
         "sample": _sample(result),

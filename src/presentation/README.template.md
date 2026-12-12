@@ -23,6 +23,14 @@ python -m src.research.lab_v1 status --out run/output
 campaign, then calls `check`. A refused plan writes no campaign manifest. The
 seven commands need no network, credential or live provider.
 
+A validated handoff can enter the same path with `handoff-v2` and
+`campaign-from-handoff`. After a failed parent, `adaptive-compile` declares one
+changed dimension and `adaptive-execute` runs the child through the same
+conductor. The eight declared dimensions are MODEL, MEASUREMENT, COST,
+PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. A sample-dependent child
+needs a verified child dataset with no confirmation overlap; the code never
+acquires one.
+
 ## At a glance
 
 A plausible story is cheap; reliable evidence is harder. Research OS separates discovery, measurement, economics, prediction and investment evaluation. AI helps formulate and criticise ideas; versioned records, deterministic checks and human approvals govern their advancement.
@@ -82,7 +90,7 @@ The research lifecycle is now one connected path rather than separate demonstrat
 | **Strategy controls** | Tested freezes, trial ledgers, independent metrics and stage enforcement. EXP001 complete; EXP004 execution-blocked. [Decimal execution ledger](src/research/phase3d/execution.py): synthetic fixtures only. |
 | **Forward observation** | Battle V002 freezes one confirmed strategy state, values it forward, records one observation after the horizon, scores and monitors it, and exports an execution boundary that grants nothing. Rehearsed on synthetic data only; no real horizon has closed. |
 | **Research lifecycle** | One canonical conductor (`lab_v1`), one plan hash, one budget reservation, one hash-chained trial ledger, create-once artifacts, recovery and a run index. A whole lifecycle runs offline in `tests/test_research_lifecycle_v1.py`. |
-| **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
+| **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children in eight declared dimensions; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
 | **Evidence** | Point-in-time panel with four separate clocks, fifteen quality gates, an eligibility grade, review tiers and an investigation handoff. Licensed real data remains blocked on a licence and an owner decision. |
 
 ## Evidence and research results

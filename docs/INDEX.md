@@ -2,7 +2,7 @@
 
 # Documentation index
 
-301 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+302 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 45 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 46 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -81,7 +81,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Operational completion V001: review tiers, reproducibility and operations](operational_completion_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. SYNTHETIC FIXTURES. NO REAL DATA, PROVIDER CALL, ORDER OR SCIENTIFIC AUTHORITY. Branch completion/evidence-operations. Code: src/research/study_readiness_v1/tiers.py... |
 | [Operational integration V001: one Research OS, its real links and its limits](operational_integration_v001.md) | 2026-12-10 | 2026-12-10. INTEGRATED OFFLINE IMPLEMENTATION. NO REAL DATA, PROVIDER CALL, ORDER OR SCIENTIFIC AUTHORITY. |
 | [PBO V001 — probability of backtest overfitting](pbo_v001.md) | — | src/research/temper_v1/pbo.py implements combinatorially symmetric cross-validation (CSCV) from Bailey, Borwein, López de Prado and Zhu (2016). |
-| [Ten-experiment pilot protocol V001](pilot_10_experiment_v001.md) | 2026-12-10 | 2026-12-10. PROTOCOL ONLY. NO DATA, PROVIDER, ORDER OR APPROVAL IS GRANTED BY THIS DOCUMENT. |
+| [Ten-experiment pilot protocol V003](pilot_10_experiment_v001.md) | 2026-12-12 | 2026-12-12. PROTOCOL ONLY. NO DATA, LICENCE, PROVIDER, ORDER OR APPROVAL IS GRANTED BY THIS DOCUMENT. |
 | [Pipeline V001: one command for the offline research chain](pipeline_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, TRAINING OR AUTHORITY. |
 | [Provider activation V001](provider_activation_v001.md) | — | This document is the owner's activation procedure. It is not a claim that a provider is active. No credential is in this repository. No live call was made in the implementation programme. |
 | [Publishing and Git setup](publishing.md) | — | Current direction: governing roadmap. Public research artifacts carry contract/evidence hashes and honest gate verdicts. Original vendor bodies, source-error receipts, identity contacts and credentials remain private.... |
@@ -98,6 +98,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Temper V001: cost-aware cross-sectional backtest](temper_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO FORECAST OR INVESTMENT ADVICE. |
 | [Verification performance V002: independent review of guarded sharding](verification_performance_v002.md) | 2026-12-10 | 2026-12-10. DEVELOPMENT TOOLING. NO TEST WAS REMOVED, SKIPPED OR WEAKENED. THE GUARD IS UNCHANGED. |
 | [Whetstone V001: walk-forward predictive evaluation](whetstone_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO PORTFOLIO OR TRADING CLAIM. |
+| [Forgehall V001: local Research OS workstation](workstation_v001.md) | — | Forgehall is a local, browser-based surface for the declared Research OS workflow. It removes the terminal and JSON steps from four operations: posting an objective, stocking and sealing one campaign, watching its run... |
 
 **Earlier versions:**
 

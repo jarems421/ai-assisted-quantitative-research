@@ -49,6 +49,7 @@ missing from the table.
 | `src/research/study_readiness_v1/__main__.py` | LIVE | Review tiers and readiness. |
 | `src/research/temper_v1/__main__.py` | LIVE | Portfolio evaluation stage. |
 | `src/research/whetstone_v1/__main__.py` | LIVE | Predictive evaluation stage. |
+| `src/research/workstation/__main__.py` | LIVE | Forgehall local workstation (loopback HTTP, synthetic Lab runs). |
 
 ## Lab verbs
 
@@ -59,7 +60,8 @@ A test scans the `lab_v1` parser and fails if a verb is missing here.
   `resources`, `diagnose`, `dataset-build`, `dataset-verify`, `dataset-slice`,
   `dataset-custody`, `pit-build`, `pit-verify`, `pit-eligibility`, `pit-slice`,
   `reproduce`, `repro-record`, `repro-verify`, `ledger`, `memory`, `tiers`,
-  `doctor`, `battle-strategy`, `battle-strategy-verify`, `battle-lifecycle`.
+  `doctor`, `battle-strategy`, `battle-strategy-verify`, `battle-lifecycle`,
+  `handoff-v2`, `adaptive-compile`, `adaptive-execute`.
 - **HISTORICAL:** `demo`, `battle-demo`, `pit-demo`, `reproduce-demo`,
   `evidence-plan`, `investigation`, `investigation-verify`,
   `campaign-from-handoff`.

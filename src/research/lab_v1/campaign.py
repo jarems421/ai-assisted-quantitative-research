@@ -419,7 +419,9 @@ def _validate(manifest, base):
             _text(adaptive.get(key), f"ADAPTIVE_{key.upper()}", 64)
         need(isinstance(adaptive.get("parent_result_sha256"), str)
              and len(adaptive["parent_result_sha256"]) == 64, "ADAPTIVE_PARENT_RESULT")
-        need(adaptive.get("dimension") in {"MEASUREMENT", "MODEL", "COST"},
+        need(adaptive.get("dimension") in {"MEASUREMENT", "MODEL", "COST", "HORIZON",
+                                           "PORTFOLIO", "POWER", "POPULATION",
+                                           "REPLICATION"},
              "ADAPTIVE_DIMENSION")
         need(adaptive.get("authority") in {"WITHIN_PROGRAMME", "OWNER_APPROVAL"},
              "ADAPTIVE_AUTHORITY")
