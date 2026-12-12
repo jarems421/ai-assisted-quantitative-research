@@ -272,7 +272,6 @@ def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
     columns = manifest["columns"]
     date_column = date_column or columns["date"]
     entity = entity or columns["entity"]
-    price = price or columns["price"]
     panel = manifest_path.parent / manifest["panel"]
     with panel.open("r", encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle)
@@ -389,5 +388,56 @@ def validate_forward_target(manifest_path, horizon, *, target=None, realised=Non
             need(stored_date == entity_rows[future][date_column], "TARGET_REALISED_MISMATCH")
             checked += 1
     return {"status": "VERIFIED", "builder": builder["name"],
+            "source_sha256": builder.get("source_sha256"),
             "horizon_periods": horizon, "target": target,
             "rows": len(rows), "target_rows": checked, "authorises": []}
+
+
+def validate_parent_continuity(child_manifest_path, parent_manifest_path):
+    """Require every parent observation to survive unchanged in a horizon child.
+
+    A HORIZON child may rebuild its target, but it may not also replace the
+    underlying prices, features or entities. The child must contain the parent
+    date range, and every parent row in that range must match on every field
+    except the target and its realised date.
+    """
+    child_path, parent_path = Path(child_manifest_path), Path(parent_manifest_path)
+    child_facts = verify(child_path)
+    parent_facts = verify(parent_path)
+    child = read_json(child_path)
+    parent = read_json(parent_path)
+    need(child_facts["range"]["start"] <= parent_facts["range"]["start"]
+         and child_facts["range"]["end"] >= parent_facts["range"]["end"],
+         "TARGET_PARENT_RANGE: the child must contain the parent date range")
+    builder = child.get("builder") or {}
+    excluded = {builder.get("target") or "target",
+                builder.get("realised") or "target_realised_at"}
+    child_columns, parent_columns = child["columns"], parent["columns"]
+    with (child_path.parent / child["panel"]).open("r", encoding="utf-8", newline="") as handle:
+        child_reader = csv.DictReader(handle)
+        child_header = child_reader.fieldnames or []
+        child_rows = [dict(row) for row in child_reader]
+    with (parent_path.parent / parent["panel"]).open("r", encoding="utf-8", newline="") as handle:
+        parent_reader = csv.DictReader(handle)
+        parent_header = parent_reader.fieldnames or []
+        parent_rows = [dict(row) for row in parent_reader]
+    need(set(parent_header) <= set(child_header), "TARGET_PARENT_COLUMNS")
+    compared = [name for name in parent_header if name not in excluded]
+    by_key = {(row[child_columns["entity"]], row[child_columns["date"]]): row
+              for row in child_rows}
+    checked = 0
+    for row in parent_rows:
+        when = row[parent_columns["date"]]
+        if not parent_facts["range"]["start"] <= when <= parent_facts["range"]["end"]:
+            continue
+        key = (row[parent_columns["entity"]], when)
+        need(key in by_key, f"TARGET_PARENT_ROW_MISSING: {when}:{key[0]}")
+        child_row = by_key[key]
+        for name in compared:
+            need(str(child_row.get(name)) == str(row.get(name)),
+                 f"TARGET_PARENT_DATA_CHANGED: {name} at {when}:{key[0]}")
+        checked += 1
+    need(checked == parent_facts["rows"], "TARGET_PARENT_ROWS")
+    return {"status": "VERIFIED", "parent_rows": checked,
+            "child_rows": child_facts["rows"], "columns": compared,
+            "authorises": []}

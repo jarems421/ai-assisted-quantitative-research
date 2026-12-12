@@ -10,11 +10,11 @@ executes only when the caller supplies a verified child dataset.
 | `MODEL` | `adaptive._apply_dimension` | Yes | parent model equals `from` | a different model is refused when `from` does not match |
 | `COST` | `adaptive._apply_dimension` | Yes | gross/net/turnover decomposition | only a higher cost; a weaker assumption is refused |
 | `PORTFOLIO` | `adaptive._apply_dimension` | Yes | declared field and value | `hold_mode: DRIFT` stays fixed; unknown field refused |
-| `HORIZON` | `adaptive._apply_dimension` | Yes, with a rebuilt target and later folds | `target_built` receipt naming the builder; a child sample that contains the parent range and extends past it; a test window that begins after the parent range; the stored target column must equal the recomputed forward return | field-only relabel; fake receipt; target value mismatch; earlier or disjoint sample; unchanged folds; a fold set with no test window after the parent range |
+| `HORIZON` | `adaptive._apply_dimension` | Yes, with a rebuilt target and later folds | `target_built` receipt naming the builder; a child sample that contains the parent range and extends past it; a test window that begins after the parent range; every stored target value must equal the recomputed forward return; every parent observation must survive unchanged on all non-target fields | field-only relabel; fake receipt; target value mismatch; changed parent prices or features; earlier or disjoint sample; unchanged folds; a fold set with no test window after the parent range |
 | `POWER` | `adaptive._apply_dimension` | Yes, with a larger verified sample | more observations and `power_analysis.smallest_detectable_effect` | unchanged sample; missing power analysis |
 | `POPULATION` | `adaptive._apply_dimension` | Compiler path only; no admissible parent class is produced by the current synthetic engine | `materiality_basis`; Crucible filter objects; a verified child dataset | a broader population is refused for insufficient-evidence and model failures; missing dataset, basis or filter fields |
 | `MEASUREMENT` | `adaptive._apply_dimension` | Yes, with a direction-contradicted parent and a verified child dataset | `new_source_or_join: true`; declared predictor or outcome | stage error without a verified result is refused as operational; undeclared feature replacement without `replace: true` |
-| `REPLICATION` | `adaptive._apply_dimension` | Yes, on a disjoint synthetic date slice with new folds | a verified child dataset with zero observation overlap with the parent; new folds | a renamed or sliced parent; any overlap; confirmation exposure overlap |
+| `REPLICATION` | `adaptive._apply_dimension` | Yes, on a disjoint synthetic date slice with new folds | a verified child dataset with zero observation overlap with the parent; new folds that differ from the parent and lie inside the child range | a renamed or sliced parent; any overlap; missing or reused folds; folds outside the child sample; confirmation exposure overlap |
 
 ## Shared enforcement
 
@@ -34,6 +34,6 @@ executes only when the caller supplies a verified child dataset.
 ## Not implemented by design
 
 - Automatic dataset acquisition.
-- Target construction for a new horizon.
-- A successful independent replication without an independent sample.
+- A real target contract with corporate actions, market calendars and vendor rules.
+- A successful independent replication on a genuinely independent sample.
 - A second conductor, a second adaptation rule or a second anchor form.

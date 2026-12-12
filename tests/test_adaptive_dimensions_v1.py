@@ -1,6 +1,9 @@
 """WP-3A/3B: direct and sample-dependent adaptive children on real paths."""
 from __future__ import annotations
 
+import csv
+import hashlib
+import io
 import json
 import shutil
 import tempfile
@@ -300,6 +303,87 @@ class AdaptiveDimensions(unittest.TestCase):
         self.assertEqual(compiled["card"]["failure_class"], "DIRECTION_CONTRADICTED")
         self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
         self.assertIn("REP-001", PR.load(self.root / "programme")["children"])
+
+    def test_replication_refuses_without_new_folds(self):
+        summary = self._run_reversed()
+        child_data = self._replication_dataset()
+        with self.assertRaisesRegex(Exception, "ADAPTIVE_REPLICATION_NEEDS_NEW_FOLDS"):
+            AD.compile(
+                self.root / "programme", summary["campaign_id"], "EXP-A",
+                child_id="REP-NOFOLD", dimension="REPLICATION",
+                change={"dataset": str(child_data)},
+                justification="A disjoint sample without new folds is not a new evaluation.",
+                evidence={"independent_sample": True})
+
+    def test_horizon_refuses_stale_labels_for_a_shorter_change(self):
+        self._run()
+        campaign = json.loads((self.root / "campaign.json").read_text(encoding="utf-8"))
+        experiment = next(row for row in campaign["experiments"] if row["id"] == "EXP-C")
+        whetstone_path = self.root / experiment["specs"]["whetstone"]
+        whetstone = json.loads(whetstone_path.read_text(encoding="utf-8"))
+        whetstone["validation"]["target_horizon_periods"] = 2
+        whetstone_path.write_text(json.dumps(whetstone, indent=2, sort_keys=True) + "\n",
+                                  encoding="utf-8")
+        temper_path = self.root / experiment["specs"]["temper"]
+        temper = json.loads(temper_path.read_text(encoding="utf-8"))
+        temper["portfolio"]["rebalance_days"] = 2
+        temper_path.write_text(json.dumps(temper, indent=2, sort_keys=True) + "\n",
+                               encoding="utf-8")
+        child_data = D.build_forward_target(self._dataset_slice(200), 2,
+                                            self.root / "short-horizon")[1]
+        facts = D.verify(child_data)
+        with self.assertRaisesRegex(Exception, "TARGET_BUILDER_HORIZON"):
+            AD.prepare_specs(
+                self.root / "campaign.json", "EXP-C", child_id="HOR-SHORT",
+                dimension="HORIZON",
+                change={"dataset": str(child_data), "from": 2, "to": 1,
+                        "target_built": {"builder": D.FORWARD_TARGET_BUILDER,
+                                         "horizon_periods": 1, "target": "target",
+                                         "dataset_sha256": facts["sha256"]}},
+                root=self.root)
+
+    def test_horizon_refuses_changed_parent_observations(self):
+        summary = self._run()
+        child_data = self._dataset_slice(200)
+        manifest_path = child_data
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        panel_path = manifest_path.parent / manifest["panel"]
+        with panel_path.open("r", encoding="utf-8", newline="") as handle:
+            reader = csv.DictReader(handle)
+            header = reader.fieldnames or []
+            rows = [dict(row) for row in reader]
+        rows[0]["price"] = f"{float(rows[0]['price']) * 2:.10f}"
+        buffer = io.StringIO()
+        writer = csv.DictWriter(buffer, fieldnames=header, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+        raw = buffer.getvalue().encode()
+        panel_path.write_bytes(raw)
+        manifest["sha256"] = hashlib.sha256(raw).hexdigest()
+        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                                 encoding="utf-8")
+        rebuilt = D.build_forward_target(manifest_path, 2,
+                                         self.root / "changed-horizon")[1]
+        facts = D.verify(rebuilt)
+        with self.assertRaisesRegex(Exception, "TARGET_PARENT"):
+            AD.compile(
+                self.root / "programme", summary["campaign_id"], "EXP-C",
+                child_id="HOR-CHANGED", dimension="HORIZON",
+                change={"dataset": str(rebuilt), "from": 1, "to": 2,
+                        "target_built": {"builder": D.FORWARD_TARGET_BUILDER,
+                                         "horizon_periods": 2, "target": "target",
+                                         "dataset_sha256": facts["sha256"]},
+                        "folds": self._horizon_folds()},
+                justification="A horizon change may not also replace parent prices.")
+
+    def test_forward_target_uses_the_adjusted_price_column(self):
+        child_data = self._horizon_dataset()
+        manifest = json.loads(child_data.read_text(encoding="utf-8"))
+        with (child_data.parent / manifest["panel"]).open(
+                "r", encoding="utf-8", newline="") as handle:
+            header = csv.DictReader(handle).fieldnames or []
+        self.assertIn("price_adjusted", header)
+        self.assertEqual(manifest["builder"]["price"], "price_adjusted")
 
     def test_replication_refuses_the_parent_sample(self):
         summary = self._run()

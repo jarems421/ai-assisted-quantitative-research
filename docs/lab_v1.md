@@ -219,10 +219,10 @@ parent failure and, for a sample-dependent dimension, a verified child dataset:
 | `MEASUREMENT` | predictor, outcome or join | a verified child dataset and `new_source_or_join` are required |
 | `COST` | one cost field, higher only | a cost child may not weaken the cost assumption |
 | `PORTFOLIO` | quantile, side, gross, rebalance, weighting | `hold_mode: DRIFT` stays fixed |
-| `HORIZON` | target or holding period | a `target_built` receipt from `lab_v1.dataset.build_forward_target`, a verified rebuilt target, a child sample that contains the parent range and extends past it, and a test window that begins after the parent range; a field-only relabel, fake receipt or earlier sample is refused |
+| `HORIZON` | target or holding period | a `target_built` receipt from `lab_v1.dataset.build_forward_target`, a verified rebuilt target, a child sample that contains the parent range and extends past it, a test window that begins after the parent range, and unchanged parent observations on every non-target field; a field-only relabel, fake receipt, changed parent price or earlier sample is refused |
 | `POWER` | a larger verified sample | more observations and a declared power analysis are required |
 | `POPULATION` | a verified sample with declared filters | a materiality basis and a filter list in the Crucible contract form are required |
-| `REPLICATION` | a genuinely independent sample | zero observation overlap with the parent is required; new folds are accepted for a disjoint slice |
+| `REPLICATION` | a genuinely independent sample | zero observation overlap with the parent is required; new folds inside the child range are required |
 
 A child never uses the confirmation panel. `compile` refuses a child dataset
 that overlaps an unreleased confirmation exposure. A repeated child id is

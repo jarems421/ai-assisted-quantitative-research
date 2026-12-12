@@ -366,26 +366,33 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                  "ADAPTIVE_POWER_NEEDS_MORE_OBSERVATIONS")
         if dimension == "HORIZON":
             before, after = _change_ints(change)
+            need(after != before, "ADAPTIVE_HORIZON_UNCHANGED")
+            receipt = _horizon_receipt(change, after)
+            need(receipt.get("dataset_sha256") == binding["sha256"],
+                 "ADAPTIVE_HORIZON_TARGET_DATASET: the target receipt does not bind "
+                 "the child dataset")
+            checked_target = D.validate_forward_target(
+                binding["manifest"], after, target=receipt["target"])
+            need(receipt["builder"] == checked_target["builder"],
+                 "ADAPTIVE_HORIZON_TARGET_BUILDER: the receipt names a different builder")
+            parent_path = (base / manifest["dataset"]["manifest"]).resolve()
+            parent_facts = D.verify(parent_path)
+            need(facts["range"]["start"] <= parent_facts["range"]["start"],
+                 "ADAPTIVE_HORIZON_NEEDS_PARENT_SAMPLE: the child must contain the parent range")
             if after > before:
-                receipt = _horizon_receipt(change, after)
-                need(receipt.get("dataset_sha256") == binding["sha256"],
-                     "ADAPTIVE_HORIZON_TARGET_DATASET: the target receipt does not bind "
-                     "the child dataset")
-                checked_target = D.validate_forward_target(
-                    binding["manifest"], after, target=receipt["target"])
-                need(receipt["builder"] == checked_target["builder"],
-                     "ADAPTIVE_HORIZON_TARGET_BUILDER: the receipt names a different builder")
-                parent_facts = D.verify((base / manifest["dataset"]["manifest"]).resolve())
-                need(facts["range"]["start"] <= parent_facts["range"]["start"],
-                     "ADAPTIVE_HORIZON_NEEDS_PARENT_SAMPLE: the child must contain the parent range")
                 need(facts["range"]["end"] > parent_facts["range"]["end"],
                      "ADAPTIVE_HORIZON_NEEDS_LATER_SAMPLE: a longer target needs observations "
                      "after the parent range")
-                parent_whetstone = read_json(
-                    (base / experiment["specs"]["whetstone"]).resolve())
-                parent_target = (parent_whetstone.get("variables") or {}).get("target")
-                need(receipt.get("target") == parent_target,
-                     "ADAPTIVE_HORIZON_TARGET_FIELD: the receipt names a different target field")
+            else:
+                need(facts["range"]["end"] >= parent_facts["range"]["end"],
+                     "ADAPTIVE_HORIZON_NEEDS_PARENT_SAMPLE: the child must contain the parent range")
+            D.validate_parent_continuity(binding["manifest"], parent_path)
+            parent_whetstone = read_json(
+                (base / experiment["specs"]["whetstone"]).resolve())
+            parent_target = (parent_whetstone.get("variables") or {}).get("target")
+            need(receipt.get("target") == parent_target,
+                 "ADAPTIVE_HORIZON_TARGET_FIELD: the receipt names a different target field")
+            if after > before:
                 parent_folds = (parent_whetstone.get("validation") or {}).get("folds")
                 need(isinstance(parent_folds, list) and parent_folds,
                      "ADAPTIVE_HORIZON_PARENT_FOLDS")
@@ -410,6 +417,19 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                      "begin after the parent range")
         if dimension == "REPLICATION":
             parent_manifest_path = (base / manifest["dataset"]["manifest"]).resolve()
+            parent_whetstone = read_json(
+                (base / experiment["specs"]["whetstone"]).resolve())
+            parent_folds = (parent_whetstone.get("validation") or {}).get("folds")
+            folds = change.get("folds")
+            need(isinstance(folds, list) and len(folds) >= 2
+                 and all(isinstance(item, dict) and isinstance(item.get("test_start"), str)
+                         and isinstance(item.get("test_end"), str) for item in folds),
+                 "ADAPTIVE_REPLICATION_NEEDS_NEW_FOLDS: a replication needs new folds")
+            need(folds != parent_folds,
+                 "ADAPTIVE_REPLICATION_NEEDS_NEW_FOLDS: the parent folds are not new")
+            need(all(facts["range"]["start"] <= item["test_start"] <= item["test_end"]
+                     <= facts["range"]["end"] for item in folds),
+                 "ADAPTIVE_REPLICATION_FOLDS_OUTSIDE_SAMPLE")
             parent_meta = read_json(parent_manifest_path)
             parent_panel = parent_manifest_path.parent / parent_meta["panel"]
             child_meta = read_json(Path(binding["manifest"]))

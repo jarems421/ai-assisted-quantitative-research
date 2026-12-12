@@ -20,14 +20,15 @@ approval.
 
 - Every test uses temporary directories and synthetic fixtures.
 - No live provider, paid source, licence, signature or human rating exists.
-- `REPLICATION` executes on a disjoint date slice of the same synthetic panel.
-  It is observation-disjoint, not a new data source or population; a real
-  independent sample is still needed.
+- `REPLICATION` executes on a disjoint date slice of the same synthetic panel
+  with new folds inside the child range. It is observation-disjoint, not a new
+  data source or population; a real independent sample is still needed.
 - `HORIZON` executes with a target rebuilt by
   `lab_v1.dataset.build_forward_target`, a verified construction receipt, a
   child sample that contains the parent range and extends past it, and a test
-  window that begins after the parent range. The builder assumes a next-decision
-  forward return on an adjusted price column; a real target contract is still
+  window that begins after the parent range; every parent observation must
+  survive unchanged. The builder uses the adjusted price column when present and
+  assumes a next-decision forward return; a real target contract is still
   owner-supplied.
 - `POPULATION` has compiler and filter validation only. The current engine emits
   no verified `ECONOMICALLY_IMMATERIAL` or `SOURCE_UNAVAILABLE` parent result.
