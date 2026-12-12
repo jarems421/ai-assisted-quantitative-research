@@ -140,6 +140,23 @@
       BODY_JSON: 'The request body was not valid.',
       RUN_START_FAILED: 'The conductor did not start. Read the log or check Python.',
       NOT_RUN: 'This campaign has not been sealed.',
+      PROVIDER_NOT_CONFIGURED: 'Configure a live provider in Setup before a live run.',
+      PROVIDER_SECRET_FIELD: 'Enter the environment variable name only. Never paste the key.',
+      PROVIDER_KEY_MISSING: 'The key variable is empty in the engine process. Set it there, not here.',
+      PROVIDER_MODEL_UNKNOWN: 'That model is not in the verified registry.',
+      PROVIDER_ADAPTER_MODEL: 'That model does not use that adapter.',
+      PROVIDER_CALL_CEILING: 'A live Scout needs six calls. Raise the call ceiling.',
+      PROVIDER_MAX_USD: 'The money ceiling must be a positive number.',
+      LIVE_SCOUT_CATALOGUE: 'Register a verified dataset first. A live Scout needs declared fields.',
+      BUILD_DATASET_REQUIRED: 'Choose a verified dataset. A live review cannot use the synthetic panel.',
+      BUILD_REVIEW_NOT_LIVE: 'The selected review is not a live review.',
+      DATASET_FIELD_MISSING: 'A reviewed card names a field that the dataset does not contain.',
+      DATASET_MANIFEST_MISSING: 'That manifest file is not present.',
+      DATASET_MANIFEST_ABSOLUTE: 'Use an absolute path to the verified manifest.',
+      DATASET_ALREADY_REGISTERED: 'That dataset is already registered.',
+      DATASET_UNVERIFIED: 'That dataset manifest did not verify.',
+      FOLDS_REQUIRED: 'The campaign needs its declared folds.',
+      SCOUT_ALREADY_RECORDED: 'This objective already has its one Scout review.',
     };
     return map[code] || readable(raw).replace(/\s+/g, ' ');
   }
@@ -195,6 +212,11 @@
     return '<span class="stamp stamp-real stamp-flat" title="Recorded research artifact.">RECORDED</span>';
   }
 
+  function stampFixture(fixture) {
+    if (!fixture || fixture === 'SYNTHETIC') return stampSynthetic();
+    return `<span class="stamp stamp-real" title="Dataset fixture class.">${esc(fixture)}</span>`;
+  }
+
   function emptyState(icon, title, cta = '') {
     return `<div class="empty">${Art.icon(icon)}<b>${esc(title)}</b>${cta}</div>`;
   }
@@ -221,9 +243,10 @@
       ${Art.icon(['flame', 'anvil', 'lock', 'run'][index])}${name}</li>`).join('')}</ol>`;
   }
 
-  const ROUTES = ['hearth', 'forge', 'anvil', 'blade', 'battle', 'armoury'];
+  const ROUTES = ['hearth', 'forge', 'anvil', 'blade', 'battle', 'armoury', 'setup'];
   const SCREENS = { hearth: screenHearth, forge: screenForge, anvil: screenAnvil,
-                    blade: screenBlade, battle: screenBattle, armoury: screenArmoury };
+                    blade: screenBlade, battle: screenBattle, armoury: screenArmoury,
+                    setup: screenSetup };
 
   async function route() {
     const raw = (location.hash || '#/hearth').replace(/^#\/?/, '');
@@ -237,7 +260,7 @@
     document.body.classList.toggle('home', name === 'hearth');
     document.body.classList.toggle('creating', name === 'forge');
     window.scrollTo({ top: 0, behavior: 'instant' });
-    const section = { hearth: 'Home', forge: 'New run', anvil: 'Campaigns', blade: 'Results', battle: 'Forecasts', armoury: 'Archive' };
+    const section = { hearth: 'Home', forge: 'New run', anvil: 'Campaigns', blade: 'Results', battle: 'Forecasts', armoury: 'Archive', setup: 'Setup' };
     document.title = `${section[name]} · FORGEHALL`;
     try {
       await SCREENS[name](seq, arg);
@@ -267,19 +290,24 @@
   }
 
   async function screenForge(seq) {
-    const history = await api('/api/builds');
+    const [history, providers] = await Promise.all([api('/api/builds'), api('/api/providers')]);
     if (stale(seq)) return;
     const prior = history.items.filter(item => item.run.state === 'COMPLETE');
+    const liveReady = providers.configured && providers.current.key_present;
 
     view.innerHTML = `<section class="screen new-run">
       ${journey(0)}
       <form class="plate forge-form" id="forge-form">
         <div class="eyebrow">Offline · James</div>
         <h2>New run</h2>
-        <div class="mode-switch">
+        <div class="mode-switch three">
           <label><input type="radio" name="mode" value="scout" checked>Scout rehearsal</label>
+          <label><input type="radio" name="mode" value="live" ${liveReady ? '' : 'disabled'}>Live Scout</label>
           <label><input type="radio" name="mode" value="demo">Classic demo</label>
         </div>
+        <p class="context" id="live-note">${liveReady
+          ? `${esc(providers.current.model_id)} · ${esc(providers.current.adapter)} · key set`
+          : '<a href="#/setup">Configure a provider in Setup</a> to enable a live run.'}</p>
         <div class="field"><label for="forge-question">Objective</label>
           <textarea id="forge-question" name="question" maxlength="600">Does the simulated signal predict returns when measured with noise?</textarea>
         </div>
@@ -296,19 +324,27 @@
           </details>
           <p class="context" id="budget"></p>
         </div>
+        <div class="seal-grid" id="live-ceilings" hidden>
+          <div class="field"><label for="live-calls">CALLS</label><input id="live-calls" type="number" min="6" max="24" value="6"></div>
+          <div class="field"><label for="live-usd">USD CEILING</label><input id="live-usd" type="text" value="${esc((providers.current && providers.current.ceilings.max_usd) || '2.00')}"></div>
+        </div>
         <p class="context" id="demo-note" hidden>Fixed demo · 3 experiments · The objective is a label.</p>
         <div class="submit-row"><button class="btn btn-ember" id="forge-submit" type="submit">
           ${Art.icon('hammer')}<span id="forge-label">Review hypotheses</span></button></div>
       </form>
     </section>`;
     const form = document.getElementById('forge-form');
-    const useScout = () => form.elements.mode.value === 'scout';
+    const mode = () => form.elements.mode.value;
+    const useScout = () => mode() === 'scout';
+    const useLive = () => mode() === 'live';
     const ceiling = () => form.querySelector('#comparison').checked ? 10 : 6;
     function sync() {
       form.querySelector('#scout-settings').hidden = !useScout();
-      form.querySelector('#demo-note').hidden = useScout();
+      form.querySelector('#demo-note').hidden = mode() !== 'demo';
+      form.querySelector('#live-ceilings').hidden = !useLive();
       form.querySelector('#budget').textContent = `Scripted replies · ${ceiling()} fixture calls · $0 billed`;
-      form.querySelector('#forge-label').textContent = useScout() ? 'Review hypotheses' : 'Forge objective';
+      form.querySelector('#forge-label').textContent = useLive() ? 'Live review' :
+        useScout() ? 'Review hypotheses' : 'Forge objective';
     }
     sync();
     form.addEventListener('change', sync);
@@ -328,6 +364,14 @@
           if (previous) body.scout.prior = previous;
         }
         const objective = await api('/api/objectives', { method: 'POST', body });
+        if (useLive()) {
+          veilOn('heat', 'Calling the model', 'Objective → Review');
+          await api('/api/live/scout', { method: 'POST', body: {
+            objective_id: objective.objective_id,
+            max_calls: Number(document.getElementById('live-calls').value || 6),
+            max_usd: document.getElementById('live-usd').value.trim() || '2.00',
+          } });
+        }
         await sleep(800);
         veilOff();
         Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 34);
@@ -340,9 +384,122 @@
     });
   }
 
+  // ------------------------------------------------------------------ setup
+  async function screenSetup(seq) {
+    const [providers, datasets] = await Promise.all([api('/api/providers'),
+                                                     api('/api/datasets')]);
+    if (stale(seq)) return;
+    const current = providers.current || {};
+    const ceilings = current.ceilings || providers.defaults;
+    const models = providers.models;
+    const usable = (adapter) => models.filter(row => row.adapters.includes(adapter));
+    view.innerHTML = `<section class="screen">
+      ${pageHead('Setup', '<a class="btn btn-quiet small" href="#/forge">NEW RUN</a>')}
+      <div class="grid-2">
+        <form class="plate" id="provider-form">
+          <div class="eyebrow">Provider · live model</div>
+          <p class="context">${providers.configured
+            ? (current.key_present ? 'Key present in the engine process. Only the variable name is stored here.'
+                                   : `Configured, but ${esc(current.credential_env)} is empty in the engine process.`)
+            : 'No provider configured. Scripted Scout remains available.'}</p>
+          <div class="field"><label for="prov-adapter">ADAPTER</label>
+            <select id="prov-adapter">${providers.adapters.map(adapter =>
+              `<option value="${esc(adapter)}" ${current.adapter === adapter ? 'selected' : ''}>${esc(readable(adapter))}</option>`).join('')}</select></div>
+          <div class="field"><label for="prov-model">MODEL</label><select id="prov-model"></select></div>
+          <div class="field"><label for="prov-env">KEY VARIABLE NAME</label>
+            <input id="prov-env" type="text" spellcheck="false" autocomplete="off" value="${esc(current.credential_env || 'ANTHROPIC_API_KEY')}"></div>
+          <div class="field"><label for="prov-wire">OPENAI WIRE</label>
+            <select id="prov-wire"><option value="responses" ${current.openai_mode !== 'chat' ? 'selected' : ''}>Responses API</option><option value="chat" ${current.openai_mode === 'chat' ? 'selected' : ''}>Chat completions (compatible)</option></select></div>
+          <div class="seal-grid">
+            <div class="field"><label for="prov-reasoning">REASONING</label><select id="prov-reasoning"></select></div>
+            <div class="field"><label for="prov-output">MAX OUTPUT TOKENS</label>
+              <input id="prov-output" type="number" min="256" max="128000" value="${esc(current.max_output_tokens || 4096)}"></div>
+          </div>
+          <div class="seal-grid">
+            <div class="field"><label for="prov-calls">MAX CALLS</label>
+              <input id="prov-calls" type="number" min="1" max="100" value="${esc(ceilings.max_calls)}"></div>
+            <div class="field"><label for="prov-usd">MAX USD</label>
+              <input id="prov-usd" type="text" value="${esc(ceilings.max_usd)}"></div>
+          </div>
+          <div class="field"><label for="prov-endpoint">ENDPOINT · OPTIONAL HTTPS</label>
+            <input id="prov-endpoint" type="text" spellcheck="false" value="${esc(current.endpoint || '')}" placeholder="vendor default"></div>
+          <button class="btn btn-ember" id="prov-save" type="submit">${Art.icon('lock')}Save provider</button>
+        </form>
+        <div class="plate">
+          <div class="eyebrow">Datasets · verified manifests</div>
+          <form id="dataset-form" class="row dataset-add">
+            <input id="dataset-path" type="text" spellcheck="false" placeholder="absolute path to manifest.json">
+            <button class="btn btn-ember" id="dataset-add" type="submit">Add</button></form>
+          <div class="dataset-list">${datasets.items.length ? datasets.items.map((row) =>
+            `<div class="dataset-row"><span class="entry"><b>${esc(row.dataset_id || 'UNVERIFIED')}</b>
+              <small>${esc(row.fixture || '')} ${row.range ? `· ${esc(row.range.start)} → ${esc(row.range.end)}` : ''} ${row.rows ? `· ${row.rows} rows · ${row.entities} entities` : esc(row.error || '')}</small>
+              ${row.eligibility && !row.eligibility.error ? `<small>${Object.entries(row.eligibility).map(([purpose, status]) => `${esc(purpose.replace('_PILOT', ''))} ${esc(readable(status))}`).join(' · ')}</small>` : ''}
+              <small><code>${esc(shortHash(row.sha256))}</code></small></span>
+              ${pill(row.status || 'UNVERIFIED')}</div>`).join('')
+            : '<p class="field-note">No dataset registered. The campaign needs a verified manifest.</p>'}</div>
+        </div>
+      </div>
+    </section>`;
+    const adapterSelect = document.getElementById('prov-adapter');
+    const modelSelect = document.getElementById('prov-model');
+    const reasoningSelect = document.getElementById('prov-reasoning');
+    const sync = () => {
+      const choices = usable(adapterSelect.value);
+      const previous = current.model_id || (choices[0] && choices[0].model_id);
+      modelSelect.innerHTML = choices.map(row => `<option value="${esc(row.model_id)}" ${previous === row.model_id ? 'selected' : ''}>${esc(row.model_id)} · ${esc(row.provider)}</option>`).join('');
+      const entry = choices.find(row => row.model_id === modelSelect.value) || choices[0];
+      if (!entry) return;
+      reasoningSelect.innerHTML = entry.reasoning_values.map(value => `<option value="${esc(value)}" ${(current.reasoning || entry.default_reasoning) === value ? 'selected' : ''}>${esc(value)}</option>`).join('');
+    };
+    adapterSelect.addEventListener('change', sync);
+    modelSelect.addEventListener('change', sync);
+    sync();
+    document.getElementById('provider-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = document.getElementById('prov-save');
+      button.disabled = true;
+      try {
+        await api('/api/providers', { method: 'POST', body: {
+          adapter: adapterSelect.value, model_id: modelSelect.value,
+          credential_env: document.getElementById('prov-env').value.trim().toUpperCase(),
+          reasoning: reasoningSelect.value,
+          openai_mode: document.getElementById('prov-wire').value,
+          max_output_tokens: Number(document.getElementById('prov-output').value || 4096),
+          endpoint: document.getElementById('prov-endpoint').value.trim() || null,
+          ceilings: {
+            max_calls: Number(document.getElementById('prov-calls').value || 6),
+            max_tokens: 200000,
+            max_usd: document.getElementById('prov-usd').value.trim() || '2.00',
+            max_retries: 0, timeout_s: 180,
+          },
+        } });
+        notify('PROVIDER SAVED', 'Only the variable name was stored.', 'good');
+        route();
+      } catch (error) {
+        button.disabled = false;
+        notify('PROVIDER REFUSED', humanError(error), 'bad');
+      }
+    });
+    document.getElementById('dataset-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const button = document.getElementById('dataset-add');
+      button.disabled = true;
+      try {
+        const item = await api('/api/datasets', { method: 'POST',
+          body: { manifest: document.getElementById('dataset-path').value.trim() } });
+        notify('DATASET REGISTERED', `${item.dataset_id} · ${item.rows} rows`, 'good');
+        route();
+      } catch (error) {
+        button.disabled = false;
+        notify('DATASET REFUSED', humanError(error), 'bad');
+      }
+    });
+  }
+
   // ------------------------------------------------------------------- anvil
   async function screenAnvil(seq, arg) {
-    const [objectives, builds] = await Promise.all([api('/api/objectives'), api('/api/builds')]);
+    const [objectives, builds, datasets] = await Promise.all([
+      api('/api/objectives'), api('/api/builds'), api('/api/datasets')]);
     if (stale(seq)) return;
     let build = builds.items.find((row) => row.build_id === arg) || null;
     const draft = objectives.items.find((row) => row.objective_id === arg) || null;
@@ -372,7 +529,7 @@
       <a class="back" href="#/anvil">← Campaigns</a>
       ${!detail || pending ? journey(detail ? 2 : 1) : ''}
       ${detail?.scout ? `<details class="past-review"><summary>Scout review</summary>${scoutReview(detail.scout)}</details>` : ''}
-      <div id="anvil-detail">${detail ? buildPlate(detail) : draftPlate(draft)}</div>
+      <div id="anvil-detail">${detail ? buildPlate(detail) : draftPlate(draft, datasets)}</div>
     </section>`;
     Art.paint(view);
 
@@ -389,8 +546,36 @@
       } catch (error) { notify('Sheet unavailable', humanError(error), 'bad'); }
     };
     if (draft && (!build || draft.build_id === null)) {
+      const liveForm = document.getElementById('live-campaign-form');
+      if (liveForm) {
+        liveForm.addEventListener('submit', async (event) => {
+          event.preventDefault();
+          const select = document.getElementById('live-dataset');
+          const index = Number(select.value);
+          const button = document.getElementById('stock-btn');
+          button.disabled = true;
+          veilOn('strike', 'Assembling campaign', 'Review → Anvil');
+          try {
+            const folds = await api(`/api/datasets/folds?index=${encodeURIComponent(index)}`);
+            const created = await api('/api/builds', { method: 'POST', body: {
+              objective_id: draft.objective_id,
+              dataset_manifest: select.value ? select.options[select.selectedIndex].getAttribute('data-manifest') : '',
+              folds: folds.folds,
+              max_stage_runs: Number(document.getElementById('live-stage-runs').value || 120),
+            } });
+            await sleep(850);
+            veilOff();
+            Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 30);
+            navigate(`#/anvil/${created.build_id}`);
+          } catch (error) {
+            veilOff();
+            button.disabled = false;
+            notify('THE ANVIL REFUSED', humanError(error), 'bad');
+          }
+        });
+      }
       const button = document.getElementById('stock-btn');
-      if (button) {
+      if (button && !liveForm) {
         button.addEventListener('click', async () => {
           button.disabled = true;
           veilOn('strike', 'Building campaign', 'Anvil → Seal');
@@ -473,8 +658,9 @@
   }
 
   function scoutReview(review) {
+    const live = review.fixture === 'LIVE';
     return `<div class="review">
-      <div class="eyebrow">Scout · Synthetic rehearsal</div>
+      <div class="eyebrow">Scout · ${live ? `Live · ${esc(review.provider.model_id)}` : 'Synthetic rehearsal'}</div>
       <h2>${esc(review.question)}</h2>
       <p class="context">${review.ideas.length} ideas · ${review.rejected.length} dropped · ${review.cards.length} for review</p>
       <div class="proposals">${review.cards.map(card => `<article class="plate">
@@ -495,9 +681,11 @@
       <details><summary>Dropped ideas · ${review.rejected.length}</summary>
         ${review.rejected.map(row => `<p>${esc(review.ideas.find(idea => idea.predictor === row.id)?.title || row.id)} · ${esc(row.reason)}</p>`).join('')}
       </details>
-      <details><summary>Routing &amp; memory · Offline</summary>
+      <details><summary>Routing &amp; memory · ${live ? 'Live' : 'Offline'}</summary>
         <p>${esc(review.calls.map(readable).join(' → '))}</p>
-        <p>Fixture calls ${review.receipt.totals.attempts} of · ${review.limit} calls · $0 billed</p>
+        <p>${live
+          ? `${esc(review.provider.adapter)} · ${review.receipt.totals.attempts} calls · $${num(Number(review.usage.spent_usd), 4)} spent · $${num(Number(review.usage.reserved_usd), 4)} reserved`
+          : `Fixture calls ${review.receipt.totals.attempts} · ${review.limit} calls · $0 billed`}</p>
         <p>${review.prior ? `${esc(review.prior)} · ${review.memory.records} records in prompt` : 'No prior memory'}</p>
       </details>
       ${review.comparison ? `<p>3 methods · 6 blinded items · Unrated</p>
@@ -505,7 +693,24 @@
     </div>`;
   }
 
-  function draftPlate(draft) {
+  function draftPlate(draft, datasets = { items: [] }) {
+    if (draft.scout && draft.scout.fixture === 'LIVE') {
+      const usable = datasets.items.filter(row => row.status === 'VERIFIED');
+      return `${scoutReview(draft.scout)}
+        <form class="plate seal-plate mt" id="live-campaign-form">
+          <div class="plate-head"><h3 class="plate-title">Assemble campaign</h3><span class="plate-sub">REVIEWED CARDS · VERIFIED DATA</span></div>
+          ${usable.length ? `<div class="seal-grid">
+            <div class="field"><label for="live-dataset">DATASET</label>
+              <select id="live-dataset">${usable.map((row) => `<option value="${usable.indexOf(row)}" data-manifest="${esc(row.manifest)}">${esc(row.dataset_id)} · ${esc(row.fixture)} · ${row.rows} rows</option>`).join('')}</select>
+            </div>
+            <div class="field"><label for="live-stage-runs">STAGE-RUN CEILING</label>
+              <input id="live-stage-runs" type="number" min="12" max="2000" value="120"></div>
+          </div>
+          <p class="field-note">Suggested expanding folds are generated from the verified range. The Lab check must pass before any seal.</p>
+          <button class="btn btn-ember" id="stock-btn" type="submit">${Art.icon('anvil')}Assemble campaign</button>`
+          : `<p class="field-note">No verified dataset is registered. <a href="#/setup">Add one in Setup</a>.</p>`}
+        </form>`;
+    }
     if (draft.scout) return `${scoutReview(draft.scout)}
       <button class="btn btn-ember" id="stock-btn" type="button">${Art.icon('anvil')}Build both experiments</button>`;
     return `<article class="plate billet">
@@ -526,8 +731,8 @@
     const mark = (ok, idle) => `<span class="check-mark ${idle ? 'idle' : ok ? '' : 'bad'}"></span>`;
     return `<article class="plate billet">
       <div class="billet-head"><div><span class="kicker">Campaign</span><h3>${esc(build.question)}</h3>
-        <div class="billet-meta"><span>${esc(build.build_id)}</span><span>OWNER ${esc(build.owner)}</span><span>${esc(build.claim_grade || 'EXPLORATORY')}</span></div></div>
-        ${stampSynthetic()}</div>
+        <div class="billet-meta"><span>${esc(build.build_id)}</span><span>OWNER ${esc(build.owner)}</span><span>${esc(build.claim_grade || 'EXPLORATORY')}</span>${build.dataset_id ? `<span>DATA ${esc(build.dataset_id)}</span>` : ''}</div></div>
+        ${stampFixture(build.fixture)}</div>
       ${build.run.state === 'NOT_RUN' ? `<div class="between">${hashline('PLAN', build.plan_sha256)}
         <button class="btn btn-quiet small" id="recheck-btn">Recheck</button></div>` : ''}
       <details><summary>Plan details · ${esc(check.status || 'UNKNOWN')}</summary>
@@ -537,6 +742,7 @@
         <div class="bstat"><b>${num(rules.maximum_pbo, 2)}</b><span>MAX PBO</span></div>
         <div class="bstat"><b>${esc(build.policy || '—')}</b><span>POLICY</span></div>
       </div>
+      ${build.provider ? `<p class="field-note">Live Scout · ${esc(build.provider.model_id)} · ${esc((build.provider_usage && build.provider_usage.calls) || 0)} calls · $${num(Number((build.provider_usage && build.provider_usage.spent_usd) || 0), 4)} spent</p>` : ''}
       <div class="check-list">
         <div class="check-row">${mark(ready)} <b>PLAN CHECK</b> ${pill(check.status || 'UNKNOWN')}</div>
         <div class="check-row">${mark(budget.status === 'FEASIBLE')} <b>BUDGET</b> ${pill(budget.status || 'UNKNOWN')}</div>

@@ -37,7 +37,7 @@ from src.research.lab_v1 import programme as P
 from src.research.intelligence_v1.knowledge import Index
 from src.research.lab_v1.memory import load_records
 from src.research.spec import digest
-from . import scout
+from . import live, scout
 from . import BANNER, DEFAULT_ROOT, VERSION, WorkstationError, need
 
 OBJECTIVE_SCHEMA = "WORKSTATION_OBJECTIVE_V001"
@@ -278,7 +278,10 @@ class Store:
                 "scout": None if summary else self.scout_review(value),
                 "owner": value["owner"], "claim_grade": value.get("claim_grade"),
                 "created_at": value["created_at"], "build_id": build_id,
-                "status": status, "fixture": "SYNTHETIC",
+                "status": status, "fixture": (build or {}).get("fixture", "SYNTHETIC"),
+                "scout_mode": value.get("scout_mode") or (
+                    "SCRIPTED" if "scout_sha256" in value else "NONE"),
+                "provider": value.get("provider"),
                 "plan_sha256": (build or {}).get("plan_sha256"),
                 "progress": progress,
                 "confirmation": (progress or {}).get("confirmation")}
@@ -304,11 +307,16 @@ class Store:
                 rows.append(meta)
         return rows
 
-    def create_build(self, objective_id):
+    def create_build(self, objective_id, *, dataset_manifest=None, folds=None,
+                     max_stage_runs=None):
         with self._lock:
             objective = self.get_objective(objective_id)
             need(not objective.get("build_id"), "OBJECTIVE_ALREADY_BUILT")
             review = self.scout_review(objective)
+            if review and review.get("fixture") == live.LIVE_FIXTURE \
+                    and dataset_manifest is None:
+                raise WorkstationError(
+                    "BUILD_DATASET_REQUIRED: a live review needs a verified dataset")
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
             while True:
                 build_id = f"CAM-{stamp}-{uuid.uuid4().hex[:4].upper()}"
@@ -317,36 +325,62 @@ class Store:
                     break
             try:
                 campaign_path = build_dir / "campaign.json"
-                if not review:
-                    LAB_DEMO.demo(build_dir, experiments=EXPERIMENTS, execute=False)
-                    shutil.rmtree(build_dir / "programme")
-                P.create(build_dir / "programme", programme_id=objective["objective_id"],
-                         owner=objective["owner"], question=objective["question"],
-                         claim_grade=objective.get("claim_grade", "EXPLORATORY"))
-                if review:
-                    scout.compile_review(build_dir, objective, build_id, review)
+                live_meta = None
+                if dataset_manifest is not None:
+                    need(review is not None, "BUILD_REVIEW_REQUIRED")
+                    need(review.get("fixture") == live.LIVE_FIXTURE,
+                         "BUILD_REVIEW_NOT_LIVE")
+                    build_dir.mkdir(parents=True)
+                    P.create(build_dir / "programme",
+                             programme_id=objective["objective_id"],
+                             owner=objective["owner"], question=objective["question"],
+                             claim_grade=objective.get("claim_grade", "EXPLORATORY"))
+                    live_meta = live.compile_campaign(
+                        build_dir, objective, build_id, review, dataset_manifest,
+                        folds, max_stage_runs)
                 else:
-                    campaign = read_json(campaign_path)
-                    campaign["campaign_id"] = build_id
-                    campaign["question"] = objective["question"]
-                    campaign["programme"] = {"root": "programme",
-                                             "programme_id": objective["objective_id"]}
-                    _write(campaign_path, campaign)
+                    if not review:
+                        LAB_DEMO.demo(build_dir, experiments=EXPERIMENTS, execute=False)
+                        shutil.rmtree(build_dir / "programme")
+                    P.create(build_dir / "programme",
+                             programme_id=objective["objective_id"],
+                             owner=objective["owner"], question=objective["question"],
+                             claim_grade=objective.get("claim_grade", "EXPLORATORY"))
+                    if review:
+                        scout.compile_review(build_dir, objective, build_id, review)
+                    else:
+                        campaign = read_json(campaign_path)
+                        campaign["campaign_id"] = build_id
+                        campaign["question"] = objective["question"]
+                        campaign["programme"] = {"root": "programme",
+                                                 "programme_id": objective["objective_id"]}
+                        _write(campaign_path, campaign)
                 checked = C.check(campaign_path)
                 need(checked.get("status") == "READY",
                      f"PLAN_REFUSED: {checked.get('status')}")
                 clean = _check_clean(checked)
+                fixture = live_meta["fixture"] if live_meta else "SYNTHETIC"
                 meta = {"schema": BUILD_SCHEMA, "build_id": build_id,
                         "objective_id": objective["objective_id"],
                         "programme_id": objective["objective_id"],
-                        "created_at": _now(), "fixture": "SYNTHETIC",
-                        "experiments": len(review["cards"]) if review else EXPERIMENTS, "check": clean,
+                        "created_at": _now(), "fixture": fixture,
+                        "experiments": len(review["cards"]) if review else EXPERIMENTS,
+                        "check": clean,
                         "plan_sha256": clean["plan_sha256"],
                         "dataset_sha256": clean["dataset_sha256"],
                         "policy": clean["policy"],
-                        "notes": ["Synthetic Scout rehearsal." if review else "Synthetic calibration scaffold from lab_v1 demo.",
-                                  "Stages run only after the owner seals this billet."],
+                        "notes": (["Live Scout review on a verified dataset.",
+                                   "Stages run only after the owner seals this billet."]
+                                  if live_meta else
+                                  ["Synthetic Scout rehearsal." if review else
+                                   "Synthetic calibration scaffold from lab_v1 demo.",
+                                   "Stages run only after the owner seals this billet."]),
                         "authorises": []}
+                if live_meta:
+                    meta["dataset_id"] = live_meta.get("dataset_id")
+                    meta["dataset_manifest"] = live_meta.get("dataset_manifest")
+                    meta["provider"] = live_meta.get("provider")
+                    meta["provider_usage"] = live_meta.get("usage")
                 _write(build_dir / "workstation.json", meta)
             except Exception:
                 shutil.rmtree(build_dir, ignore_errors=True)
@@ -354,6 +388,47 @@ class Store:
             objective["build_id"] = build_id
             _write(self._objective_path(objective["objective_id"]), objective)
         return self.build_detail(build_id)
+
+    # -------------------------------------------------------- live operation
+    def provider_settings(self):
+        return live.describe(self.root)
+
+    def save_provider(self, body):
+        with self._lock:
+            return live.save(self.root, body)
+
+    def datasets(self):
+        return live.datasets(self.root)
+
+    def register_dataset(self, manifest):
+        with self._lock:
+            return live.register(self.root, manifest)
+
+    def dataset_folds(self, index):
+        return live.suggest_folds(self.root, index)
+
+    def live_scout(self, objective_id, *, ceilings=None, catalogue=None,
+                   transport=None):
+        """Run one live Scout for a declared objective. Writes one review."""
+        with self._lock:
+            objective = self.get_objective(objective_id)
+            need(not objective.get("build_id"), "OBJECTIVE_ALREADY_BUILT")
+            need("scout_sha256" not in objective, "SCOUT_ALREADY_RECORDED")
+            folder = self.root / "scout" / _id(objective_id)
+            need(not (folder / "review.json").exists(), "SCOUT_ALREADY_RECORDED")
+            config = live.load(self.root, required=True)
+            folder.mkdir(parents=True, exist_ok=True)
+            review = live.run_scout(folder, objective, config=config,
+                                    workspace_root=self.root, ceilings=ceilings,
+                                    catalogue=catalogue, transport_override=transport)
+            _write(folder / "review.json", review)
+            objective["scout_sha256"] = digest(review)
+            objective["scout_mode"] = "LIVE"
+            objective["fixture_declared"] = review["fixture"]
+            objective["provider"] = review["provider"]
+            objective["usage"] = review["usage"]
+            _write(self._objective_path(objective_id), objective)
+        return review
 
     def builds_list(self):
         rows = []
@@ -364,6 +439,7 @@ class Store:
                 "build_id": meta["build_id"], "objective_id": meta.get("objective_id"),
                 "question": objective.get("question", ""), "owner": objective.get("owner", ""),
                 "created_at": meta.get("created_at"), "fixture": meta.get("fixture", "SYNTHETIC"),
+                "dataset_id": meta.get("dataset_id"),
                 "experiments": meta.get("experiments"), "plan_sha256": meta.get("plan_sha256"),
                 "dataset_sha256": meta.get("dataset_sha256"),
                 "check": meta.get("check") or {}, "run": run,
@@ -406,7 +482,12 @@ class Store:
                            "cost_multipliers", "claim_grade", "battle")},
                 "dataset": plan.get("dataset"), "selection": plan.get("selection"),
                 "scout": self.scout_review(objective),
-                "synthetic": True, "notes": meta.get("notes") or [],
+                "dataset_id": meta.get("dataset_id"),
+                "dataset_manifest": meta.get("dataset_manifest"),
+                "provider": meta.get("provider"),
+                "provider_usage": meta.get("provider_usage"),
+                "synthetic": meta.get("fixture") == "SYNTHETIC",
+                "notes": meta.get("notes") or [],
                 "sealed": run["state"] != "NOT_RUN"}
 
     def check_build(self, build_id):

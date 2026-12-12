@@ -11,6 +11,7 @@ from pathlib import Path
 
 from . import IntelligenceError
 from . import comparison as C
+from . import diagnosis as DIAG
 from . import evaluation as E
 from . import jev as J
 from . import knowledge as K
@@ -48,6 +49,12 @@ def main(argv=None):
     diagnose = sub.add_parser("diagnose", help="interpret one recorded stage result")
     diagnose.add_argument("--record", required=True, help="JSON file or - for stdin")
     diagnose.add_argument("--knowledge", help="root with Armoury or ledger JSONL")
+    failure = sub.add_parser("failure", help="evidence-gated diagnosis of one result")
+    failure.add_argument("--record", required=True)
+    failure.add_argument("--probe", help="MEASUREMENT_PROBE_V001 JSON")
+    failure.add_argument("--eligibility", help="LAB_DATASET_ELIGIBILITY_V001 JSON")
+    failure.add_argument("--design", help="{\"valid\": true|false, \"reasons\": [...]}")
+    failure.add_argument("--quality", help="{\"quality_status\": ..., \"gates\": {...}}")
     brief = sub.add_parser("brief", help="build a compact memory brief")
     brief.add_argument("--knowledge", required=True)
     brief.add_argument("--question", required=True)
@@ -106,6 +113,14 @@ def main(argv=None):
         if args.command == "diagnose":
             index = K.Index.from_root(args.knowledge) if args.knowledge else None
             return _print(J.diagnose(_load(args.record), index))
+        if args.command == "failure":
+            value = DIAG.diagnose(_load(args.record),
+                                  probe=_load(args.probe) if args.probe else None,
+                                  eligibility=(_load(args.eligibility)
+                                               if args.eligibility else None),
+                                  design=_load(args.design) if args.design else None,
+                                  quality=_load(args.quality) if args.quality else None)
+            return _print(value)
         if args.command == "brief":
             index = K.Index.from_root(args.knowledge)
             tags = [tag for tag in args.tags.split(",") if tag]

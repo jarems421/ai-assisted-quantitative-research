@@ -31,6 +31,13 @@ PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. A sample-dependent child
 needs a verified child dataset with no confirmation overlap; the code never
 acquires one.
 
+Real data has a separate, bounded entry path: `source-catalogue`,
+`acquire`, `derive`, `feature-build` and `population-build`. It records exactly
+which bytes arrived, derives only declared tables, joins them as of the decision
+time and compiles a declared population. The first route and its owner decisions
+are in [the data pipeline](docs/data_pipeline_v001.md). No live call, licence or
+spend is included.
+
 ## At a glance
 
 A plausible story is cheap; reliable evidence is harder. Research OS separates discovery, measurement, economics, prediction and investment evaluation. AI helps formulate and criticise ideas; versioned records, deterministic checks and human approvals govern their advancement.
@@ -76,7 +83,7 @@ flowchart TB
 
 ## What exists today
 
-Checked against the integrated `development/operational-v1` branch (draft PR #50) on **10 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
+Checked against the integrated `development/operational-v1` branch (draft PR #50) on **12 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
 
 The research lifecycle is now one connected path rather than separate demonstrations: [Scout](docs/research_lifecycle_v001.md) turns an objective into a validated handoff, a campaign consumer turns that handoff into a declared campaign, [Lab](docs/lab_v1.md) executes Crucible, Whetstone and Temper, and Jev, the Armoury and Battle consume the recorded result. `docs/research_lifecycle_v001.md` is the single architecture and operating reference.
 
@@ -92,6 +99,7 @@ The research lifecycle is now one connected path rather than separate demonstrat
 | **Research lifecycle** | One canonical conductor (`lab_v1`), one plan hash, one budget reservation, one hash-chained trial ledger, create-once artifacts, recovery and a run index. A whole lifecycle runs offline in `tests/test_research_lifecycle_v1.py`. |
 | **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children in eight declared dimensions; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
 | **Evidence** | Point-in-time panel with four separate clocks, fifteen quality gates, an eligibility grade, review tiers and an investigation handoff. Licensed real data remains blocked on a licence and an owner decision. |
+| **Real data** | Bounded HTTPS acquisition with redacted receipts, five deterministic provider adapters, as-of multi-source features, a time-safe population compiler and evidence-gated failure diagnosis. Verified offline on synthetic bodies only; no live acquisition or licensed panel. |
 
 ## Evidence and research results
 

@@ -2,7 +2,7 @@
 
 # Documentation index
 
-302 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+304 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 46 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 48 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -67,6 +67,8 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Campaign Continuity V001](campaign_continuity_v001.md) | — | One persistent campaign groups exact hypothesis versions and references existing offline operator runs. It does not run those activities, call a provider, acquire evidence, write human decisions or change research... |
 | [Crucible V001: one frozen, reproducible investigation](crucible_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, CAMPAIGN OR DOWNSTREAM AUTHORITY. |
 | [Data access and licensing V002: the exact owner action plan](data_access_v002.md) | 2026-12-10 | 2026-12-10. RESEARCH AND PLANNING ONLY. NO SUBSCRIPTION, CONTRACT, DOWNLOAD OR ACQUISITION HAPPENS IN THIS REPOSITORY. For a second-year Mathematics undergraduate at Loughborough University. Every URL in this note was... |
+| [Real data pipeline V001: acquisition, derivation, features and population](data_pipeline_v001.md) | 2026-12-12 | 2026-12-12. IMPLEMENTED OFFLINE; SYNTHETIC VERIFICATION ONLY. No live acquisition, licensed extract, provider call or market claim was made in this branch. The source research is in data_sources_research_v001.md. This... |
+| [Data sources research V001: what can support real point-in-time research](data_sources_research_v001.md) | 2026-12-12 | 2026-12-12. RESEARCH AND PLANNING ONLY. No subscription, purchase, download or acquisition is performed by this repository. Opened pages and observed responses are labelled VERIFIED_LIVE; provider documentation is... |
 | [Evidence infrastructure V001: point-in-time datasets, custody, handoff](evidence_infrastructure_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO LIVE DATA, VENDOR CALL, PROVIDER CALL OR STUDY. Scope: the evidence and investigation-preparation layer — Quarry, Source Retrieval, Source Custody, Discovery Lab, Measurement Gate M... |
 | [Evidence integrity V001: dataset eligibility and refusal rules](evidence_integrity_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. SYNTHETIC FIXTURES ONLY. NO VENDOR EXTRACT, LICENCE OR LIVE PANEL. Branch completion/evidence-operations. Code: src/research/lab_v1/eligibility.py, src/research/lab_v1/quality.py... |
 | [Intelligence layer V001: Scout memory, Jev and evaluation](intelligence_layer_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, REAL CARD, HUMAN LABEL, CAMPAIGN RUN OR AUTHORITY. |

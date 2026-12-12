@@ -358,6 +358,26 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
         binding, facts = _binding(change, base)
         need(binding["sha256"] != manifest["dataset"]["sha256"],
              "ADAPTIVE_CHILD_DATASET_IS_PARENT")
+        if dimension == "POPULATION":
+            child_manifest = read_json(Path(binding["manifest"]))
+            if child_manifest.get("schema") == "LAB_POPULATION_DATASET_V001":
+                # A compiled population is bound to the parent it was drawn
+                # from, and its declared filters must be the filters compiled.
+                need((child_manifest.get("parent") or {}).get("sha256")
+                     == manifest["dataset"]["sha256"],
+                     "ADAPTIVE_POPULATION_PARENT")
+                declared = change.get("filters")
+                if declared is not None:
+                    compiled = [{"column": row["column"], "op": row["op"],
+                                 "value": row["value"]}
+                                for row in child_manifest.get("rules") or []]
+                    expected = [{"column": item["column"], "op": item["op"],
+                                 "value": item["value"]} for item in declared]
+                    need(compiled == expected,
+                         "ADAPTIVE_POPULATION_FILTERS_CHANGED")
+                need((child_manifest.get("survivorship") or {}).get("state")
+                     in ("DECLARED_POINT_IN_TIME", "INHERITED_UNKNOWN"),
+                     "ADAPTIVE_POPULATION_SURVIVORSHIP")
         if dimension == "POWER":
             parent_facts = D.verify((base / manifest["dataset"]["manifest"]).resolve())
             need(facts["rows"] > parent_facts["rows"]

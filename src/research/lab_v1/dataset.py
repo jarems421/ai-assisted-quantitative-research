@@ -186,6 +186,12 @@ def verify(manifest_path):
     if manifest.get("schema") in ("LAB_DATASET_V002", "LAB_DATASET_V003"):
         from . import pit
         return pit.verify(manifest_path)
+    if manifest.get("schema") == "LAB_FEATURE_DATASET_V001":
+        from . import features
+        return features.verify(manifest_path)
+    if manifest.get("schema") == "LAB_POPULATION_DATASET_V001":
+        from . import population
+        return population.verify(manifest_path)
     need(manifest.get("schema") == DATASET_SCHEMA, "MANIFEST_SCHEMA")
     panel = manifest_path.parent / manifest["panel"]
     need(panel.is_file(), "PANEL_MISSING")
@@ -215,6 +221,12 @@ def slice_panel(manifest_path, start, end, out_dir):
     if isinstance(parent, dict) and parent.get("schema") in ("LAB_DATASET_V002", "LAB_DATASET_V003"):
         from . import pit
         return pit.slice_panel(manifest_path, start, end, out_dir)
+    if isinstance(parent, dict) and parent.get("schema") == "LAB_FEATURE_DATASET_V001":
+        from . import features
+        return features.slice_panel(manifest_path, start, end, out_dir)
+    if isinstance(parent, dict) and parent.get("schema") == "LAB_POPULATION_DATASET_V001":
+        from . import population
+        return population.slice_panel(manifest_path, start, end, out_dir)
     verified = verify(manifest_path)
     manifest = read_json(Path(manifest_path))
     start, end = _date(start, "SLICE_START"), _date(end, "SLICE_END")

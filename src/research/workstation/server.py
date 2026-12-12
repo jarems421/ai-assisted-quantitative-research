@@ -45,6 +45,16 @@ class Api:
             return 200, self.store.objectives_list()
         if len(parts) == 3 and parts[:2] == ["api", "reviews"]:
             return 200, self.store.scout_review(self.store.get_objective(parts[2]))
+        if parts == ["api", "providers"]:
+            return 200, self.store.provider_settings()
+        if parts == ["api", "datasets"]:
+            return 200, self.store.datasets()
+        if parts == ["api", "datasets", "folds"]:
+            try:
+                index = int((query.get("index") or ["0"])[0])
+            except ValueError as error:
+                raise WorkstationError("DATASET_INDEX") from error
+            return 200, self.store.dataset_folds(index)
         if parts == ["api", "builds"]:
             return 200, self.store.builds_list()
         if len(parts) == 3 and parts[:2] == ["api", "builds"]:
@@ -77,8 +87,24 @@ class Api:
         if parts == ["api", "objectives"]:
             return 201, self.store.create_objective(body.get("question"), body.get("owner"),
                                                     scout_request=body.get("scout"))
+        if parts == ["api", "providers"]:
+            return 200, self.store.save_provider(body)
+        if parts == ["api", "datasets"]:
+            return 201, self.store.register_dataset(body.get("manifest"))
+        if parts == ["api", "live", "scout"]:
+            ceilings = {key: body[key] for key in
+                        ("max_calls", "max_tokens", "max_usd", "max_retries", "timeout_s")
+                        if key in body}
+            catalogue = body.get("catalogue")
+            if catalogue is not None and not isinstance(catalogue, list):
+                raise WorkstationError("LIVE_SCOUT_CATALOGUE")
+            return 201, self.store.live_scout(
+                body.get("objective_id"), ceilings=ceilings or None,
+                catalogue=catalogue)
         if parts == ["api", "builds"]:
-            return 201, self.store.create_build(body.get("objective_id"))
+            return 201, self.store.create_build(
+                body.get("objective_id"), dataset_manifest=body.get("dataset_manifest"),
+                folds=body.get("folds"), max_stage_runs=body.get("max_stage_runs"))
         if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "check":
             return 200, self.store.check_build(parts[2])
         if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "seal":

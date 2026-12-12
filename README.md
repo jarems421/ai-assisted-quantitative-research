@@ -27,13 +27,16 @@ A validated handoff can enter the same path with `handoff-v2` and
 `campaign-from-handoff`. After a failed parent, `adaptive-compile` declares one
 changed dimension and `adaptive-execute` runs the child through the same
 conductor. The eight declared dimensions are MODEL, MEASUREMENT, COST,
-PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. MODEL, COST, PORTFOLIO,
-POWER, MEASUREMENT, HORIZON and REPLICATION execute on synthetic evidence.
-HORIZON uses a verified rebuilt target and later folds; REPLICATION uses a
-disjoint date slice. POPULATION has compiler support only because the current
-engine emits no admissible parent class. A sample-dependent child needs a
-verified child dataset with no confirmation overlap; the code never acquires
-one.
+PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. A sample-dependent child
+needs a verified child dataset with no confirmation overlap; the code never
+acquires one.
+
+Real data has a separate, bounded entry path: `source-catalogue`,
+`acquire`, `derive`, `feature-build` and `population-build`. It records exactly
+which bytes arrived, derives only declared tables, joins them as of the decision
+time and compiles a declared population. The first route and its owner decisions
+are in [the data pipeline](docs/data_pipeline_v001.md). No live call, licence or
+spend is included.
 
 ## At a glance
 
@@ -80,7 +83,7 @@ flowchart TB
 
 ## What exists today
 
-Checked against the integrated `development/operational-v1` branch (draft PR #50) on **10 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
+Checked against the integrated `development/operational-v1` branch (draft PR #50) on **12 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
 
 The research lifecycle is now one connected path rather than separate demonstrations: [Scout](docs/research_lifecycle_v001.md) turns an objective into a validated handoff, a campaign consumer turns that handoff into a declared campaign, [Lab](docs/lab_v1.md) executes Crucible, Whetstone and Temper, and Jev, the Armoury and Battle consume the recorded result. `docs/research_lifecycle_v001.md` is the single architecture and operating reference.
 
@@ -96,6 +99,7 @@ The research lifecycle is now one connected path rather than separate demonstrat
 | **Research lifecycle** | One canonical conductor (`lab_v1`), one plan hash, one budget reservation, one hash-chained trial ledger, create-once artifacts, recovery and a run index. A whole lifecycle runs offline in `tests/test_research_lifecycle_v1.py`. |
 | **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children in eight declared dimensions; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
 | **Evidence** | Point-in-time panel with four separate clocks, fifteen quality gates, an eligibility grade, review tiers and an investigation handoff. Licensed real data remains blocked on a licence and an owner decision. |
+| **Real data** | Bounded HTTPS acquisition with redacted receipts, five deterministic provider adapters, as-of multi-source features, a time-safe population compiler and evidence-gated failure diagnosis. Verified offline on synthetic bodies only; no live acquisition or licensed panel. |
 
 ## Evidence and research results
 
@@ -190,11 +194,11 @@ python -m src.presentation.exp001 --check
 
 Public checks deny external network/private-data reads; EXP999 uses temporary fake transports. Rebuild this README, tables and figures with `python -m src.presentation.exp001` after editing [the template](src/presentation/README.template.md). Metrics remain generated from canonical records.
 
+The [Forge Hall workstation](docs/workstation_v001.md) runs locally. Scout rehearses hypothesis generation with scripted replies, lets you inspect the critique and dropped ideas, and builds two synthetic experiments from the reviewed cards. Classic demo retains the original three. Start it with `python -m src.research.workstation`. On Windows x64, build the standalone window with `python tools/build_forgehall_desktop.py`. Then `python -m src.research.workstation.desktop --install` installs a desktop shortcut and starts the local engine at login. Pin that shortcut to the taskbar to open the maximized menu with New run, Campaigns and Results. It authorises nothing and never exposes a provider, market feed or order route.
+
 The [documentation index](docs/INDEX.md) is generated from every `docs/**/*.md`; [docs/README.md](docs/README.md) explains full-text search, rebuilds and the local-link check. The public suite fails if the index is stale or a local link is broken.
 
 The [Research OS operator](docs/research_operator_v001.md) runs the offline Forge → Quarry → Jev → Anvil → Armoury profile on one Forge archive and stops at each human or evidence gate (`python -m src.research.operator plan|run|continue|report`). `python -m src.research.operator demo` shows the whole chain on synthetic fixtures. It automates workflow only: no model calls, acquisition or approvals.
-
-The [Forge Hall workstation](docs/workstation_v001.md) runs locally. Scout rehearses hypothesis generation with scripted replies, lets you inspect the critique and dropped ideas, and builds two synthetic experiments from the reviewed cards. Classic demo retains the original three. Start it with `python -m src.research.workstation`. On Windows x64, build the standalone window with `python tools/build_forgehall_desktop.py`. Then `python -m src.research.workstation.desktop --install` installs a desktop shortcut and starts the local engine at login. Pin that shortcut to the taskbar to open the maximized menu with New run, Campaigns and Results. It authorises nothing and never exposes a provider, market feed or order route.
 
 [Source Retrieval V001](docs/source_retrieval_v001.md) is the first original-evidence acquisition component: one owner-authorised, exact-URL HTTPS retrieval attempt per request, with receipts, stop reconciliation and an immutable result for the campaign controller. It is tested offline and against a loopback-only TLS server; no live retrieval has been authorised. [Source Custody V001](docs/source_custody_v001.md) takes a verified retrieved body into Quarry custody (`QUARRY_SUPPLY_V002`) and its existing Jev export, with a named human's claims and explicit limits.
 
