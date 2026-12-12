@@ -2,7 +2,7 @@
 
 # Documentation index
 
-302 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+305 Markdown documents across 17 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -44,6 +44,7 @@ Status is not inferred here. Each document states its own state in its opening l
 | Strategy / graph pilot R3 | 2 | R3 packet records and adjudication provenance. |
 | Strategy / graph pilot R4 AI review | 3 | Frozen reviewer checklist, prompts and templates. |
 | Acceleration / Nexus Support | 1 | Documents in this directory. |
+| Empirical | 3 | Documents in this directory. |
 | History | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V002 | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V003 | 1 | Documents in this directory. |
@@ -430,6 +431,16 @@ Documents in this directory.
 | Document | Date | Summary |
 | --- | --- | --- |
 | [Prepared Nexus support case: historical population pruning](acceleration/nexus_support/README.md) | 2026-10-11 | Prepared for owner review; not sent. SDK 1.42.0; observed 2026-10-11. Public package contains an allowlisted derived summary and an existing synthetic request, not private raw event records. evidence.json is... |
+
+## Empirical
+
+Documents in this directory.
+
+| Document | Date | Summary |
+| --- | --- | --- |
+| [First real campaign · evaluation worksheet](empirical/first_run.md) | 2026-12-12 | Use this alongside the empirical programme and pilot V003. Complete the pre-exposure sections before the first decision they describe, including a decision to reject an idea. Keep licensed evidence, source identifiers... |
+| [How to tell whether Research OS improves research](empirical/programme.md) | 2026-12-12 | The first real campaign should establish whether the system can produce decisions another analyst can defend, how often it loses a testable idea, and where the next hour of work would help most. A portfolio gain cannot... |
+| [Study designs for evaluating Research OS](empirical/studies.md) | 2026-12-12 | These designs support the empirical programme. Select a study because its answer changes a decision. The first-run record provides the sampling frame. None of these studies is a new execution permission or a reported... |
 
 ## History
 
