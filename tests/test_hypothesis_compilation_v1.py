@@ -68,7 +68,9 @@ class CompilationTests(unittest.TestCase):
         cls.tmp.cleanup()
 
     def _spec(self, stage, ident):
-        return json.loads((self.out / "specs" / f"{stage}_{ident.lower()}.json")
+        # The compiler names a spec with the declared experiment id, including
+        # its case. Lower-casing here only matched on a case-insensitive host.
+        return json.loads((self.out / "specs" / f"{stage}_{ident}.json")
                           .read_text(encoding="utf-8"))
 
     def test_all_generated_specs_validate(self):

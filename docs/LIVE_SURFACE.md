@@ -49,6 +49,7 @@ missing from the table.
 | `src/research/study_readiness_v1/__main__.py` | LIVE | Review tiers and readiness. |
 | `src/research/temper_v1/__main__.py` | LIVE | Portfolio evaluation stage. |
 | `src/research/whetstone_v1/__main__.py` | LIVE | Predictive evaluation stage. |
+| `src/research/workstation/__main__.py` | LIVE | Forgehall local workstation (loopback HTTP, synthetic Lab runs). |
 
 ## Lab verbs
 
