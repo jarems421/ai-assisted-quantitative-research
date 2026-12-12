@@ -26,20 +26,13 @@
       </a>
 
       <nav class="nav" id="nav" aria-label="Hall sections">
-        <a class="nav-btn" data-route="hearth" href="#/hearth"><span class="nav-icon" data-art="flame"></span><span class="nav-label">Home</span></a>
-        <a class="nav-btn" data-route="forge" href="#/forge"><span class="nav-icon" data-art="hammer"></span><span class="nav-label">New run</span></a>
         <a class="nav-btn" data-route="anvil" href="#/anvil"><span class="nav-icon" data-art="anvil"></span><span class="nav-label">Campaigns</span></a>
         <a class="nav-btn" data-route="blade" href="#/blade"><span class="nav-icon" data-art="scroll"></span><span class="nav-label">Results</span></a>
         <a class="nav-btn" data-route="battle" href="#/battle"><span class="nav-icon" data-art="shield"></span><span class="nav-label">Forecasts</span></a>
         <a class="nav-btn" data-route="armoury" href="#/armoury"><span class="nav-icon" data-art="chest"></span><span class="nav-label">Archive</span></a>
       </nav>
 
-      <div class="hearth-state" title="Local engine state">
-        <span class="lamp" id="engine-lamp"></span>
-        <span class="hearth-copy">
-          <b id="engine-state">LIGHTING…</b>
-        </span>
-      </div>
+      <a class="launch" href="#/forge"><span data-art="hammer"></span>New run</a>
     </header>
 
     <main class="view" id="view" tabindex="-1">
@@ -54,7 +47,7 @@
   <div class="modal-root" id="modal-root"></div>
   <div class="veil" id="veil" hidden>
     <div class="veil-plate plate">
-      <canvas class="veil-hammer" id="veil-hammer" width="120" height="84" aria-hidden="true"></canvas>
+      <div id="forge-scene" aria-hidden="true"></div>
       <b id="veil-title">WORKING THE BILLET</b>
       <span id="veil-sub">THE CONDUCTOR IS RUNNING</span>
       <div class="veil-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>

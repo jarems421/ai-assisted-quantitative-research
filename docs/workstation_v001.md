@@ -77,16 +77,27 @@ python tools/build_forgehall_icon.py
 This writes `web/forgehall.ico`, `web/icon-192.png` and `web/icon-512.png`. The
 manifest and ICO are served by the same loopback server and add no network route.
 
+For an optional end-to-end UI check, install Python Playwright and have
+Edge available, then run `python -m tools.check_forgehall_ui`. It starts an
+isolated temporary server, runs a synthetic campaign and checks the results
+and memory screens. It never targets the installed workspace.
+
 ## The working path
 
 | Screen | What it does |
 | --- | --- |
 | Home | Choose New run, Campaigns or Results with the mouse or arrow keys and Enter. |
-| New run | Enter an owner and hypothesis to create a synthetic objective. |
+| New run | Start a synthetic objective as James. The prefilled question can be edited as a label. |
 | Campaigns | Open a draft, build a plan, inspect its details, then seal and run with the matching owner and exact 64-character plan hash. |
 | Results | Select a run for live progress or recorded outcomes. Open an experiment row for artifacts or expand Run activity for the ledger. |
 | Forecasts | Read frozen Battle forecasts. |
-| Archive | Search typed memory, read recorded EXP001 findings or compare two complete runs. |
+| Archive | View cumulative memory records by run, filter by outcome, read EXP001 findings or compare two complete runs. |
+
+The demo always builds the same three synthetic experiments. The question
+does not generate a hypothesis or change the experiment specifications.
+The archive charts use up to the latest 200 records and label truncated views.
+Repeated runs add records without establishing any improvement in skill.
+Forecast scores are frozen synthetic outputs with links back to their runs.
 
 The flow is one objective to one campaign and one campaign to one run. The stock
 action calls the existing Lab demo generator with `execute=False`, creates a real

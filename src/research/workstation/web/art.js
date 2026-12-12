@@ -234,7 +234,14 @@
         x = end;
       }
     });
-    return `<svg class="px ${cls}" viewBox="0 0 12 12" width="12" height="12" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${body}</svg>`;
+    if (name === 'chest') {
+      const split = body.indexOf(' y="6"');
+      const start = body.lastIndexOf('<rect', split);
+      if (start > 0) body = `<g class="lid">${body.slice(0, start)}</g>${body.slice(start)}`;
+    }
+    const motes = ['flame', 'hammer', 'anvil'].includes(name)
+      ? '<g class="motes" fill="#ffd274"><path d="M2 3h1v1H2z"/><path d="M7 1h1v1H7z"/><path d="M10 4h1v1h-1z"/></g>' : '';
+    return `<svg class="px sprite-${name} ${cls}" viewBox="0 0 12 12" width="12" height="12" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><g class="glyph">${body}</g>${motes}</svg>`;
   }
 
   function paint(root = document) {

@@ -8,7 +8,7 @@
   const veil = document.getElementById('veil');
   const navLinks = Array.from(document.querySelectorAll('.nav-btn'));
 
-  const state = { seq: 0, poll: null, engineLoaded: false,
+  const state = { seq: 0, poll: null,
                   memory: { q: '', facet: '' }, memorySeq: 0 };
 
   const SUCCESS = new Set([
@@ -32,7 +32,8 @@
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]
   ));
   const isNum = (value) => typeof value === 'number' && Number.isFinite(value);
-  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve,
+    matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms));
 
   function readable(value) {
     return String(value == null ? '—' : value).replaceAll('_', ' ');
@@ -154,24 +155,6 @@
     }
   }
 
-  function setEngine(ok) {
-    const lamp = document.getElementById('engine-lamp');
-    const label = document.getElementById('engine-state');
-    if (!lamp || !label) return;
-    lamp.classList.toggle('lit', ok);
-    label.textContent = ok ? 'FIRE LIT' : 'FIRE OUT';
-  }
-
-  async function refreshEngine() {
-    try {
-      await api('/api/health');
-      state.engineLoaded = true;
-      setEngine(true);
-    } catch (error) {
-      setEngine(false);
-    }
-  }
-
   function stopPoll() {
     if (state.poll) {
       clearInterval(state.poll);
@@ -217,26 +200,27 @@
   }
 
   // ------------------------------------------------------------------ veil
-  function veilOn(title, sub) {
+  function veilOn(stage, title, sub) {
     document.getElementById('veil-title').textContent = title;
     document.getElementById('veil-sub').textContent = sub;
+    const scene = document.getElementById('forge-scene');
+    scene.className = stage;
+    scene.innerHTML = `${Art.icon('flame')}${Art.icon('hammer')}${Art.icon('anvil')}
+      <i class="billet-bar"></i>${Art.icon('scroll')}`;
     veil.hidden = false;
-    const current = veil.querySelector('canvas');
-    const fresh = current.cloneNode(false);
-    current.replaceWith(fresh);
-    Art.hammer(fresh, true);
   }
 
   function veilOff() {
     veil.hidden = true;
-    const current = veil.querySelector('canvas');
-    if (current) {
-      const fresh = current.cloneNode(false);
-      current.replaceWith(fresh);
-    }
+    document.getElementById('forge-scene').replaceChildren();
   }
 
-  // ----------------------------------------------------------------- router
+  function journey(step) {
+    return `<ol class="journey">${['Forge', 'Anvil', 'Seal', 'Run'].map((name, index) =>
+      `<li class="${index === step ? 'here' : index < step ? 'done' : ''}">
+      ${Art.icon(['flame', 'anvil', 'lock', 'run'][index])}${name}</li>`).join('')}</ol>`;
+  }
+
   const ROUTES = ['hearth', 'forge', 'anvil', 'blade', 'battle', 'armoury'];
   const SCREENS = { hearth: screenHearth, forge: screenForge, anvil: screenAnvil,
                     blade: screenBlade, battle: screenBattle, armoury: screenArmoury };
@@ -253,8 +237,8 @@
     document.body.classList.toggle('home', name === 'hearth');
     document.body.classList.toggle('creating', name === 'forge');
     window.scrollTo({ top: 0, behavior: 'instant' });
-    if (!state.engineLoaded) refreshEngine();
-    document.title = `${name.toUpperCase()} · FORGEHALL`;
+    const section = { hearth: 'Home', forge: 'New run', anvil: 'Campaigns', blade: 'Results', battle: 'Forecasts', armoury: 'Archive' };
+    document.title = `${section[name]} · FORGEHALL`;
     try {
       await SCREENS[name](seq, arg);
     } catch (error) {
@@ -282,41 +266,34 @@
     </section>`;
   }
 
-  async function screenForge(seq) {
-    const data = await api('/api/objectives');
-    if (stale(seq)) return;
-    const lastOwner = (data.items[0] && data.items[0].owner) || localStorage.getItem('forgehall.owner') || '';
-    view.innerHTML = `<section class="screen">
-      <div class="new-run">
-        ${pageHead('New run')}
-        <form class="plate forge-form" id="forge-form">
-          <div class="field"><label for="forge-owner">OWNER</label>
-            <input id="forge-owner" name="owner" type="text" maxlength="80" autocomplete="off" value="${esc(lastOwner)}" placeholder="Your name"></div>
-          <div class="field"><label for="forge-question">HYPOTHESIS</label>
-            <textarea id="forge-question" name="question" maxlength="600" placeholder="Enter a hypothesis"></textarea></div>
-          <div class="sealed-grade">${Art.icon('lock')} <span>EXPLORATORY</span><small>Synthetic · 3 experiments</small></div>
-          <div class="submit-row"><button class="btn btn-ember" id="forge-submit" type="submit">${Art.icon('hammer')} CREATE OBJECTIVE</button></div>
-        </form>
-      </div>
+  function screenForge() {
+    view.innerHTML = `<section class="screen new-run">
+      ${journey(0)}
+      <form class="plate forge-form" id="forge-form">
+        <div class="eyebrow">Synthetic demo · James</div>
+        <h2>New run</h2>
+        <div class="field"><label for="forge-question">Run question</label>
+          <textarea id="forge-question" name="question" maxlength="600">Does the synthetic signal predict next-day returns after costs?</textarea>
+        </div>
+        <p class="context">Fixed demo · Editing the question changes the label only.</p>
+        <div class="submit-row"><button class="btn btn-ember" id="forge-submit" type="submit">
+          ${Art.icon('hammer')}Forge objective</button></div>
+      </form>
     </section>`;
-    Art.paint(view);
     const form = document.getElementById('forge-form');
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const question = document.getElementById('forge-question').value.trim();
-      const owner = document.getElementById('forge-owner').value.trim();
+      const owner = 'James';
       if (question.length < 12) { notify('THE FORGE NEEDS A CLAIM', 'Write at least twelve characters.', 'bad'); document.getElementById('forge-question').focus(); return; }
-      if (owner.length < 2) { notify('THE FORGE NEEDS AN OWNER', 'Write the name for the declaration.', 'bad'); document.getElementById('forge-owner').focus(); return; }
       const button = document.getElementById('forge-submit');
       button.disabled = true;
-      veilOn('HEATING THE BILLET', 'DECLARING THE OBJECTIVE · NO STAGE HAS RUN');
+      veilOn('heat', 'Forging objective', 'Forge → Anvil');
       try {
         const objective = await api('/api/objectives', { method: 'POST', body: { question, owner } });
-        localStorage.setItem('forgehall.owner', owner);
-        await sleep(450);
+        await sleep(800);
         veilOff();
         Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 34);
-        notify('OBJECTIVE DECLARED', `${objective.objective_id}`, 'good');
         navigate(`#/anvil/${objective.objective_id}`);
       } catch (error) {
         veilOff();
@@ -333,33 +310,27 @@
     let build = builds.items.find((row) => row.build_id === arg) || null;
     const draft = objectives.items.find((row) => row.objective_id === arg) || null;
     if (draft && draft.build_id) build = builds.items.find((row) => row.build_id === draft.build_id) || build;
-    if (!arg) build = builds.items.find((row) => row.run.state === 'NOT_RUN') || builds.items[0] || null;
+
     let detail = null;
     if (build) {
       detail = await api(`/api/builds/${encodeURIComponent(build.build_id)}`);
       if (stale(seq)) return;
     }
 
-    const actions = `${detail && detail.run.state === 'NOT_RUN' ? '<button class="btn btn-quiet small" id="recheck-btn">RE-VERIFY</button>' : ''}
-      <a class="btn btn-iron small" href="#/forge">NEW RUN</a>`;
-    view.innerHTML = `<section class="screen">
-      ${pageHead('Campaigns', actions)}
-      <div class="split">
-        <aside>
-          <div class="section-label">Plans &amp; drafts</div>
-          <div class="anvil-list">
-            ${objectives.items.filter(row => !row.build_id).map(row => `<a class="build-chip" href="#/anvil/${esc(row.objective_id)}">
-              ${Art.icon('hammer')}<span class="bc-question">${esc(row.question)}</span>${pill('DRAFT')}</a>`).join('')}
-            ${builds.items.length ? builds.items.map((row) => `<a class="build-chip ${build && row.build_id === build.build_id ? 'active' : ''}" href="#/anvil/${esc(row.build_id)}">
-              ${Art.icon(row.run.state === 'COMPLETE' ? 'chest' : row.run.state === 'RUNNING' ? 'flame' : 'anvil')}
-              <span><span class="bc-id">${esc(row.build_id)}</span><span class="bc-question">${esc(row.question)}</span></span>
-              ${pill(row.run.state)}</a>`).join('') : ''}
-          </div>
-        </aside>
-        <div id="anvil-detail">
-          ${draft && (!build || draft.build_id === null) ? draftPlate(draft) : detail ? buildPlate(detail) : emptyState('anvil', 'Select or create a campaign', '<a class="btn btn-ember" href="#/forge">New run</a>')}
-        </div>
-      </div>
+    if (!detail && !draft) {
+      const drafts = objectives.items.filter(row => !row.build_id);
+      view.innerHTML = `<section class="screen">${pageHead('Campaigns')}
+        ${drafts.length ? `<h3 class="group-title">Drafts</h3>${drafts.map(row => runLink(row, false)).join('')}` : ''}
+        ${builds.items.length ? `<h3 class="group-title">Synthetic plans</h3>${builds.items.map(row => runLink(row, false)).join('')}` :
+          drafts.length ? '' : emptyState('anvil', 'No campaigns yet', '<a class="btn" href="#/forge">New run</a>')}
+      </section>`;
+      return;
+    }
+    const pending = detail && detail.run.state === 'NOT_RUN';
+    view.innerHTML = `<section class="screen plan-page">
+      <a class="back" href="#/anvil">← Campaigns</a>
+      ${!detail || pending ? journey(detail ? 2 : 1) : ''}
+      <div id="anvil-detail">${detail ? buildPlate(detail) : draftPlate(draft)}</div>
     </section>`;
     Art.paint(view);
 
@@ -368,13 +339,12 @@
       if (button) {
         button.addEventListener('click', async () => {
           button.disabled = true;
-          veilOn('DRAWING THE BILLET', 'SYNTHETIC DATA · 3 DECLARED EXPERIMENTS · PLAN CHECK');
+          veilOn('strike', 'Building campaign', 'Anvil → Seal');
           try {
             const created = await api('/api/builds', { method: 'POST', body: { objective_id: draft.objective_id } });
-            await sleep(550);
+            await sleep(850);
             veilOff();
             Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 30);
-            notify('BILLET STOCKED', `${created.build_id} · READY FOR THE SEAL`, 'good');
             navigate(`#/anvil/${created.build_id}`);
           } catch (error) {
             veilOff();
@@ -415,14 +385,13 @@
             const owner = document.getElementById('seal-owner').value.trim();
             const confirm = hashInput.value.trim();
             submit.disabled = true;
-            veilOn('STRIKING THE SEAL', 'THE LAB CONDUCTOR STARTS IN A LOCAL SUBPROCESS');
+            veilOn('imprint', 'Sealing plan', 'Seal → Run');
             try {
               await api(`/api/builds/${encodeURIComponent(detail.build_id)}/seal`,
                 { method: 'POST', body: { owner, confirm } });
-              await sleep(650);
+              await sleep(800);
               veilOff();
               Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 46);
-              notify('RUN STARTED', detail.build_id, 'good');
               navigate(`#/blade/${detail.build_id}`);
             } catch (error) {
               veilOff();
@@ -435,14 +404,27 @@
     }
   }
 
+  function runLink(row, result) {
+    const run = row.run || {};
+    const id = row.build_id || row.objective_id;
+    const status = run.state || 'DRAFT';
+    const date = result ? run.finished_at || run.started_at : row.created_at;
+    return `<a class="build-chip" href="#/${result ? 'blade' : 'anvil'}/${esc(id)}">
+      ${Art.icon(result ? 'scroll' : row.build_id ? 'anvil' : 'hammer')}
+      <span class="entry"><strong>${esc(row.question)}</strong>
+      <small>${esc(dt(date))} · ${esc(row.owner)} · ${esc(id)}</small></span>
+      ${pill(status, status === 'NOT_RUN' ? 'Awaiting seal' : readable(status))}
+      <span class="go">${result ? 'View results' : !row.build_id ? 'Build' : status === 'NOT_RUN' ? 'Review' : 'View plan'} →</span>
+    </a>`;
+  }
+
   function draftPlate(draft) {
-    return `<div class="plate billet">
-      <div class="billet-head"><div><span class="kicker">DRAFT OBJECTIVE</span><h3>${esc(draft.question)}</h3>
-        <div class="billet-meta"><span>${esc(draft.objective_id)}</span><span>OWNER ${esc(draft.owner)}</span><span>${esc(draft.claim_grade)}</span></div></div>
-        <span class="stamp stamp-local">UNBUILT</span></div>
-      ${emptyState('hammer', 'Synthetic campaign',
-        '<button class="btn btn-ember" id="stock-btn" type="button">BUILD CAMPAIGN</button>')}
-    </div>`;
+    return `<article class="plate billet">
+      <div class="eyebrow">Synthetic demo · ${esc(draft.owner)}</div>
+      <h2>${esc(draft.question)}</h2>
+      <p class="context">3 experiments · Exploratory</p>
+      <button class="btn btn-ember" id="stock-btn" type="button">${Art.icon('anvil')}Build campaign</button>
+    </article>`;
   }
 
   function buildPlate(build) {
@@ -457,7 +439,8 @@
       <div class="billet-head"><div><span class="kicker">Campaign</span><h3>${esc(build.question)}</h3>
         <div class="billet-meta"><span>${esc(build.build_id)}</span><span>OWNER ${esc(build.owner)}</span><span>${esc(build.claim_grade || 'EXPLORATORY')}</span></div></div>
         ${stampSynthetic()}</div>
-      ${hashline('PLAN', build.plan_sha256)}
+      ${build.run.state === 'NOT_RUN' ? `<div class="between">${hashline('PLAN', build.plan_sha256)}
+        <button class="btn btn-quiet small" id="recheck-btn">Recheck</button></div>` : ''}
       <details><summary>Plan details · ${esc(check.status || 'UNKNOWN')}</summary>
       <div class="billet-stats">
         <div class="bstat"><b>${(build.experiments || []).length || 3}</b><span>EXPERIMENTS</span></div>
@@ -472,6 +455,7 @@
         <div class="check-row">${mark(Boolean(build.programme_id))} <b>PROGRAMME</b> <span>${esc(build.programme_id || '—')}</span></div>
       </div>
       <div class="hash-grid">
+        ${build.run.state !== 'NOT_RUN' ? hashline('PLAN', build.plan_sha256) : ''}
         ${hashline('DATASET', build.dataset_sha256)}
         ${hashline('PROGRAMME', build.programme_id)}
       </div>
@@ -518,10 +502,8 @@
     if (!build) {
       const started = runs.items.filter(row => row.run.state !== 'NOT_RUN');
       view.innerHTML = `<section class="screen">${pageHead('Results')}
-        ${started.length ? started.map(row => `<a class="build-chip" href="#/blade/${esc(row.build_id)}">
-          ${Art.icon(row.run.state === 'RUNNING' ? 'flame' : 'scroll')}
-          <span><span class="bc-id">${esc(row.build_id)}</span>${esc(row.question)}</span>
-          ${pill(row.run.state)}</a>`).join('') :
+        <h3 class="group-title">Synthetic runs</h3>
+        ${started.length ? started.map(row => runLink(row, true)).join('') :
           emptyState('scroll', 'No runs yet', '<a class="btn btn-ember" href="#/anvil">Campaigns</a>')}</section>`;
       return;
     }
@@ -544,6 +526,8 @@
     const actions = `<button class="btn btn-quiet small" id="blade-refresh" type="button">REFRESH</button>
       <a class="btn btn-iron small" href="#/anvil/${esc(detail.build_id)}">Plan</a>`;
     return `<section class="screen">
+      <a class="back" href="#/blade">← Results</a>
+      ${detail.state === 'RUNNING' ? journey(3) : ''}
       <div class="blade-head">
         <div><p class="kicker">${esc(detail.build_id)}</p>
           <h2 class="blade-question">${esc(detail.question || 'UNNAMED CAMPAIGN')}</h2>
@@ -645,7 +629,8 @@
       <div class="anchor-line"><span>FINISHED</span><b>${esc(detail.finished_at ? dt(detail.finished_at) : '—')}</b></div>
       <div class="anchor-line"><span>RESERVED</span><b>${progress.reserved || '—'} STAGE RUNS</b></div>
       <div class="anchor-line"><span>EXIT</span><b>${detail.run && detail.run.exit_code != null ? esc(detail.run.exit_code) : '—'}</b></div>
-      <div class="hash-grid">${hashline('PLAN', detail.plan_sha256)}</div>
+      <div class="hash-grid">
+        ${hashline('PLAN', detail.plan_sha256)}</div>
     </div>`;
   }
 
@@ -672,20 +657,29 @@
       if (failure) return `<span class="mini bad" title="${esc(code)}">FAIL</span>`;
       return `<span class="mini idle" title="${esc(code)}">RECORDED</span>`;
     };
+    const decision = detail.confirmation || {};
+    const confirmed = ['EXPLORATORY_CONFIRMED', 'CONFIRMED'].includes(decision.status);
+    const winner = confirmed && decision.experiment_id;
+    const label = winner
+      ? `${winner} passed ${decision.status === 'EXPLORATORY_CONFIRMED' ? 'exploratory ' : ''}confirmation`
+      : readable(decision.status || 'No confirmation recorded');
     return `<div class="results">
+      <div class="decision"><strong>${esc(label)}</strong>
+        <span>${rows.filter(row => row.candidate).length} of ${rows.length} marked as candidates · ${esc(readable(detail.anchor?.status || 'No anchor'))}</span>
+      </div>
       <div class="plate">
         <div class="plate-head"><h3 class="plate-title">EXPERIMENTS · ${rows.length}</h3></div>
         <div class="table-scroll"><table class="exp-table">
-          <thead><tr><th>ID</th><th>FAMILY</th><th>TIER</th><th>CRUCIBLE</th><th>WHETSTONE</th><th>TEMPER</th><th>VERDICT</th></tr></thead>
+          <thead><tr><th>ID</th><th>FAMILY</th><th>TIER</th><th>Association</th><th>Prediction</th><th>After costs</th><th>VERDICT</th></tr></thead>
           <tbody>${rows.map((row) => `<tr class="clickable" data-experiment="${esc(row.id)}" tabindex="0">
             <td class="eid">${esc(row.id)}</td><td>${esc(row.family || '—')}</td><td>${esc(row.tier || row.review_tier || '—')}</td>
             <td>${stageCell(row.crucible)}</td><td>${stageCell(row.whetstone)}</td><td>${stageCell(row.temper)}</td>
-            <td>${row.eligible ? '<span class="mini good">ELIGIBLE</span>' : row.candidate ? '<span class="mini idle">CANDIDATE</span>' : '<span class="mini idle">—</span>'}</td>
+            <td>${row.id === winner ? '<span class="mini good">SELECTED</span>' : row.eligible ? '<span class="mini good">ELIGIBLE</span>' : row.candidate ? '<span class="mini idle">CANDIDATE</span>' : '<span class="mini idle">—</span>'}</td>
           </tr>`).join('')}</tbody>
         </table></div>
       </div>
-      ${chartsHTML(detail)}
-      ${verdictHTML(detail)}
+      ${detail.equity || detail.ic ? `<details class="breakdown"><summary>Performance charts</summary>${chartsHTML(detail)}</details>` : ''}
+      <details class="breakdown"><summary>Selection &amp; verification</summary>${verdictHTML(detail)}</details>
     </div>`;
   }
 
@@ -695,7 +689,7 @@
     if (!equity && !ic) return '';
     return `<div class="chart-grid">
       ${equity ? `<div class="plate chart-box">
-        <div class="chart-head"><b>TEMPER EQUITY · ${esc(equity.experiment)}</b><span>${esc(equity.first_date || '')} → ${esc(equity.last_date || '')}</span></div>
+        <div class="chart-head"><b>Equity after costs · ${esc(equity.experiment)}</b><span>${esc(equity.first_date || '')} → ${esc(equity.last_date || '')}</span></div>
         <canvas id="equity-chart" width="320" height="126" aria-label="Cumulative temper equity"></canvas>
         <div class="chart-metrics">
           <span>RETURN <b>${pct(equity.metrics.total_return)}</b></span>
@@ -706,7 +700,7 @@
         </div>
       </div>` : ''}
       ${ic ? `<div class="plate chart-box">
-        <div class="chart-head"><b>WHETSTONE IC · ${esc(ic.experiment)}</b><span>${ic.periods || '—'} PERIODS</span></div>
+        <div class="chart-head"><b>Rank correlation · ${esc(ic.experiment)}</b><span>${ic.periods || '—'} PERIODS</span></div>
         <canvas id="ic-chart" width="320" height="110" aria-label="Rank information coefficient by date"></canvas>
         <div class="chart-metrics">
           <span>MEAN IC <b>${num(ic.mean, 3)}</b></span>
@@ -728,7 +722,7 @@
     const candidate = (detail.candidates || []).find((row) => row.eligible) || (detail.candidates || [])[0] || {};
     const final = candidate.final || {};
     return `<div class="plate verdict-plate">
-      <div class="plate-head"><h3 class="plate-title">THE SCALE</h3><span class="plate-sub">SELECTION · CONFIRMATION · INTEGRITY</span></div>
+      <div class="plate-head"><h3 class="plate-title">Run checks</h3><span class="plate-sub">SELECTION · CONFIRMATION · INTEGRITY</span></div>
       <div class="verdict-grid">
         <div class="verdict"><span>PBO SCREEN</span><b>${esc(pbo.screen || '—')}</b><small>Gate ${num(pbo.maximum, 2)} · ${groups.length || 0} group${groups.length === 1 ? '' : 's'}</small></div>
         <div class="verdict"><span>CONFIRMATION</span><b>${esc(readable(confirmation.status || 'NOT RUN'))}</b><small>${esc(candidate.experiment_id || '—')} · ${esc(confirmation.procedure || '—')}</small></div>
@@ -895,39 +889,85 @@
     if (stale(seq)) return;
     const rows = data.items || [];
     view.innerHTML = `<section class="screen">
-      ${pageHead('Frozen forecasts')}
-      ${rows.length ? `<div class="battle-list">${rows.map((row) => `<a class="plate forecast-card plate-hover" href="#/blade/${esc(row.build_id)}">
-        <div class="between"><span class="plate-sub">${esc(row.forecast_id)}</span>${pill(row.confirmation)}</div>
-        <div class="f-subject">${esc(row.subject)}</div>
-        <div class="f-question">${esc(row.question || '')}</div>
-        <div class="forecast-value"><b>${num(row.forecast, 4)}</b><span>FROZEN SCALAR</span></div>
-        <div class="kv"><span>AS OF</span><b>${esc(row.as_of)} → ${esc(row.horizon_end)}</b></div>
-        <div class="kv"><span>FROZEN AT</span><b>${esc(dt(row.frozen_at))}</b></div>
-        <div class="kv"><span>SOURCE</span><b>${esc(shortHash(row.source_sha256))}</b></div>
-        <div class="row" style="margin-top:10px">${stampSynthetic()}</div>
-      </a>`).join('')}</div>` :
-      emptyState('shield', 'NO FROZEN FORECAST',
-        '<a class="btn btn-quiet" href="#/blade">Results</a>')}
+      ${pageHead('Forecasts')}
+      <p class="context">Frozen next-day scores from confirmed synthetic runs. Each row links to its source run.</p>
+      ${rows.map(row => `<details class="forecast plate">
+        <summary><span class="entry"><strong>${esc(row.question)}</strong>
+        <small>${esc(row.as_of)} → ${esc(row.horizon_end)} · ${esc(row.build_id)}</small></span>
+        <span class="score">Score <b>${num(row.forecast, 4)}</b></span></summary>
+        <div class="row">${pill(row.confirmation)} ${stampSynthetic()}
+        <span>Frozen ${esc(dt(row.frozen_at))}</span>
+        <a href="#/blade/${esc(row.build_id)}">Source results →</a></div>
+        <p class="context">${esc(row.subject)} · ${esc(row.forecast_id)} · ${esc(shortHash(row.source_sha256))}</p>
+      </details>`).join('') || emptyState('shield', 'No forecasts yet')}
     </section>`;
     Art.paint(view);
   }
 
   // ----------------------------------------------------------------- armoury
   async function screenArmoury(seq, tab) {
-    const selected = ['memory', 'findings', 'compare'].includes(tab) ? tab : 'memory';
+    const selected = ['memory', 'findings', 'compare'].includes(tab) ? tab : 'growth';
     view.innerHTML = `<section class="screen">
       ${pageHead('Archive')}
       <div class="tabs">
-        <a class="tab ${selected === 'memory' ? 'active' : ''}" href="#/armoury/memory">MEMORY</a>
-        <a class="tab ${selected === 'findings' ? 'active' : ''}" href="#/armoury/findings">FINDINGS</a>
-        <a class="tab ${selected === 'compare' ? 'active' : ''}" href="#/armoury/compare">COMPARE</a>
+        <a class="tab ${selected === 'growth' ? 'active' : ''}" href="#/armoury">Growth</a>
+        <a class="tab ${selected === 'memory' ? 'active' : ''}" href="#/armoury/memory">Records</a>
+        <a class="tab ${selected === 'findings' ? 'active' : ''}" href="#/armoury/findings">EXP001 findings</a>
+        <a class="tab ${selected === 'compare' ? 'active' : ''}" href="#/armoury/compare">Compare</a>
       </div>
       <div id="armoury-body"><div class="boot-plate"><span class="boot-flame">${Art.icon('scroll')}</span><p>OPENING THE DRAWER…</p></div></div>
     </section>`;
     Art.paint(view);
+    if (selected === 'growth') await loadGrowth(seq);
     if (selected === 'memory') await loadMemoryPanel(seq);
     if (selected === 'findings') await loadFindings(seq);
     if (selected === 'compare') await loadCompare(seq);
+  }
+
+  async function loadGrowth(seq) {
+    const data = await api('/api/memory?limit=200');
+    if (stale(seq)) return;
+    const body = document.getElementById('armoury-body');
+    if (!data.items.length) {
+      body.innerHTML = emptyState('chest', 'No records yet');
+      return;
+    }
+    const records = data.items.slice().reverse();
+    const outcomes = new Map();
+    const runs = new Map();
+    for (const item of records) {
+      const key = item.outcome_class || 'Unclassified';
+      outcomes.set(key, (outcomes.get(key) || 0) + 1);
+      const run = runs.get(item.build_id) || { ...item, count: 0 };
+      run.count++;
+      runs.set(item.build_id, run);
+    }
+    const n = records.length;
+    const trail = Array.from(runs.values());
+    let total = 0;
+    const bars = trail.map(run => {
+      total += run.count;
+      return `<a href="#/blade/${esc(run.build_id)}" class="column" title="${esc(run.build_id)} · +${run.count} records">
+        <b>${total}</b><i style="height:${(total / n * 72).toFixed(2)}%"></i>
+        <span>${esc(run.build_id)}<br>${esc(dt(run.created_at))}</span></a>`;
+    }).join('');
+    body.innerHTML = `<p class="context">${n < data.count ? `Latest ${n} of ${data.count}` : n} synthetic records across ${runs.size} run${runs.size === 1 ? '' : 's'} · Saved evidence · Skill improvement is unmeasured.</p>
+      <div class="growth-grid">
+        <article class="plate"><h3>Records accumulated by run</h3>
+          <div class="columns">${bars}</div></article>
+        <article class="plate"><h3>Evidence outcomes</h3>
+          ${Array.from(outcomes).map(([name, count]) => `<button class="outcome" data-outcome="${esc(name)}">
+          <span>${esc(readable(name))}</span><b>${count}</b>
+          <i><em style="width:${(100 * count / n).toFixed(2)}%"></em></i></button>`).join('')}
+        </article>
+      </div>`;
+    body.querySelectorAll('[data-outcome]').forEach(button => {
+      button.onclick = () => {
+        state.memory.q = '';
+        state.memory.facet = button.dataset.outcome;
+        navigate('#/armoury/memory');
+      };
+    });
   }
 
   async function loadMemoryPanel(seq) {
@@ -935,7 +975,7 @@
     if (!body) return;
     body.innerHTML = `<div class="plate">
       <div class="memory-tools">
-        <div class="field mb0"><label for="memory-q">SEARCH THE SHELVES</label>
+        <div class="field mb0"><label for="memory-q">Search records</label>
           <input id="memory-q" type="search" autocomplete="off" placeholder="predictor, outcome, stage, programme…" value="${esc(state.memory.q)}"></div>
         <button class="btn btn-quiet small" id="memory-clear" type="button">CLEAR</button>
       </div>
@@ -963,7 +1003,7 @@
     if (!body) return;
     const token = ++state.memorySeq;
     try {
-      const query = new URLSearchParams({ q: state.memory.q || '', facet: state.memory.facet || '', limit: '80' });
+      const query = new URLSearchParams({ q: state.memory.q || '', facet: state.memory.facet || '', limit: '200' });
       const data = await api(`/api/memory?${query.toString()}`);
       if (stale(seq) || token !== state.memorySeq) return;
       const facets = Object.entries(data.facets || {});
@@ -971,8 +1011,8 @@
         <button class="facet ${!state.memory.facet ? 'active' : ''}" data-facet="" type="button">ALL</button>
         ${facets.map(([key, count]) => `<button class="facet ${state.memory.facet === key ? 'active' : ''}" data-facet="${esc(key)}" type="button">${esc(readable(key))} <span class="dim">${count}</span></button>`).join('')}
       </div>
-      <div class="between" style="margin-bottom:6px"><span class="plate-sub">${data.count} RECORD${data.count === 1 ? '' : 'S'}</span><span class="plate-sub">READ ONLY · HASH-CHAINED SOURCE</span></div>
-      ${data.items.length ? data.items.map(memoryRow).join('') : emptyState('scroll', 'THE SHELVES ARE BARE')}`;
+      <p class="context">${data.count > data.items.length ? 'Latest ' + data.items.length + ' of ' : ''}${data.count} records</p>
+      ${memoryGroups(data.items) || emptyState('scroll', 'No matches')}`;
       body.querySelectorAll('[data-facet]').forEach((button) => {
         button.addEventListener('click', () => {
           state.memory.facet = button.dataset.facet;
@@ -986,26 +1026,40 @@
     }
   }
 
+  function memoryGroups(items) {
+    const groups = new Map();
+    for (const item of items) {
+      if (!groups.has(item.build_id)) groups.set(item.build_id, []);
+      groups.get(item.build_id).push(item);
+    }
+    return Array.from(groups.values()).map(rows => {
+      const first = rows[0];
+      return `<details class="bundle" ${groups.size === 1 ? 'open' : ''}>
+        <summary>${esc(first.question)}<small>${esc(first.build_id)} · ${rows.length} records</small></summary>
+        ${rows.map(memoryRow).join('')}
+      </details>`;
+    }).join('');
+  }
+
   function memoryRow(row) {
     const sample = row.sample || {};
     const stated = (value) => Boolean(value) && !/^UNSPECIFIED/i.test(String(value));
     const predictor = stated(row.predictor) ? row.predictor : '';
     const outcome = stated(row.outcome) ? row.outcome : '';
-    const claim = predictor && outcome ? `${predictor} → ${outcome}` : (row.question || `${row.stage || 'STAGE'} RECORD`);
+    const claim = predictor && outcome ? `${predictor} → ${outcome}` : readable(row.classification || row.failure_class || shortHash(row.record_id));
     const sampleN = sample.n || sample.rows_used || sample.periods;
-    const meta = [readable(row.classification || row.failure_class || ''),
+    const meta = [row.fixture, readable(row.classification || row.failure_class || ''),
       stated(row.mechanism) ? readable(row.mechanism) : '', row.build_id,
       ago(row.created_at), sampleN ? `${sampleN} ROWS` : ''].filter(Boolean);
-    return `<a class="memory-row" href="#/blade/${esc(row.build_id)}">
-      <span class="m-stage">${esc(row.stage || '—')}</span>
-      <span class="m-outcome">${esc(readable(row.outcome_class || '—'))}</span>
-      <span class="m-body">
-        <span class="m-claim">${esc(claim)}</span>
-        <span class="m-meta">${esc(meta.join(' · '))}</span>
-        <span class="m-tags">${(row.reconsider_if || []).slice(0, 3).map((tag) => `<span class="tag">${esc(tag)}</span>`).join('')}<span class="tag">${esc(row.fixture || 'SYNTHETIC')}</span></span>
-      </span>
-      <span class="plate-sub">${esc(shortHash(row.record_id))}</span>
-    </a>`;
+    return `<details class="record"><summary>
+      <span>${esc(readable(row.stage))}</span>
+      <span class="entry">${esc(claim)}<small>${esc(dt(row.created_at))}</small></span>
+      ${pill(row.outcome_class)}
+      </summary>
+      <p>${esc(meta.join(' · '))}</p>
+      <p>${esc((row.reconsider_if || []).map(readable).join(' · '))}</p>
+      <div class="between">${esc(row.record_id)} <a href="#/blade/${esc(row.build_id)}">View run →</a></div>
+    </details>`;
   }
 
   async function loadFindings(seq) {
