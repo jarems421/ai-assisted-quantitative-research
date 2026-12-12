@@ -96,6 +96,11 @@ class SelectionAndConfirmationTests(unittest.TestCase):
             C.check(path)
 
     def test_a_fragile_sensitivity_widens_the_gate(self):
+        sensitivity = {"dsr_with_tuning_candidates": 0.98, "dsr_at_declared_experiments": 0.99}
+        self.assertFalse(C._sensitivity_pass(sensitivity, programme=True)["pass"])
+        for value in (True, 0.8, float("nan"), 1.1):
+            sensitivity["dsr_programme_bound"] = value
+            self.assertFalse(C._sensitivity_pass(sensitivity, programme=True)["pass"])
         self.assertTrue(C._sensitivity_pass({
             "dsr_with_tuning_candidates": 0.91,
             "dsr_at_declared_experiments": 0.92})["pass"])

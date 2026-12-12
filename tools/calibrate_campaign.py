@@ -18,7 +18,13 @@ def trial(job):
         rows = summary["experiments"]
         candidates = summary["candidates"]
         confirmation = summary.get("confirmation") or {}
-        errors = [r for r in rows if r["status"] != "COMPLETE"]
+        errors = [{"id": r["id"], "status": r["status"]} for r in rows if r["status"] != "COMPLETE"]
+        for r in rows:
+            for stage in [*r["stages"].values(), *r.get("temper_variants", [])]:
+                if stage.get("status") == "ERROR":
+                    errors.append({"id": r["id"], "reason": stage.get("reason")})
+        if (summary.get("battle") or {}).get("status") == "ERROR":
+            errors.append(summary["battle"])
         errors.extend(c["final_evaluation"] for c in candidates
                       if c["final_evaluation"]["status"] != "COMPLETE")
         if confirmation.get("status") == "ERROR":
@@ -91,6 +97,8 @@ def main():
             for gate, passed in row["gates"].items():
                 totals[gate] = totals.get(gate, 0) + int(passed)
     print(json.dumps({"pairs": args.pairs, "campaigns_passing": counts}, indent=2))
+    if any(world["errors"] for world in counts.values()):
+        raise SystemExit("Execution errors present. Inspect the preserved attempts.")
 
 
 if __name__ == "__main__":

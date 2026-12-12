@@ -207,7 +207,7 @@ def selection_accounting(base_variants, declared_experiments=None, *, cost_stres
 
     S09-F01: the confirmation previously rebuilt its trial count from the ledger
     and could use the null-estimator approximation. This record fixes one count
-    and one dispersion, over the same distinct base Temper configurations, and
+    for the declared family and one dispersion over measured strategies. It
     is re-derived by ``campaign.status``. It is a second projection of the same
     family as ``selection_family``; the older record is kept so historical bytes
     stay reproducible.

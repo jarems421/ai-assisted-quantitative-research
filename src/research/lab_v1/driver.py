@@ -115,7 +115,8 @@ def _prior_attempts(manifest):
     earlier = [run for run in runs.values() if run["seq"] < current["seq"]]
     for exposure in state["exposures"].values():
         run = runs[exposure["run_id"]]
-        if run["seq"] >= current["seq"] or exposure["outcome"] in {"PENDING", "ERROR"}:
+        if run["seq"] >= current["seq"] or exposure["outcome"] in {
+                "PENDING", "OPERATIONAL_FAILURE", "INTERRUPTED", "ABANDONED"}:
             continue
         try:
             receipt = read_json(Path(run["output_root"]) / "confirmation.json")
@@ -135,9 +136,8 @@ def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0, 
 
     This is a derived evaluation of an existing configuration, not a new trial.
     It is not added to the selection ledger, so every candidate sees the same
-    final count and dispersion regardless of run order. Both values come from
-    one accounting object, so the count and the dispersion always describe the
-    same set of strategies. Without a measured dispersion the deflated Sharpe is
+    final count and dispersion regardless of run order. The count covers declared hypotheses.
+    Only strategies with observed returns contribute to dispersion. Without a measured dispersion the deflated Sharpe is
     only the null-estimator approximation and cannot qualify.
     """
     trials = int(accounting["trials"])
@@ -188,8 +188,8 @@ def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0, 
                 "trials_at_declared_experiments": max(declared, trials),
                 "dsr_at_declared_experiments": conservative.get("dsr"),
                 "deflation_basis": wider.get("deflation_basis"),
-                "note": ("Tuning candidates and unmeasured declared hypotheses are not in the "
-                         "primary count; these rows show what each convention would give."),
+                "note": ("All declared hypotheses count. Dispersion is measured on survivors. "
+                         "The programme sensitivity adds tuning and prior reservations."),
             }
     return {
         "status": "COMPLETE", "trials": trials,

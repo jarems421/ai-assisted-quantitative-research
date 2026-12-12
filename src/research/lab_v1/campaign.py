@@ -824,14 +824,14 @@ def _sensitivity_pass(sensitivity, *, programme=False):
     if programme:
         keys += ("dsr_programme_bound",)
     values = [sensitivity.get(key) for key in keys]
-    complete = all(isinstance(value, (int, float)) and math.isfinite(float(value))
+    complete = all(type(value) in (int, float) and 0 <= value <= 1
                    for value in values)
     conservative = min(values) if complete else None
     return {"pass": bool(complete and conservative >= SENSITIVITY_GATE),
             "status": "COMPUTED" if complete else "NOT_COMPUTED",
             "threshold": SENSITIVITY_GATE, "conservative_dsr": conservative,
             "missing": [key for key, value in zip(keys, values)
-                        if not isinstance(value, (int, float))]}
+                        if type(value) not in (int, float) or not 0 <= value <= 1]}
 
 
 def _requires_full_pbo_family(manifest):
