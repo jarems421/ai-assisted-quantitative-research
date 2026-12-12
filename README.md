@@ -27,9 +27,13 @@ A validated handoff can enter the same path with `handoff-v2` and
 `campaign-from-handoff`. After a failed parent, `adaptive-compile` declares one
 changed dimension and `adaptive-execute` runs the child through the same
 conductor. The eight declared dimensions are MODEL, MEASUREMENT, COST,
-PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. A sample-dependent child
-needs a verified child dataset with no confirmation overlap; the code never
-acquires one.
+PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. MODEL, COST, PORTFOLIO,
+POWER, MEASUREMENT, HORIZON and REPLICATION execute on synthetic evidence.
+HORIZON uses a verified rebuilt target and later folds; REPLICATION uses a
+disjoint date slice. POPULATION has compiler support only because the current
+engine emits no admissible parent class. A sample-dependent child needs a
+verified child dataset with no confirmation overlap; the code never acquires
+one.
 
 ## At a glance
 

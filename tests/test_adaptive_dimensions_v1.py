@@ -64,23 +64,7 @@ class AdaptiveDimensions(unittest.TestCase):
         return C.run(campaign_path, self.root / "run", "TEST", checked["plan_sha256"])
 
     def _run_reversed(self):
-        campaign_path = self.root / "campaign.json"
-        manifest = json.loads(campaign_path.read_text(encoding="utf-8"))
-        for experiment in manifest["experiments"]:
-            crucible_path = self.root / experiment["specs"]["crucible"]
-            crucible = json.loads(crucible_path.read_text(encoding="utf-8"))
-            crucible["variables"]["predictors"] = ["signal_rev"]
-            crucible["variables"]["primary"] = "signal_rev"
-            crucible["inference"]["family"] = ["signal_rev"]
-            crucible_path.write_text(json.dumps(crucible, indent=2, sort_keys=True) + "\n",
-                                     encoding="utf-8")
-            whetstone_path = self.root / experiment["specs"]["whetstone"]
-            whetstone = json.loads(whetstone_path.read_text(encoding="utf-8"))
-            whetstone["variables"]["features"] = ["signal_rev"]
-            whetstone_path.write_text(json.dumps(whetstone, indent=2, sort_keys=True) + "\n",
-                                      encoding="utf-8")
-        checked = C.check(campaign_path)
-        return C.run(campaign_path, self.root / "run", "TEST", checked["plan_sha256"])
+        return self._run(feature="signal_rev")
 
     def _dataset_slice(self, days):
         full = self.root / "dataset" / "manifest.json"
@@ -229,13 +213,14 @@ class AdaptiveDimensions(unittest.TestCase):
 
     def test_horizon_refuses_an_earlier_child_sample(self):
         summary = self._run()
-        child_data = self._dataset_slice(100)
+        early = self._dataset_slice(100)
+        child_data = D.build_forward_target(early, 2, self.root / "early-horizon")[1]
         with self.assertRaisesRegex(Exception, "ADAPTIVE_HORIZON_NEEDS_LATER_SAMPLE"):
             AD.compile(
                 self.root / "programme", summary["campaign_id"], "EXP-C",
                 child_id="HOR-EARLY", dimension="HORIZON",
                 change={"dataset": str(child_data), "from": 1, "to": 2,
-                        "target_built": {"builder": "lab_v1.dataset.build_forward_target",
+                        "target_built": {"builder": D.FORWARD_TARGET_BUILDER,
                                          "horizon_periods": 2, "target": "target",
                                          "dataset_sha256": D.verify(child_data)["sha256"]}},
                 justification="A longer target needs future observations, not an earlier slice.")
@@ -258,6 +243,33 @@ class AdaptiveDimensions(unittest.TestCase):
         self.assertEqual(compiled["card"]["failure_class"], "MODEL_FAILURE")
         self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
         self.assertIn("HOR-001", PR.load(self.root / "programme")["children"])
+
+    def test_horizon_refuses_a_fake_target_receipt(self):
+        summary = self._run()
+        child_data = self._dataset_slice(200)
+        fake = self.root / "fake-horizon"
+        shutil.copytree(child_data.parent, fake)
+        manifest_path = fake / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["builder"] = {
+            "name": D.FORWARD_TARGET_BUILDER, "version": "001",
+            "rule": "NEXT_DECISION_FORWARD_RETURN", "horizon_periods": 2,
+            "target": "target", "realised": "target_realised_at",
+            "price": "price_adjusted", "source_sha256": manifest["sha256"],
+        }
+        manifest_path.write_text(json.dumps(manifest, indent=2, sort_keys=True) + "\n",
+                                 encoding="utf-8")
+        facts = D.verify(manifest_path)
+        with self.assertRaisesRegex(Exception, "TARGET_VALUE_MISMATCH|TARGET_"):
+            AD.compile(
+                self.root / "programme", summary["campaign_id"], "EXP-C",
+                child_id="HOR-FAKE", dimension="HORIZON",
+                change={"dataset": str(manifest_path), "from": 1, "to": 2,
+                        "target_built": {"builder": D.FORWARD_TARGET_BUILDER,
+                                         "horizon_periods": 2, "target": "target",
+                                         "dataset_sha256": facts["sha256"]},
+                        "folds": self._horizon_folds()},
+                justification="A horizon-two label on a horizon-one target must fail.")
 
     def test_measurement_child_with_a_new_join_executes(self):
         summary = self._run_reversed()

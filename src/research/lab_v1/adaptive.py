@@ -191,6 +191,17 @@ def _change_ints(change, required=("from", "to")):
     return change["from"], change["to"]
 
 
+def _horizon_receipt(change, after):
+    """Return one well-formed target-construction receipt."""
+    receipt = change.get("target_built")
+    need(isinstance(receipt, dict) and receipt.get("horizon_periods") == after
+         and isinstance(receipt.get("builder"), str) and receipt["builder"].strip()
+         and isinstance(receipt.get("target"), str) and receipt["target"].strip(),
+         "ADAPTIVE_HORIZON_NEEDS_TARGET_CONSTRUCTION: a field edit cannot relabel "
+         "a precomputed target; pass a construction receipt")
+    return receipt
+
+
 def _apply_dimension(dimension, change, value, stage, binding):
     """Apply one narrow change to one stage spec. Other dimensions are refused."""
     if dimension == "MODEL":
@@ -205,12 +216,7 @@ def _apply_dimension(dimension, change, value, stage, binding):
         if stage == "crucible":
             return
         before, after = _change_ints(change)
-        receipt = change.get("target_built")
-        need(isinstance(receipt, dict) and receipt.get("horizon_periods") == after
-             and isinstance(receipt.get("builder"), str) and receipt["builder"].strip()
-             and isinstance(receipt.get("target"), str) and receipt["target"].strip(),
-             "ADAPTIVE_HORIZON_NEEDS_TARGET_CONSTRUCTION: a field edit cannot relabel "
-             "a precomputed target; pass a construction receipt")
+        _horizon_receipt(change, after)
         need(1 <= after <= 2520, "ADAPTIVE_HORIZON_RANGE")
         if stage == "whetstone":
             need(value["validation"].get("target_horizon_periods") == before,
@@ -361,17 +367,17 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
         if dimension == "HORIZON":
             before, after = _change_ints(change)
             if after > before:
-                receipt = change.get("target_built")
-                need(isinstance(receipt, dict)
-                     and receipt.get("horizon_periods") == after
-                     and isinstance(receipt.get("builder"), str) and receipt["builder"].strip()
-                     and isinstance(receipt.get("target"), str) and receipt["target"].strip(),
-                     "ADAPTIVE_HORIZON_NEEDS_TARGET_CONSTRUCTION: a field edit cannot "
-                     "relabel a precomputed target; pass a construction receipt")
+                receipt = _horizon_receipt(change, after)
                 need(receipt.get("dataset_sha256") == binding["sha256"],
                      "ADAPTIVE_HORIZON_TARGET_DATASET: the target receipt does not bind "
                      "the child dataset")
+                checked_target = D.validate_forward_target(
+                    binding["manifest"], after, target=receipt["target"])
+                need(receipt["builder"] == checked_target["builder"],
+                     "ADAPTIVE_HORIZON_TARGET_BUILDER: the receipt names a different builder")
                 parent_facts = D.verify((base / manifest["dataset"]["manifest"]).resolve())
+                need(facts["range"]["start"] <= parent_facts["range"]["start"],
+                     "ADAPTIVE_HORIZON_NEEDS_PARENT_SAMPLE: the child must contain the parent range")
                 need(facts["range"]["end"] > parent_facts["range"]["end"],
                      "ADAPTIVE_HORIZON_NEEDS_LATER_SAMPLE: a longer target needs observations "
                      "after the parent range")
@@ -386,8 +392,9 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                 folds = change.get("folds")
                 need(isinstance(folds, list) and len(folds) >= 2,
                      "ADAPTIVE_HORIZON_NEEDS_NEW_FOLDS: a longer target needs regenerated folds")
-                need(all(isinstance(item, dict) and isinstance(item.get("test_end"), str)
-                         for item in folds), "ADAPTIVE_HORIZON_FOLDS")
+                need(all(isinstance(item, dict) and isinstance(item.get("test_start"), str)
+                         and isinstance(item.get("test_end"), str) for item in folds),
+                     "ADAPTIVE_HORIZON_FOLDS")
                 need(folds != parent_folds,
                      "ADAPTIVE_HORIZON_NEEDS_NEW_FOLDS: the parent folds are not a new "
                      "target construction")
@@ -397,6 +404,10 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                 need(max(item["test_end"] for item in folds) > max(parent_ends),
                      "ADAPTIVE_HORIZON_NEEDS_LATER_FOLDS: the new folds do not reach "
                      "observations after the parent folds")
+                need(any(item["test_start"] > parent_facts["range"]["end"]
+                         for item in folds),
+                     "ADAPTIVE_HORIZON_NEEDS_LATER_FOLDS: at least one test window must "
+                     "begin after the parent range")
         if dimension == "REPLICATION":
             parent_manifest_path = (base / manifest["dataset"]["manifest"]).resolve()
             parent_meta = read_json(parent_manifest_path)

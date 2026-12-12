@@ -270,6 +270,8 @@ def main(argv=None):
         summary = item.get("summary") or {}
         if (item.get("summary") is None or item.get("exit") not in (0, None)
                 or summary.get("failures") or summary.get("errors")
+                or summary.get("skipped")
+                or summary.get("run") != summary.get("planned")
                 or summary.get("forbidden_operations")):
             path = Path(item["log"])
             if path.is_file():

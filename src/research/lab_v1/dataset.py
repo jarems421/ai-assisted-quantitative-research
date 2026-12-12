@@ -24,6 +24,7 @@ from . import DATASET_SCHEMA, LabError, need
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{2,80}$")
 FIXTURES = {"SYNTHETIC", "PUBLIC", "LICENSED", "RETROSPECTIVE"}
 KINDS = {"SYNTHETIC_FIXTURE", "PUBLIC_DOCUMENT", "PUBLIC_MARKET", "LICENSED_VENDOR", "UNKNOWN"}
+FORWARD_TARGET_BUILDER = "lab_v1.dataset.build_forward_target"
 
 
 def _now():
@@ -279,6 +280,8 @@ def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
         rows = [dict(row) for row in reader]
     need(target in header and realised in header,
          "TARGET_COLUMNS: target and realised fields are required")
+    price = price or ("price_adjusted" if "price_adjusted" in header else columns["price"])
+    need(price in header, "TARGET_PRICE_COLUMN")
     grouped = {}
     for row in rows:
         grouped.setdefault(row[entity], []).append(row)
@@ -320,11 +323,71 @@ def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
                          encoding="utf-8")
     child, child_path = build(raw_path, meta_path, out_dir / "dataset")
     child["builder"] = {
-        "name": "lab_v1.dataset.build_forward_target", "version": "001",
+        "name": FORWARD_TARGET_BUILDER, "version": "001",
         "rule": "NEXT_DECISION_FORWARD_RETURN", "horizon_periods": horizon,
-        "target": target, "source_sha256": verified["sha256"],
+        "target": target, "realised": realised, "price": price,
+        "source_sha256": verified["sha256"],
     }
     child_path.write_text(__import__("json").dumps(child, indent=2, sort_keys=True) + "\n",
                           encoding="utf-8")
     verify(child_path)
     return child, child_path
+
+
+def validate_forward_target(manifest_path, horizon, *, target=None, realised=None):
+    """Recompute a built forward target and compare every stored value.
+
+    A HORIZON child may not merely claim a new horizon. The target panel must
+    carry the builder receipt, and every non-empty target must equal the
+    forward return from the next decision price to the declared horizon. This
+    refuses a horizon-one panel relabelled with a horizon-two receipt.
+    """
+    if type(horizon) is not int or not 1 <= horizon <= 2520:
+        raise LabError("TARGET_HORIZON_RANGE")
+    manifest_path = Path(manifest_path)
+    verify(manifest_path)
+    manifest = read_json(manifest_path)
+    builder = manifest.get("builder") or {}
+    need(builder.get("name") == FORWARD_TARGET_BUILDER, "TARGET_BUILDER_NAME")
+    need(builder.get("horizon_periods") == horizon, "TARGET_BUILDER_HORIZON")
+    target = target or builder.get("target")
+    realised = realised or builder.get("realised")
+    price = builder.get("price") or manifest["columns"]["price"]
+    date_column = manifest["columns"]["date"]
+    entity = manifest["columns"]["entity"]
+    need(isinstance(target, str) and target.strip()
+         and isinstance(realised, str) and realised.strip(), "TARGET_BUILDER_FIELDS")
+    panel = manifest_path.parent / manifest["panel"]
+    with panel.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        header = reader.fieldnames or []
+        rows = [dict(row) for row in reader]
+    need(target in header and realised in header and price in header,
+         "TARGET_COLUMNS")
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row[entity], []).append(row)
+    checked = 0
+    for entity_rows in grouped.values():
+        entity_rows.sort(key=lambda item: item[date_column])
+        for index, row in enumerate(entity_rows):
+            future = index + 1 + horizon
+            stored = str(row.get(target) or "").strip()
+            stored_date = str(row.get(realised) or "").strip()
+            if future >= len(entity_rows):
+                need(stored == "" and stored_date == "", "TARGET_EMPTY_MISMATCH")
+                continue
+            base_price = _float(entity_rows[index + 1].get(price), "TARGET_BASE_PRICE")
+            future_price = _float(entity_rows[future].get(price), "TARGET_FUTURE_PRICE")
+            need(base_price > 0 and future_price > 0, "TARGET_PRICE_NONPOSITIVE")
+            expected = future_price / base_price - 1.0
+            try:
+                actual = float(stored)
+            except ValueError as error:
+                raise LabError("TARGET_VALUE_NOT_NUMERIC") from error
+            need(abs(actual - expected) <= 1e-9, "TARGET_VALUE_MISMATCH")
+            need(stored_date == entity_rows[future][date_column], "TARGET_REALISED_MISMATCH")
+            checked += 1
+    return {"status": "VERIFIED", "builder": builder["name"],
+            "horizon_periods": horizon, "target": target,
+            "rows": len(rows), "target_rows": checked, "authorises": []}

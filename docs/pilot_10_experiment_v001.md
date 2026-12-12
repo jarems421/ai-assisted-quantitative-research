@@ -114,23 +114,27 @@ confirmation manifest is refused.
 
 An adaptive child may follow a failed parent only under a declared programme
 authority or with the exact child plan hash. The child changes one dimension and
-runs through the same conductor and ledger. All eight dimensions compile, but four
-need a verified child dataset that this protocol does not supply:
+runs through the same conductor and ledger. Seven dimensions execute on synthetic
+evidence: MODEL, COST, PORTFOLIO, POWER, MEASUREMENT, HORIZON and REPLICATION.
+POPULATION has compiler support only because the current engine emits no
+admissible parent class. Five sample-dependent dimensions need a verified child
+dataset that this protocol does not supply:
 
 | Dimension | Pilot evidence needed |
 | --- | --- |
 | `MODEL` | one declared model to another; parent model must equal `from` |
 | `COST` | one cost field, higher only; a cost child may not weaken the assumption |
 | `PORTFOLIO` | one declared portfolio field; `hold_mode: DRIFT` stays fixed |
-| `HORIZON` | a rebuilt target for the new horizon and regenerated folds; a field-only relabel is refused |
+| `HORIZON` | a target rebuilt by `lab_v1.dataset.build_forward_target`, a verified receipt, a sample that contains the parent range and extends past it, and a test window after the parent range; a field-only relabel or fake receipt is refused |
 | `POWER` | a verified larger sample and a declared power analysis |
 | `POPULATION` | a verified child dataset, declared filters and a materiality basis |
 | `MEASUREMENT` | a verified child dataset and a new source or join |
-| `REPLICATION` | a verified independent sample with zero observation overlap with the parent |
+| `REPLICATION` | a verified independent sample with zero observation overlap with the parent; the synthetic suite executes a disjoint date slice with new folds |
 
 No child may use the confirmation panel. `compile` refuses a child dataset that
-overlaps an unreleased confirmation exposure. A successful replication is not
-executed in this pilot because no genuinely independent sample is supplied.
+overlaps an unreleased confirmation exposure. The synthetic suite executes a
+replication on a disjoint date slice of the same panel; a real independent sample
+is still needed.
 
 ## 5. Acceptance of the pilot
 

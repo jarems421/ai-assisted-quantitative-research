@@ -13,21 +13,27 @@ approval.
 | --- | --- |
 | WP-1: canonical failure diagnosis | One taxonomy (`INTELLIGENCE_FAILURE_TAXONOMY_V003`) with ten classes. A contradicted sign is `DIRECTION_CONTRADICTED`; `MECHANISM_FALSIFIED` needs an explicit `falsifier_observed`. Memory, knowledge, Jev and consumers use the one mapping. |
 | WP-2: hypothesis-driven specs | `init` compiles direction, design, estimator, controls, time, entity, cluster, covariance, HAC, placebo, power, statement, falsifier, outcome and filters into validated stage specs. Incompatible designs are refused before a spec is written. |
-| WP-3: adaptive execution | All eight dimensions have a declared compiler path. MODEL, COST, PORTFOLIO, POWER and MEASUREMENT execute on synthetic parents; POPULATION, a longer HORIZON and a successful REPLICATION need a parent class, later observations or an independent sample that this repository does not produce. Sample-dependent children need a verified child dataset. No child acquires data. |
+| WP-3: adaptive execution | All eight dimensions have a compiler path. MODEL, COST, PORTFOLIO, POWER, MEASUREMENT, HORIZON and REPLICATION execute on synthetic evidence. HORIZON uses a verified forward-target rebuild and later folds; REPLICATION uses a disjoint date slice with new folds. POPULATION has no admissible parent class in the current engine. Sample-dependent children need a verified child dataset. No child acquires data. |
 | WP-4: owner workflow | `handoff-v2`, `campaign-from-handoff --programme-id/--programme-root`, `adaptive-compile` and `adaptive-execute` are one CLI path. The pilot protocol, Lab document, lifecycle document and README describe the current contracts. |
 
 ## Evidence status
 
 - Every test uses temporary directories and synthetic fixtures.
 - No live provider, paid source, licence, signature or human rating exists.
-- A successful `REPLICATION` child is not executed because no genuinely
-  independent sample is supplied.
-- A longer `HORIZON` child needs an owner-supplied target dataset built for
-  that horizon, a sample range that extends past the parent, and new folds. The
-  code refuses a field-only relabel and an earlier sample; it does not build the
-  target or verify the target column.
-- `POPULATION`, `POWER`, `MEASUREMENT` and `REPLICATION` refuse without a verified
-  child dataset. That refusal is the implemented boundary, not a missing test.
+- `REPLICATION` executes on a disjoint date slice of the same synthetic panel.
+  It is observation-disjoint, not a new data source or population; a real
+  independent sample is still needed.
+- `HORIZON` executes with a target rebuilt by
+  `lab_v1.dataset.build_forward_target`, a verified construction receipt, a
+  child sample that contains the parent range and extends past it, and a test
+  window that begins after the parent range. The builder assumes a next-decision
+  forward return on an adjusted price column; a real target contract is still
+  owner-supplied.
+- `POPULATION` has compiler and filter validation only. The current engine emits
+  no verified `ECONOMICALLY_IMMATERIAL` or `SOURCE_UNAVAILABLE` parent result.
+- `MEASUREMENT` executes on a direction-contradicted parent. A verified
+  measurement-error parent is not produced by the engine.
+- `POWER` refuses without a verified larger sample and a declared power analysis.
 
 ## Files
 

@@ -1,19 +1,20 @@
 # Capability matrix: eight adaptive dimensions
 
-**Status: IMPLEMENTED_TESTED on synthetic fixtures.** No dimension acquires data.
-A sample-dependent dimension executes only when the caller supplies a verified
-child dataset.
+**Status: IMPLEMENTED_TESTED on synthetic fixtures for seven dimensions.
+POPULATION has compiler support only because the engine emits no admissible
+parent class.** No dimension acquires data. A sample-dependent dimension
+executes only when the caller supplies a verified child dataset.
 
 | Dimension | Compiler | Executes on a synthetic child | Required evidence or precondition | Refusal boundary |
 | --- | --- | --- | --- | --- |
 | `MODEL` | `adaptive._apply_dimension` | Yes | parent model equals `from` | a different model is refused when `from` does not match |
 | `COST` | `adaptive._apply_dimension` | Yes | gross/net/turnover decomposition | only a higher cost; a weaker assumption is refused |
 | `PORTFOLIO` | `adaptive._apply_dimension` | Yes | declared field and value | `hold_mode: DRIFT` stays fixed; unknown field refused |
-| `HORIZON` | `adaptive._apply_dimension` | Compiler path only; not executed without a rebuilt target | `target_built: true`; a child sample that extends past the parent range; regenerated folds for a longer target; inference overlap/lag/block updated | field-only relabel of a precomputed target; earlier sample; missing or unchanged folds |
+| `HORIZON` | `adaptive._apply_dimension` | Yes, with a rebuilt target and later folds | `target_built` receipt naming the builder; a child sample that contains the parent range and extends past it; a test window that begins after the parent range; the stored target column must equal the recomputed forward return | field-only relabel; fake receipt; target value mismatch; earlier or disjoint sample; unchanged folds; a fold set with no test window after the parent range |
 | `POWER` | `adaptive._apply_dimension` | Yes, with a larger verified sample | more observations and `power_analysis.smallest_detectable_effect` | unchanged sample; missing power analysis |
 | `POPULATION` | `adaptive._apply_dimension` | Compiler path only; no admissible parent class is produced by the current synthetic engine | `materiality_basis`; Crucible filter objects; a verified child dataset | a broader population is refused for insufficient-evidence and model failures; missing dataset, basis or filter fields |
 | `MEASUREMENT` | `adaptive._apply_dimension` | Yes, with a direction-contradicted parent and a verified child dataset | `new_source_or_join: true`; declared predictor or outcome | stage error without a verified result is refused as operational; undeclared feature replacement without `replace: true` |
-| `REPLICATION` | `adaptive._apply_dimension` | Refused without an independent sample | a verified child dataset with zero observation overlap with the parent | a renamed or sliced parent; any overlap; confirmation exposure overlap |
+| `REPLICATION` | `adaptive._apply_dimension` | Yes, on a disjoint synthetic date slice with new folds | a verified child dataset with zero observation overlap with the parent; new folds | a renamed or sliced parent; any overlap; confirmation exposure overlap |
 
 ## Shared enforcement
 
