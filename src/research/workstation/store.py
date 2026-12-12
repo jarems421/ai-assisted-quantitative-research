@@ -929,6 +929,7 @@ class Store:
             experiments.append({
                 "id": row.get("id"), "family": row.get("family"),
                 "tier": row.get("review_tier"), "status": row.get("status"),
+                "stop_reason": row.get("stop_reason"),
                 "tags": row.get("tags") or [], "prior_failures": row.get("prior_failures"),
                 "candidate": bool(row.get("candidate")), "eligible": bool(row.get("eligible")),
                 "crucible": (stages_block.get("crucible") or {}).get("classification"),

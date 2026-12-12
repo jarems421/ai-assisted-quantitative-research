@@ -351,6 +351,91 @@ class CampaignTests(unittest.TestCase):
             {"fixture": "LICENSED", "adaptive": {"child_id": "C"}}))
         self.assertFalse(C._requires_full_pbo_family({"fixture": "SYNTHETIC"}))
 
+    def test_init_whetstone_enforces_pit_for_non_synthetic(self):
+        folds = [{"train_start": "2020-01-01", "train_end": "2020-12-31",
+                  "test_start": "2021-01-01", "test_end": "2021-12-31"}]
+        experiment = {"id": "A", "features": ["feature"], "target_horizon_days": 3}
+        retrospective = I._whetstone({"fixture": "RETROSPECTIVE", "question": "q"},
+                                      experiment, folds)
+        self.assertEqual(retrospective["fixture"], "RETROSPECTIVE")
+        self.assertEqual(retrospective["point_in_time"]["mode"], "ENFORCED")
+        self.assertEqual(retrospective["point_in_time"]["available_at"], "available_at")
+        synthetic = I._whetstone({"fixture": "SYNTHETIC", "question": "q"},
+                                  experiment, folds)
+        self.assertEqual(synthetic["point_in_time"]["mode"], "RETROSPECTIVE")
+        public = I._whetstone({"fixture": "PUBLIC", "question": "q"}, experiment, folds)
+        self.assertEqual(public["fixture"], "LIVE")
+        self.assertEqual(public["point_in_time"]["mode"], "ENFORCED")
+
+    def test_init_build_public_plan_checks_with_live_specs(self):
+        from tests import pit_fixtures_v002 as F
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "public"
+            manifest, manifest_path = F.build_panel(out, fixture="PUBLIC",
+                                                    source_kind="PUBLIC_MARKET",
+                                                    licence="PUBLIC_DOMAIN")
+            experiments = []
+            for index in range(10):
+                family = "FAM-A" if index < 5 else "FAM-B"
+                experiments.append({
+                    "id": f"E{index}", "hypothesis_id": f"H{index}", "family": family,
+                    "comparison_family": family, "features": ["x1"], "predictor": "x1",
+                    "signal": "x1", "model": {"primary": "RIDGE", "params": {"alpha": 1.0}},
+                    "baseline": "TRAIN_MEAN", "portfolio": {}, "costs": {},
+                    "review_tier": "STANDARD", "statement": "Test statement.",
+                    "falsifier": "Test falsifier.", "min_train_rows": 10,
+                    "min_test_rows": 2, "min_observations": 10,
+                    "min_entities": 2, "min_dates": 2})
+            from src.research.lab_v1 import programme as PR
+            (out / "init").mkdir()
+            PR.create(out / "init" / "programme", programme_id="PRG-PUBLIC",
+                      owner="TEST", question="Does the public scaffold check?",
+                      claim_grade="EXPLORATORY")
+            plan = {
+                "schema": I.PLAN_SCHEMA, "campaign_id": "PUBLIC-TEST",
+                "question": "Does the public scaffold check?", "fixture": "PUBLIC",
+                "dataset": {"manifest": "panel/out/manifest.json",
+                            "sha256": manifest["sha256"]},
+                "programme": {"root": "programme", "programme_id": "PRG-PUBLIC"},
+                "selection": {"policy": "FIXED"},
+                "folds": [
+                    {"train_start": "2021-01-04", "train_end": "2021-01-12",
+                     "test_start": "2021-01-13", "test_end": "2021-01-15"},
+                    {"train_start": "2021-01-04", "train_end": "2021-01-15",
+                     "test_start": "2021-01-18", "test_end": "2021-01-20"}],
+                "experiments": experiments, "rules": {"minimum_pbo_group": 5},
+            }
+            plan_path = out / "plan.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            built = I.build(plan_path, out / "init")
+            self.assertEqual(built["status"], "BUILT")
+            campaign = json.loads((out / "init" / "campaign.json").read_text(encoding="utf-8"))
+            self.assertEqual(campaign["fixture"], "PUBLIC")
+            for path in (out / "init" / "specs").glob("whetstone_*.json"):
+                spec = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(spec["fixture"], "LIVE")
+                self.assertEqual(spec["point_in_time"]["mode"], "ENFORCED")
+                self.assertEqual(spec["point_in_time"]["available_at"], "available_at")
+
+    def test_init_maps_public_and_licensed_plans_to_live_stage_specs(self):
+        self.assertEqual(I._stage_fixture({"fixture": "PUBLIC"}), "LIVE")
+        self.assertEqual(I._stage_profile({"fixture": "PUBLIC"})["point_in_time"],
+                         "ENFORCED")
+        self.assertEqual(I._stage_fixture({"fixture": "LICENSED"}), "LIVE")
+        self.assertEqual(I._stage_fixture({"fixture": "RETROSPECTIVE"}), "RETROSPECTIVE")
+        self.assertEqual(I._stage_fixture({"fixture": "SYNTHETIC"}), "SYNTHETIC")
+
+    def test_whetstone_unresolved_stop_is_not_collapsed_to_skill_failure(self):
+        self.assertEqual(C.stage_stop("whetstone", "UNRESOLVED_HIGH_PERSISTENCE"),
+                         "UNRESOLVED_HIGH_PERSISTENCE")
+        self.assertEqual(C.stage_stop("whetstone", "UNRESOLVED_INSUFFICIENT_PERIODS"),
+                         "UNRESOLVED_INSUFFICIENT_PERIODS")
+        self.assertEqual(C.stage_stop("whetstone", "NO_INCREMENTAL_SKILL"),
+                         "NO_INCREMENTAL_SKILL")
+        self.assertEqual(C.stage_stop("whetstone", None), "UNKNOWN")
+        self.assertEqual(C.stage_stop("whetstone", ""), "UNKNOWN")
+        self.assertIsNone(C.stage_stop("whetstone", "INCREMENTAL_SKILL_SUPPORTED"))
+
     def test_init_defaults_follow_the_same_pbo_floor(self):
         licensed = I._rules({"fixture": "LICENSED", "experiments": [{"id": "A"}]})
         synthetic = I._rules({"fixture": "SYNTHETIC", "experiments": [{"id": "A"}]})
@@ -377,6 +462,34 @@ class CampaignTests(unittest.TestCase):
             bad.write_text(json.dumps(value), encoding="utf-8")
             with self.assertRaisesRegex(LabError, "EXPERIMENT_DUPLICATE"):
                 C.check(bad)
+
+    def test_unresolved_whetstone_stop_survives_campaign_and_memory(self):
+        real = C._run_stage
+        for label in ("UNRESOLVED_HIGH_PERSISTENCE", "UNRESOLVED_INSUFFICIENT_PERIODS"):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as tmp:
+                out = Path(tmp) / "demo"
+
+                def forced(stage, spec_path, work, owner):
+                    frozen, result = real(stage, spec_path, work, owner)
+                    if stage == "whetstone" and "EXP-C" in str(spec_path):
+                        result = dict(result)
+                        result["classification"] = label
+                        body = {key: value for key, value in result.items()
+                                if key not in {"result_sha256", "derived_at_utc"}}
+                        result["result_sha256"] = C.digest(body)
+                        (work / "result.json").write_text(
+                            json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                    return frozen, result
+
+                with mock.patch.object(C, "_run_stage", side_effect=forced):
+                    demo(out)
+                summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
+                failed = next(row for row in summary["experiments"] if row["id"] == "EXP-C")
+                self.assertEqual(failed["stop_reason"], label)
+                self.assertEqual(failed["whetstone"]["classification"], label)
+                self.assertEqual(C.status(out / "run")["status"], "VERIFIED")
+                records = M.load(out / "run")
+                self.assertTrue(any(row["classification"] == label for row in records))
 
     def test_demo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:

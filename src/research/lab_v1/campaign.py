@@ -136,8 +136,12 @@ def _validate(manifest, base):
                                         and all(c in "0123456789abcdef" for c in handoff_digest)),
              "HANDOFF_SHA256")
     _text(manifest.get("question"), "QUESTION")
-    need(manifest.get("fixture") in ({"SYNTHETIC", "RETROSPECTIVE", "PUBLIC", "LICENSED"}
-                                     if v3 else {"SYNTHETIC", "RETROSPECTIVE"}), "FIXTURE")
+    # V002 is also the scaffold's real-data schema. Its fixture label is the
+    # source class; the stage specs carry LIVE and the Whetstone clock is
+    # ENFORCED. Restricting V002 to synthetic/retrospective made a PUBLIC or
+    # LICENSED init plan impossible to check.
+    need(manifest.get("fixture") in {"SYNTHETIC", "RETROSPECTIVE", "PUBLIC", "LICENSED"},
+         "FIXTURE")
     dataset = manifest.get("dataset")
     need(isinstance(dataset, dict), "DATASET")
     # A dataset may be declared outside the campaign directory. It is an input
@@ -599,6 +603,19 @@ def _resolved_spec(source, panel, out):
 def _write_spec(path, spec):
     raw = (json.dumps(spec, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
     write_once(path, raw)
+
+
+def stage_stop(stage, classification):
+    """The one rule for a stage's stop label.
+
+    A missing classification is not a pass. It becomes ``UNKNOWN`` so the
+    experiment stops instead of proceeding to the next stage unclassified.
+    """
+    need(stage in STAGE_SUCCESS, f"STAGE_STOP_STAGE:{stage}")
+    if not isinstance(classification, str) or not classification.strip():
+        return "UNKNOWN"
+    classification = classification.strip()
+    return None if classification == STAGE_SUCCESS[stage] else classification
 
 
 def _outcome(stage, classification):
@@ -1229,8 +1246,12 @@ def _rederive_status(out, summary, plan, counted):
                 need(record["whetstone"].get("folds")
                      == (whetstone.get("analysis") or {}).get("folds", []),
                      "SUMMARY_OUTCOME_CHANGED")
-                if whetstone.get("classification") != STAGE_SUCCESS["whetstone"]:
-                    need(stop == "NO_INCREMENTAL_SKILL", "SUMMARY_OUTCOME_CHANGED")
+                expected_stop = stage_stop("whetstone", whetstone.get("classification"))
+                if expected_stop is not None:
+                    # Preserve the classifier's own label. Collapsing an
+                    # unresolved period or persistence result into a skill
+                    # failure would change the scientific diagnosis.
+                    need(stop == expected_stop, "SUMMARY_OUTCOME_CHANGED")
         if "tuning" in stages:
             need(stages["tuning"].get("status") == "ERROR", "SUMMARY_OUTCOME_CHANGED")
             need(stop == "TUNING_ERROR", "SUMMARY_OUTCOME_CHANGED")

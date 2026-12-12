@@ -211,7 +211,7 @@ def diagnose(record, *, probe=None, eligibility=None, design=None, quality=None)
         T.MEASUREMENT_FAILURE, measurement_failed,
         "; ".join(reasons) if reasons else "the measurement checks did not fail"))
     insufficient = classification in ("NOT_SUPPORTED", "UNRESOLVED_INSUFFICIENT_PERIODS",
-                                       "REJECTED") or (
+                                       "UNRESOLVED_HIGH_PERSISTENCE", "REJECTED") or (
         power is not None and power["adequate"] is False)
     if classification == "NOT_SUPPORTED":
         insufficient = True

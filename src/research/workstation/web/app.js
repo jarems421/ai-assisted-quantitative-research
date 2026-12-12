@@ -945,10 +945,14 @@
 
   function resultsHTML(detail) {
     const rows = detail.experiments || [];
+    const unresolvedLabel = (code) => code === 'UNRESOLVED_INSUFFICIENT_PERIODS'
+      ? 'UNRESOLVED PERIODS' : code === 'UNRESOLVED_HIGH_PERSISTENCE'
+        ? 'UNRESOLVED PERSISTENCE' : 'UNRESOLVED';
     const stageCell = (code) => {
       if (!code) return '<span class="mini idle">—</span>';
       const failure = /^(NO_|NOT_|UNSUPPORTED|UNINFORMATIVE|REJECT|INVALID|FAIL|ERROR)/i.test(code);
       if (SUCCESS.has(code)) return `<span class="mini good" title="${esc(code)}">PASS</span>`;
+      if (/^UNRESOLVED/i.test(code)) return `<span class="mini idle" title="${esc(code)}">${unresolvedLabel(code)}</span>`;
       if (failure) return `<span class="mini bad" title="${esc(code)}">FAIL</span>`;
       return `<span class="mini idle" title="${esc(code)}">RECORDED</span>`;
     };
@@ -969,7 +973,7 @@
           <tbody>${rows.map((row) => `<tr class="clickable" data-experiment="${esc(row.id)}" tabindex="0">
             <td class="eid">${esc(row.id)}</td><td>${esc(row.family || '—')}</td><td>${esc(row.tier || row.review_tier || '—')}</td>
             <td>${stageCell(row.crucible)}</td><td>${stageCell(row.whetstone)}</td><td>${stageCell(row.temper)}</td>
-            <td>${row.id === winner ? '<span class="mini good">SELECTED</span>' : row.eligible ? '<span class="mini good">ELIGIBLE</span>' : row.candidate ? '<span class="mini idle">CANDIDATE</span>' : '<span class="mini idle">—</span>'}</td>
+            <td>${row.id === winner ? '<span class="mini good">SELECTED</span>' : row.eligible ? '<span class="mini good">ELIGIBLE</span>' : row.candidate ? '<span class="mini idle">CANDIDATE</span>' : row.stop_reason && /^UNRESOLVED/i.test(row.stop_reason) ? `<span class="mini idle" title="${esc(row.stop_reason)}">${unresolvedLabel(row.stop_reason)}</span>` : '<span class="mini idle">—</span>'}</td>
           </tr>`).join('')}</tbody>
         </table></div>
       </div>

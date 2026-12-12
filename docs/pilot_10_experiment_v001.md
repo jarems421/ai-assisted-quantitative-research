@@ -124,7 +124,10 @@ The plan's `programme.root` is resolved relative to the `--out` folder, not the
 plan folder. For the layout above, declare `"root": "../programme"`.
 
 `init` writes the three stage specs, the rules copy and a programme-bound campaign,
-then calls `check`. A refused plan writes no campaign manifest. `run` is create-once.
+then calls `check`. For this non-synthetic pilot, the generated Whetstone V002
+spec uses `point_in_time.mode = ENFORCED` and requires an `available_at` column;
+a panel without usable availability evidence is refused at the stage. A refused
+plan writes no campaign manifest. `run` is create-once.
 `programme.resume_run` re-verifies the plan, every result hash and the ledger; it
 never repeats a verified investigation. A changed dataset, spec, handoff or
 confirmation manifest is refused.

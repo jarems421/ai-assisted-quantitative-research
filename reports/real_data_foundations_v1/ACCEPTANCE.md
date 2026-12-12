@@ -206,6 +206,21 @@ unknown spend is shown as `COST UNKNOWN`, not `$0.0000`. The build's own
 It records reuse and makes it visible; it does not make a reused history fresh.
 Multiple AI contexts are not independent human reviewers.
 
+### 1.11 Astra's architecture and diagnostic references
+
+Astra's second empirical package is on `research/empirical-programme` at
+`8305371`: `docs/empirical/architecture.md`, `diagnostics.md` and
+`architecture_trials.md`. Those documents remain the reference for future
+evidence-driven architecture decisions. This branch does not copy, rewrite or
+implement the proposed alternatives, and it does not redesign the pipeline.
+
+Two verified implementation issues were corrected:
+
+| Issue | Correction |
+| --- | --- |
+| The driver collapsed every completed Whetstone non-success into `NO_INCREMENTAL_SKILL`, including unresolved periods and excessive persistence. | The driver now records the classifier's own label as the stop reason. Campaign status re-derives that exact label through one shared `stage_stop` rule, and a missing label fails closed to `UNKNOWN`. The taxonomy and diagnosis map `UNRESOLVED_HIGH_PERSISTENCE` to insufficient statistical evidence, not model failure. Forge Hall shows `UNRESOLVED PERIODS` and `UNRESOLVED PERSISTENCE` separately, not a generic `FAIL`. Memory and adaptation read the preserved classification. An end-to-end synthetic campaign test forces both unresolved labels through driver, summary, status and memory. |
+| The `init` scaffold wrote retrospective Whetstone timing for every plan, while V002 requires enforced point-in-time timing for non-synthetic work. | Non-synthetic plans now get `point_in_time.mode = ENFORCED` and the `available_at` column from one stage-profile mapping. Synthetic plans keep the retrospective default. `PUBLIC` and `LICENSED` plans map to the stage contracts' `LIVE` fixture while the campaign keeps the source class. V002 now accepts those source classes; previously it refused them before the scaffold could check. A PUBLIC init plan is tested through `init.build` and `campaign.check`. A panel without usable availability evidence is refused at the stage, not relabelled. |
+
 ## 2. Existing functionality reused
 
 | Existing component | Use |
@@ -367,7 +382,7 @@ python -m unittest tests.test_sources_acquire_v1 tests.test_ingest_v1 \
   tests.test_intelligence_v1 tests.test_evaluation_v2 tests.test_rating_cli_v1 \
   tests.test_evidence_v1 tests.test_exposure_v1 tests.test_pit_eligibility_v1 \
   tests.test_adaptive_v1
-  -> 265 tests OK
+  -> 270 tests OK
 
 python -m src.research.offline_checks \
   --modules tests/test_sources_acquire_v1.py,tests/test_ingest_v1.py,\
@@ -386,7 +401,7 @@ python -m src.research.offline_checks --inventory
 
 The earlier data-foundation run (before Astra's corrections) recorded 84 tests
 in the five reviewed suites, 128 in the wider PIT/adaptive group and 117 in the
-PIT/adaptive/Lab group. Those numbers are superseded by the 265-test run above,
+PIT/adaptive/Lab group. Those numbers are superseded by the 270-test run above,
 not silently reused.
 
 The full `python -m src.research.offline_checks` (all additional modules) was
@@ -455,6 +470,11 @@ determinism, not provider-schema correctness or a licence.
 - The 5+5 family floor is a design constraint, not a power calculation. Ten
   experiments cannot support a strong familywise claim; the pilot remains
   exploratory.
+- Astra's architectural alternatives are references for future controlled
+  comparisons, not implemented routes. No component was replaced or duplicated.
+- The `init` scaffold now requires an `available_at` column for non-synthetic
+  Whetstone V002 runs. A real panel without that column is refused; the scaffold
+  does not infer availability from a date or a vendor label.
 - No execution, order, capital or market route was added.
 
 ## 9. Exact steps to begin the first genuine campaign

@@ -262,6 +262,34 @@ def validate_plan(value):
     return value
 
 
+STAGE_PROFILE = {
+    "SYNTHETIC": {"fixture": "SYNTHETIC", "point_in_time": "RETROSPECTIVE",
+                  "available_at": None},
+    "RETROSPECTIVE": {"fixture": "RETROSPECTIVE", "point_in_time": "ENFORCED",
+                      "available_at": "available_at"},
+    "PUBLIC": {"fixture": "LIVE", "point_in_time": "ENFORCED",
+               "available_at": "available_at"},
+    "LICENSED": {"fixture": "LIVE", "point_in_time": "ENFORCED",
+                 "available_at": "available_at"},
+}
+
+
+def _stage_profile(plan):
+    """One mapping from the plan's data class to stage fixture and clock.
+
+    The plan distinguishes a public or licensed source from a retrospective
+    extract. The stage contracts call every non-synthetic real panel ``LIVE``.
+    Keeping the plan label on the campaign and the stage label on the spec
+    avoids a false synthetic label without losing the source distinction.
+    """
+    need(plan.get("fixture") in STAGE_PROFILE, "INIT_STAGE_FIXTURE")
+    return dict(STAGE_PROFILE[plan["fixture"]])
+
+
+def _stage_fixture(plan):
+    return _stage_profile(plan)["fixture"]
+
+
 def _crucible(plan, experiment, folds):
     direction = experiment.get("direction", "POSITIVE")
     estimator = experiment.get("estimator", "OLS")
@@ -294,7 +322,7 @@ def _crucible(plan, experiment, folds):
     return {
         "schema": "CRUCIBLE_INVESTIGATION_SPEC_V001",
         "investigation_id": f"INV-{experiment['id']}",
-        "fixture": plan["fixture"],
+        "fixture": _stage_fixture(plan),
         "question": f"{plan['question']} [{experiment['id']}]",
         "mode": "EXPLORATORY",
         "design": design,
@@ -329,10 +357,11 @@ def _whetstone(plan, experiment, folds):
     embargo = experiment.get("embargo_periods", experiment.get("embargo_days", 0))
     # V002 is the default for current research: the target clock is explicit,
     # the dependent-data inference is EWC, and a baseline suite is required.
+    profile = _stage_profile(plan)
     return {
         "schema": "WHETSTONE_EVALUATION_SPEC_V002",
         "evaluation_id": f"WHT-{experiment['id']}",
-        "fixture": plan["fixture"],
+        "fixture": profile["fixture"],
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
         "variables": {"time": experiment.get("time", "date"),
@@ -352,7 +381,11 @@ def _whetstone(plan, experiment, folds):
                     "minimum_skill": 0.0001,
                     "baselines": ["TRAIN_MEAN", "PERSISTENCE"],
                     "ic_inference": {"method": "EWC", "overlap": max(1, horizon)}},
-        "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
+        # A non-synthetic Whetstone V002 evaluation must enforce the feature
+        # availability clock. The scaffold cannot invent that evidence, so it
+        # names the required column and lets the run refuse a panel without it.
+        "point_in_time": {"mode": profile["point_in_time"],
+                          "available_at": profile["available_at"],
                           "decision_clock": "ROW_CLOSE", "decision_time": None},
         "portfolio": {"holding_periods": horizon},
         "notes": NOTE,
@@ -363,7 +396,7 @@ def _temper(plan, experiment):
     return {
         "schema": "TEMPER_BACKTEST_SPEC_V001",
         "backtest_id": f"TMP-{experiment['id']}",
-        "fixture": plan["fixture"],
+        "fixture": _stage_fixture(plan),
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
         "variables": {"date": experiment.get("time", "date"),

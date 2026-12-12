@@ -561,8 +561,7 @@ def run(manifest_path, out, owner, confirm):
                         "metrics": result.get("analysis", {}).get("metrics"),
                         "folds": result.get("analysis", {}).get("folds", [])}
                     whetstone_result = result
-                    if classification != C.STAGE_SUCCESS["whetstone"]:
-                        stop = "NO_INCREMENTAL_SKILL"
+                    stop = C.stage_stop("whetstone", classification)
 
         if stop is None:
             base_pass, runs, temper_stop = _temper_block(

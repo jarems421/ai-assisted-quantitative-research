@@ -76,7 +76,7 @@ The plan also binds the frozen confirmation procedure and the confirmation manif
 
 See `config/lab_campaign_template.json`. The stage specs are ordinary `CRUCIBLE_INVESTIGATION_SPEC_V001`, `WHETSTONE_EVALUATION_SPEC_V001` and `TEMPER_BACKTEST_SPEC_V001`. The campaign replaces their dataset path and hash with the verified panel, so the same spec cannot silently point at another dataset.
 
-The campaign runs each experiment in Crucible → Whetstone → Temper order. A failed association or a failed incremental-skill test stops that experiment. Every executed stage is appended to the ledger; a refused stage is appended as `ERROR`, not dropped.
+The campaign runs each experiment in Crucible → Whetstone → Temper order. A failed association or a non-success Whetstone result stops that experiment with the classifier's own label. `NO_INCREMENTAL_SKILL`, `UNRESOLVED_INSUFFICIENT_PERIODS` and `UNRESOLVED_HIGH_PERSISTENCE` stay distinct; an unresolved test is not reported as a failed model. Every executed stage is appended to the ledger; a refused stage is appended as `ERROR`, not dropped.
 
 The plan uses the declared relative paths, the dataset hash, the spec hashes and the confirmation hash and range. It does not use a machine-local absolute path, so the same tree in another checkout gives the same `plan_sha256`.
 
@@ -208,6 +208,15 @@ needs classical or robust covariance, `LOGIT` refuses clustered covariance, and
 `HAC` needs time and a positive lag count. The declared `falsifier` and outcome
 enter Crucible and Whetstone, so a result is tested against the statement that
 was made before the run.
+
+For a non-synthetic plan, the generated Whetstone V002 spec uses
+`point_in_time.mode = ENFORCED` and names the `available_at` column. A synthetic
+plan keeps the retrospective default. `PUBLIC` and `LICENSED` plans keep that
+source class on the campaign but map to the stage contracts' `LIVE` fixture.
+Campaign V002 accepts those source classes; a `PUBLIC` scaffold is checked
+together with its `LIVE`, `ENFORCED` specs. The scaffold does not invent
+availability evidence: a panel without a usable `available_at` column is refused
+at the stage, not relabelled as point-in-time.
 
 A failed parent may propose one adaptive child. The child changes exactly one
 dimension and always runs through the same conductor and ledger. All eight

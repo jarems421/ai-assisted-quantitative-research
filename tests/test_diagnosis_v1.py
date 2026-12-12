@@ -102,6 +102,10 @@ class DiagnosisTests(unittest.TestCase):
                                "classification": "NO_INCREMENTAL_SKILL"})
         self.assertEqual(value["primary"], T.MODEL_FAILURE)
         self.assertEqual(value["recorded_label"], T.MODEL_FAILURE)
+        persistent = DIAG.diagnose({"stage": "WHETSTONE", "status": "COMPLETE",
+                                    "classification": "UNRESOLVED_HIGH_PERSISTENCE"})
+        self.assertEqual(persistent["primary"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
+        self.assertEqual(persistent["recorded_label"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
 
     def test_verify_refuses_manufactured_falsification(self):
         value = DIAG.diagnose(record("CONTRADICTED", falsifier=True),
