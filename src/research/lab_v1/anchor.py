@@ -19,8 +19,7 @@ key file is a 32-byte seed; the public key is derived from it. The trust file
 maps the SHA-256 fingerprint of the public key to an owner name. It proves
 possession of the private seed, not human identity. The key and the trust file
 must live outside the run root, and optionally outside a caller-declared
-checkout root. A pure-Python implementation in ``ed25519.py`` keeps the
-repository dependency-free.
+checkout root. The Ed25519 adapter delegates signing to cryptography.
 
 This module writes no scientific record and grants nothing. Every anchor keeps
 ``authorises: []``.

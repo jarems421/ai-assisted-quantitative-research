@@ -1,4 +1,5 @@
 # Existing runtime versions; no SDK extras or SEC developer environment.
+cryptography==51.0.1
 numpy==2.2.6
 scipy==1.15.3
 statsmodels==0.14.6
