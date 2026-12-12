@@ -267,6 +267,11 @@ def main(argv=None):
     for item in results:
         print(f"shard {item['shard']}: {len(item['modules'])} modules, exit {item['exit']}, "
               f"{item['seconds']}s, {item['summary']}", flush=True)
+        summary = item.get("summary") or {}
+        if (summary.get("failures") or summary.get("errors")
+                or summary.get("forbidden_operations")):
+            print(f"--- log {item['log']} ---", flush=True)
+            print(Path(item["log"]).read_text(encoding="utf-8", errors="replace"), flush=True)
     value = {"runner": RUNNER, "modules": len(modules), "shards": len(results),
              "jobs": args.jobs, "wall_seconds": wall,
              "summed_shard_seconds": round(sum(item["seconds"] for item in results), 3),
