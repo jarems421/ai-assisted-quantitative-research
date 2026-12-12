@@ -24,13 +24,14 @@ def experiment(ident="E1", hypothesis_id="H1"):
     }
 
 
-def result(stage, classification, *, result_sha=RESULT):
+def result(stage, classification, *, result_sha=RESULT, falsifier_observed=False):
     mapping = {"CRUCIBLE": ("CRUCIBLE_INVESTIGATION_RESULT_V001", "investigation_id"),
                "WHETSTONE": ("WHETSTONE_EVALUATION_RESULT_V001", "evaluation_id"),
                "TEMPER": ("TEMPER_BACKTEST_RESULT_V001", "backtest_id")}
     schema, key = mapping[stage]
     return {key: "INV-1", "schema": schema, "classification": classification,
             "result_sha256": result_sha, "dataset": {"sha256": DATASET},
+            "falsifier_observed": falsifier_observed,
             "sample": {"rows_used": 120, "periods": 12}}
 
 
@@ -64,17 +65,19 @@ class OutcomeTests(unittest.TestCase):
         self.assertEqual(brief["prior_failures"], [])
 
     def test_contradicted_with_a_falsifier_closes_the_mechanism(self):
-        record = typed("CRUCIBLE", "CONTRADICTED")
+        record = M.memory_record(context(), experiment(), "CRUCIBLE",
+                                 result("CRUCIBLE", "CONTRADICTED", falsifier_observed=True))
         self.assertEqual(record["outcome_class"], "CONTRADICTED")
         self.assertEqual(record["failure_class"], "MECHANISM_FALSIFIED")
+        self.assertTrue(record["falsifier_observed"])
         brief = K.Index([record]).brief({"fingerprint": record["fingerprint"]}, budget=5)
         self.assertEqual(len(brief["closed_mechanisms"]), 1)
         self.assertEqual(brief["prior_failures"], [])
 
     def test_contradicted_without_a_falsifier_is_not_closed(self):
         record = typed("CRUCIBLE", "CONTRADICTED")
-        record["failure_class"] = "INSUFFICIENT_STATISTICAL_EVIDENCE"
-        record = M.seal(record)
+        self.assertEqual(record["failure_class"], "DIRECTION_CONTRADICTED")
+        self.assertFalse(record["falsifier_observed"])
         brief = K.Index([record]).brief({"fingerprint": record["fingerprint"]}, budget=5)
         self.assertEqual(brief["closed_mechanisms"], [])
         self.assertEqual(len(brief["prior_failures"]), 1)

@@ -912,6 +912,8 @@ class ProviderSet:
         return {"schema": CALL_SCHEMA, "programme_id": self.routing["programme_id"],
                 "routing_sha256": self.routing["routing_sha256"],
                 **self._usage,
+                "estimated_tokens": sum(row["input_tokens"] + row["output_tokens"]
+                                        for row in self.records),
                 "ok": sum(1 for row in self.records if row["status"] == "OK"),
                 "failed": sum(1 for row in self.records if row["status"] == "FAILED"),
                 "ledger": self._ledger.totals(), "authorises": []}

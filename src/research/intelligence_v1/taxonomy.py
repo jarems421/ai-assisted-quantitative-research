@@ -16,13 +16,14 @@ from __future__ import annotations
 
 from . import need
 
-VERSION = "INTELLIGENCE_FAILURE_TAXONOMY_V002"
+VERSION = "INTELLIGENCE_FAILURE_TAXONOMY_V003"
 # V002 is additive: every V001 stage and classification keeps its label and a
 # BATTLE row is added, so a prospective record can be classified without a
 # Battle-specific branch in the intelligence layer. A prospective miss is
 # informational, never a mechanism falsification.
 
 MECHANISM_FALSIFIED = "MECHANISM_FALSIFIED"
+DIRECTION_CONTRADICTED = "DIRECTION_CONTRADICTED"
 INSUFFICIENT_STATISTICAL_EVIDENCE = "INSUFFICIENT_STATISTICAL_EVIDENCE"
 MEASUREMENT_FAILURE = "MEASUREMENT_FAILURE"
 SOURCE_UNAVAILABLE = "SOURCE_UNAVAILABLE"
@@ -35,6 +36,7 @@ NO_FAILURE_RECORDED = "NO_FAILURE_RECORDED"
 
 FAILURE_CLASSES = (
     MECHANISM_FALSIFIED,
+    DIRECTION_CONTRADICTED,
     INSUFFICIENT_STATISTICAL_EVIDENCE,
     MEASUREMENT_FAILURE,
     SOURCE_UNAVAILABLE,
@@ -157,9 +159,24 @@ def classify(stage, classification, *, reason=None, falsifier_observed=False):
     if classification in _UNMAPPED_CLASSES:
         return _row(stage, classification, reason_class or OPERATIONAL_FAILURE,
                     "Recorded status is operational, not scientific.", falsifier_observed)
+    # Two explicit error classifications are scientific, not operational: a
+    # measurement failure or an unavailable source has a named cause and can
+    # propose a child. The stage tables do not need a row for each stage.
+    if classification in {"MEASUREMENT_ERROR", "SOURCE_UNAVAILABLE"}:
+        primary = (MEASUREMENT_FAILURE if classification == "MEASUREMENT_ERROR"
+                   else SOURCE_UNAVAILABLE)
+        return _row(stage, classification, primary, _EXPLANATIONS[primary],
+                    falsifier_observed)
     if classification not in table:
         raise ValueError(f"TAXONOMY_CLASSIFICATION_UNMAPPED:{stage}:{classification}")
     primary = table[classification]
+    # A contradicted sign is not a closed mechanism. The primary label must
+    # carry that distinction itself; a reader that looks only at `primary`
+    # must not be able to close the mechanism. The boolean remains in the
+    # record for compatibility and for the stronger claim.
+    if (stage == "CRUCIBLE" and classification == "CONTRADICTED"
+            and falsifier_observed is not True):
+        primary = DIRECTION_CONTRADICTED
     if primary is None:
         return _row(stage, classification, NO_FAILURE_RECORDED,
                     "Recorded outcome met its declared rule.", falsifier_observed)
@@ -171,7 +188,8 @@ def classify(stage, classification, *, reason=None, falsifier_observed=False):
 
 
 _EXPLANATIONS = {
-    MECHANISM_FALSIFIED: "The frozen test contradicted the declared direction. Confounding, measurement and sample limits remain.",
+    MECHANISM_FALSIFIED: "The frozen test contradicted the declared direction and recorded a declared falsifier. Confounding, measurement and sample limits remain.",
+    DIRECTION_CONTRADICTED: "The estimate had the opposite sign. This is evidence against the declared direction, not proof that the mechanism is false.",
     INSUFFICIENT_STATISTICAL_EVIDENCE: "The test did not show the declared effect. This is not a demonstration that the mechanism is false.",
     MEASUREMENT_FAILURE: "The predictor, outcome or join did not measure the claimed object.",
     SOURCE_UNAVAILABLE: "A required source or record was not available under the declared scope.",
@@ -188,7 +206,7 @@ def _row(stage, classification, primary, explanation, falsifier_observed=False):
         MECHANISM_FALSIFIED: "MECHANISM_CONTRADICTED_BY_THIS_TEST",
         NO_FAILURE_RECORDED: "MECHANISM_NOT_CONTRADICTED",
     }.get(primary, "MECHANISM_NOT_TESTED")
-    contradicted = primary == MECHANISM_FALSIFIED
+    contradicted = primary in {MECHANISM_FALSIFIED, DIRECTION_CONTRADICTED}
     return {"schema": VERSION, "stage": stage, "classification": classification,
             "primary": primary, "failure_classes": [] if primary == NO_FAILURE_RECORDED else [primary],
             "mechanism_status": mechanism_status, "explanation": explanation,
@@ -223,7 +241,11 @@ def reconsideration_conditions(label, record=None):
     need(isinstance(label, dict) and "primary" in label, "TAXONOMY_LABEL")
     record = record or {}
     out = []
-    if label["primary"] == INSUFFICIENT_STATISTICAL_EVIDENCE:
+    if label["primary"] == DIRECTION_CONTRADICTED:
+        out.append("An independent sample that repeats the declared test with the same measurement.")
+        out.append("A documented measurement or design change that can explain the reversed sign.")
+        out.append("A new declared horizon only when a target built for that horizon exists.")
+    elif label["primary"] == INSUFFICIENT_STATISTICAL_EVIDENCE:
         periods = record.get("periods")
         out.append("A longer sample or higher declared power: "
                    + (f"more than {periods} periods." if isinstance(periods, int) else "state the new expected N before the run."))

@@ -155,9 +155,9 @@ class AdaptiveTests(unittest.TestCase):
     def test_unimplemented_dimension_is_refused(self):
         with self.assertRaisesRegex(LabError, "ADAPTIVE_DIMENSION_UNSUPPORTED"):
             AD.compile(self.programme, "ADP-PARENT", "EXP-C", child_id="CH-4",
-                       dimension="COST",
-                       change={"field": "commission_bps", "from": 0.5, "to": 2.0},
-                       justification="A cost change has no executable compiler in V1.")
+                       dimension="UNKNOWN",
+                       change={"from": 1, "to": 2},
+                       justification="No such dimension has an executable compiler.")
 
 
 if __name__ == "__main__":

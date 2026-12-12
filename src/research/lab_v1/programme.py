@@ -152,7 +152,7 @@ def create(root, *, programme_id, owner, question, claim_grade, datasets=(),
     if adaptation_authority is not None:
         need(isinstance(adaptation_authority, dict), "PROGRAMME_ADAPTATION_AUTHORITY")
         need(set(adaptation_authority) <= {"kind", "dimensions", "max_children",
-                                           "max_stage_runs"},
+                                           "max_stage_runs", "max_cost_descendants"},
              "PROGRAMME_ADAPTATION_FIELDS")
         need(adaptation_authority.get("kind") == "BOUNDED_EXPLORATORY",
              "PROGRAMME_ADAPTATION_KIND")
@@ -163,8 +163,13 @@ def create(root, *, programme_id, owner, question, claim_grade, datasets=(),
              "PROGRAMME_ADAPTATION_RUNS")
         dimensions = adaptation_authority.get("dimensions")
         need(isinstance(dimensions, list) and dimensions
-             and all(item in {"MEASUREMENT", "MODEL", "COST"} for item in dimensions),
+             and all(item in {"MEASUREMENT", "MODEL", "COST", "HORIZON", "PORTFOLIO",
+                              "POWER", "POPULATION", "REPLICATION"} for item in dimensions),
              "PROGRAMME_ADAPTATION_DIMENSIONS")
+        if "max_cost_descendants" in adaptation_authority:
+            need(type(adaptation_authority["max_cost_descendants"]) is int
+                 and 0 <= adaptation_authority["max_cost_descendants"] <= 5,
+                 "PROGRAMME_ADAPTATION_COST_DESCENDANTS")
         adaptation_authority = {**adaptation_authority, "dimensions": list(dimensions)}
     value = {"schema": SCHEMA, "programme_id": programme_id, "owner": owner.strip(),
              "created_at": _now(), "question": question.strip(), "claim_grade": claim_grade,

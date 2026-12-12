@@ -114,7 +114,8 @@ def derive(record):
     if isinstance(recorded_class, str) and recorded_class.upper() not in T.FAILURE_CLASSES:
         recorded_class = None
     try:
-        label = T.classify(stage, classification, reason=reason)
+        label = T.classify(stage, classification, reason=reason,
+                           falsifier_observed=record.get("falsifier_observed") is True)
     except ValueError as error:
         raise IntelligenceError(f"KNOWLEDGE_UNMAPPED:{stage}:{classification}") from error
     derived = label["primary"]
@@ -196,7 +197,15 @@ def _derive_memory(record, hypothesis):
     if failure_class is not None:
         failure_class = _text(failure_class, 80).upper()
         need(failure_class in T.FAILURE_CLASSES, "KNOWLEDGE_FAILURE_CLASS")
-    closed = outcome == "CONTRADICTED" and failure_class == T.MECHANISM_FALSIFIED
+    falsifier = record.get("falsifier_observed") is True
+    direction = outcome == "CONTRADICTED"
+    # The stored failure class is not proof of an observed falsifier. A legacy
+    # record that says MECHANISM_FALSIFIED without the flag is read as a
+    # direction contradiction, which is the weaker claim it actually supports.
+    closed = direction and falsifier and failure_class == T.MECHANISM_FALSIFIED
+    if failure_class == T.MECHANISM_FALSIFIED and not falsifier:
+        failure_class = (T.DIRECTION_CONTRADICTED if direction
+                         else T.INSUFFICIENT_STATISTICAL_EVIDENCE)
     success = outcome in {"SUPPORTED", "CONFIRMED"}
     mechanism = record.get("mechanism") if isinstance(record.get("mechanism"), dict) else {}
     mechanism_text = "; ".join(
@@ -212,8 +221,8 @@ def _derive_memory(record, hypothesis):
                "explanation": ("The typed record states a contradiction with an observed "
                                "falsifier." if closed else
                                "The typed record states no observed mechanism falsifier."),
-               "direction_contradicted": outcome == "CONTRADICTED",
-               "mechanism_falsified": closed, "falsifier_observed": closed,
+               "direction_contradicted": direction,
+               "mechanism_falsified": closed, "falsifier_observed": falsifier,
                "authorises": []}
     return {
         "schema": SCHEMA, "hypothesis_id": hypothesis,
