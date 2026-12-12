@@ -2,7 +2,7 @@
 
 # Documentation index
 
-301 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+302 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 45 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 46 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -98,6 +98,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Temper V001: cost-aware cross-sectional backtest](temper_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO FORECAST OR INVESTMENT ADVICE. |
 | [Verification performance V002: independent review of guarded sharding](verification_performance_v002.md) | 2026-12-10 | 2026-12-10. DEVELOPMENT TOOLING. NO TEST WAS REMOVED, SKIPPED OR WEAKENED. THE GUARD IS UNCHANGED. |
 | [Whetstone V001: walk-forward predictive evaluation](whetstone_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO PORTFOLIO OR TRADING CLAIM. |
+| [Forgehall V001: local Research OS workstation](workstation_v001.md) | — | Forgehall is a local, browser-based surface for the declared Research OS workflow. It removes the terminal and JSON steps from four operations: posting an objective, stocking and sealing one campaign, watching its run... |
 
 **Earlier versions:**
 

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0d0b09">
+  <title>FORGEHALL — Research OS</title>
+  <link rel="icon" href="forgehall.ico" sizes="any" type="image/x-icon">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="application-name" content="FORGEHALL">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <canvas id="backdrop" aria-hidden="true"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+
+  <div class="shell">
+    <header class="hall-head">
+      <a class="brand" href="#/hearth" aria-label="Forgehall, go to the hearth">
+        <span class="brand-mark" data-art="anvil" aria-hidden="true"></span>
+        <span class="brand-type">
+          <span class="brand-name">FORGEHALL</span>
+          <span class="brand-sub">RESEARCH OS · LOCAL FORGE</span>
+        </span>
+      </a>
+
+      <nav class="nav" id="nav" aria-label="Hall sections">
+        <a class="nav-btn" data-route="hearth" href="#/hearth"><span class="nav-icon" data-art="flame"></span><span class="nav-label">HEARTH</span><span class="nav-num">01</span></a>
+        <a class="nav-btn" data-route="forge" href="#/forge"><span class="nav-icon" data-art="hammer"></span><span class="nav-label">FORGE</span><span class="nav-num">02</span></a>
+        <a class="nav-btn" data-route="anvil" href="#/anvil"><span class="nav-icon" data-art="anvil"></span><span class="nav-label">ANVIL</span><span class="nav-num">03</span></a>
+        <a class="nav-btn" data-route="blade" href="#/blade"><span class="nav-icon" data-art="blade"></span><span class="nav-label">BLADE</span><span class="nav-num">04</span></a>
+        <a class="nav-btn" data-route="battle" href="#/battle"><span class="nav-icon" data-art="shield"></span><span class="nav-label">BATTLE</span><span class="nav-num">05</span></a>
+        <a class="nav-btn" data-route="armoury" href="#/armoury"><span class="nav-icon" data-art="chest"></span><span class="nav-label">ARMOURY</span><span class="nav-num">06</span></a>
+      </nav>
+
+      <div class="hearth-state" title="Local engine state">
+        <span class="lamp" id="engine-lamp"></span>
+        <span class="hearth-copy">
+          <b id="engine-state">LIGHTING…</b>
+          <small id="engine-sub">LOCAL ONLY</small>
+        </span>
+      </div>
+    </header>
+
+    <main class="view" id="view" tabindex="-1">
+      <div class="boot-plate plate">
+        <span class="boot-flame" data-art="flame"></span>
+        <p>BANKING THE COALS…</p>
+      </div>
+    </main>
+
+    <footer class="hall-foot">
+      <span>FORGEHALL <b id="foot-version">V001</b></span>
+      <span class="foot-mid">READS RECORDED ARTIFACTS · STARTS LOCAL RUNS</span>
+      <span>AUTHORISES NOTHING</span>
+    </footer>
+  </div>
+
+  <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>
+  <div class="modal-root" id="modal-root"></div>
+  <div class="veil" id="veil" hidden>
+    <div class="veil-plate plate">
+      <canvas class="veil-hammer" id="veil-hammer" width="120" height="84" aria-hidden="true"></canvas>
+      <b id="veil-title">WORKING THE BILLET</b>
+      <span id="veil-sub">THE CONDUCTOR IS RUNNING</span>
+      <div class="veil-bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+  <noscript><div class="noscript">FORGEHALL NEEDS JAVASCRIPT. THE HALL IS LOCAL AND OFFLINE.</div></noscript>
+
+  <script src="art.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
