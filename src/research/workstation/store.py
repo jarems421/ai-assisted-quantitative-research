@@ -34,6 +34,10 @@ from src.research.lab_v1 import __main__ as LAB_DEMO
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import programme as P
 
+from src.research.intelligence_v1.knowledge import Index
+from src.research.lab_v1.memory import load_records
+from src.research.spec import digest
+from . import scout
 from . import BANNER, DEFAULT_ROOT, VERSION, WorkstationError, need
 
 OBJECTIVE_SCHEMA = "WORKSTATION_OBJECTIVE_V001"
@@ -189,7 +193,7 @@ class Store:
     def _objective_path(self, objective_id):
         return self.objectives / f"{_id(objective_id)}.json"
 
-    def create_objective(self, question, owner):
+    def create_objective(self, question, owner, *, scout_request=None):
         question = _clean_text(question, "QUESTION", 12, 600)
         owner = _clean_text(owner, "OWNER", 2, 80)
         with self._lock:
@@ -197,22 +201,58 @@ class Store:
             while True:
                 objective_id = f"OBJ-{stamp}-{uuid.uuid4().hex[:4].upper()}"
                 path = self._objective_path(objective_id)
-                if not path.exists():
+                if not path.exists() and not (self.root / "scout" / objective_id).exists():
                     break
             value = {"schema": OBJECTIVE_SCHEMA, "objective_id": objective_id,
                      "question": question, "owner": owner,
                      "claim_grade": "EXPLORATORY", "created_at": _now(),
                      "build_id": None, "fixture_declared": "SYNTHETIC",
                      "authorises": []}
+            if scout_request is not None:
+                need(isinstance(scout_request, dict) and set(scout_request) in ({"focus", "limit"}, {"focus", "limit", "prior"}),
+                     "SCOUT_OPTIONS")
+                root = self.root / "scout" / objective_id
+                index = None
+                prior = scout_request.get("prior")
+                if "prior" in scout_request:
+                    meta = self._build_meta(prior)
+                    need(meta and meta["fixture"] == "SYNTHETIC"
+                         and self.run_state(prior)["state"] == "COMPLETE"
+                         and self._verify(prior)["status"] == "VERIFIED", "SCOUT_PRIOR_NOT_VERIFIED")
+                    memory = load_records(self._run_dir(prior))
+                    need(memory and all(row.get("evidence_grade") == "SYNTHETIC" for row in memory),
+                         "SCOUT_PRIOR_MEMORY")
+                    index = Index(memory)
+                root.mkdir(parents=True)
+                review = scout.rehearse(root, value, index=index, **scout_request)
+                _write(root / "review.json", review)
+                value["scout_sha256"] = digest(review)
             _write(path, value)
         return self._objective_view(value)
+
+    def scout_review(self, objective):
+        if "scout_sha256" not in objective:
+            return None
+        root = self.root / "scout" / _id(objective["objective_id"])
+        review = read_json(root / "review.json")
+        need(digest(review) == objective["scout_sha256"] and
+             all(review[key] == objective[key] for key in ("owner", "question", "objective_id")),
+             "SCOUT_REVIEW_CHANGED")
+        return review
+
+    def blind_sheet(self, objective_id):
+        review = self.scout_review(self.get_objective(objective_id))
+        need(review and review["comparison"], "NO_COMPARISON")
+        sheet = read_json(self.root / "scout" / _id(objective_id) / "blind.json")
+        need(digest(sheet) == review["comparison"]["sheet_sha256"], "BLIND_SHEET_CHANGED")
+        return {"items": sheet["items"], "fixture": "SYNTHETIC", "authorises": []}
 
     def objectives_list(self):
         rows = []
         for path in sorted(self.objectives.glob("*.json")):
             value = _read(path)
             if isinstance(value, dict) and value.get("schema") == OBJECTIVE_SCHEMA:
-                rows.append(self._objective_view(value))
+                rows.append(self._objective_view(value, summary=True))
         rows.sort(key=lambda row: row["created_at"], reverse=True)
         return {"items": rows, "count": len(rows),
                 "drafts": sum(1 for row in rows if not row["build_id"]),
@@ -220,7 +260,7 @@ class Store:
                 "active": sum(1 for row in rows if row["status"] == "RUNNING"),
                 "complete": sum(1 for row in rows if row["status"] == "COMPLETE")}
 
-    def _objective_view(self, value):
+    def _objective_view(self, value, *, summary=False):
         build_id = value.get("build_id")
         status = "DRAFT"
         progress = None
@@ -234,6 +274,8 @@ class Store:
                           "INTERRUPTED": "INTERRUPTED"}.get(run["state"], "AT_ANVIL")
                 progress = self._progress(build_id)
         return {"objective_id": value["objective_id"], "question": value["question"],
+                "has_scout": "scout_sha256" in value,
+                "scout": None if summary else self.scout_review(value),
                 "owner": value["owner"], "claim_grade": value.get("claim_grade"),
                 "created_at": value["created_at"], "build_id": build_id,
                 "status": status, "fixture": "SYNTHETIC",
@@ -263,9 +305,10 @@ class Store:
         return rows
 
     def create_build(self, objective_id):
-        objective = self.get_objective(objective_id)
-        need(not objective.get("build_id"), "OBJECTIVE_ALREADY_BUILT")
         with self._lock:
+            objective = self.get_objective(objective_id)
+            need(not objective.get("build_id"), "OBJECTIVE_ALREADY_BUILT")
+            review = self.scout_review(objective)
             stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
             while True:
                 build_id = f"CAM-{stamp}-{uuid.uuid4().hex[:4].upper()}"
@@ -273,22 +316,22 @@ class Store:
                 if not build_dir.exists():
                     break
             try:
-                # The Lab demo writes one complete synthetic campaign, but runs
-                # no stage. It also writes a throwaway nested programme.
-                LAB_DEMO.demo(build_dir, experiments=EXPERIMENTS, execute=False)
                 campaign_path = build_dir / "campaign.json"
-                campaign = read_json(campaign_path)
-                shutil.rmtree(build_dir / "programme", ignore_errors=True)
+                if not review:
+                    LAB_DEMO.demo(build_dir, experiments=EXPERIMENTS, execute=False)
+                    shutil.rmtree(build_dir / "programme")
                 P.create(build_dir / "programme", programme_id=objective["objective_id"],
                          owner=objective["owner"], question=objective["question"],
                          claim_grade=objective.get("claim_grade", "EXPLORATORY"))
-                campaign["campaign_id"] = build_id
-                campaign["question"] = objective["question"]
-                campaign["programme"] = {"root": "programme",
-                                         "programme_id": objective["objective_id"]}
-                campaign_path.write_text(
-                    json.dumps(campaign, indent=2, sort_keys=True, allow_nan=False) + "\n",
-                    encoding="utf-8")
+                if review:
+                    scout.compile_review(build_dir, objective, build_id, review)
+                else:
+                    campaign = read_json(campaign_path)
+                    campaign["campaign_id"] = build_id
+                    campaign["question"] = objective["question"]
+                    campaign["programme"] = {"root": "programme",
+                                             "programme_id": objective["objective_id"]}
+                    _write(campaign_path, campaign)
                 checked = C.check(campaign_path)
                 need(checked.get("status") == "READY",
                      f"PLAN_REFUSED: {checked.get('status')}")
@@ -297,11 +340,11 @@ class Store:
                         "objective_id": objective["objective_id"],
                         "programme_id": objective["objective_id"],
                         "created_at": _now(), "fixture": "SYNTHETIC",
-                        "experiments": EXPERIMENTS, "check": clean,
+                        "experiments": len(review["cards"]) if review else EXPERIMENTS, "check": clean,
                         "plan_sha256": clean["plan_sha256"],
                         "dataset_sha256": clean["dataset_sha256"],
                         "policy": clean["policy"],
-                        "notes": ["Synthetic calibration scaffold from lab_v1 demo.",
+                        "notes": ["Synthetic Scout rehearsal." if review else "Synthetic calibration scaffold from lab_v1 demo.",
                                   "Stages run only after the owner seals this billet."],
                         "authorises": []}
                 _write(build_dir / "workstation.json", meta)
@@ -362,6 +405,7 @@ class Store:
                           ("max_experiments", "max_stage_runs", "maximum_pbo",
                            "cost_multipliers", "claim_grade", "battle")},
                 "dataset": plan.get("dataset"), "selection": plan.get("selection"),
+                "scout": self.scout_review(objective),
                 "synthetic": True, "notes": meta.get("notes") or [],
                 "sealed": run["state"] != "NOT_RUN"}
 
@@ -369,6 +413,10 @@ class Store:
         meta = self._build_meta(build_id)
         need(meta is not None, "BUILD_UNKNOWN")
         campaign = self._build_dir(build_id) / "campaign.json"
+        objective = self.get_objective(meta["objective_id"])
+        review = self.scout_review(objective)
+        if review:
+            need(read_json(campaign.parent / "review.json") == review, "SCOUT_REVIEW_CHANGED")
         need(campaign.is_file(), "CAMPAIGN_MISSING")
         try:
             checked = C.check(campaign)
@@ -647,7 +695,7 @@ class Store:
         run_dir = self._run_dir(build_id)
         plan = _read(run_dir / "plan.json", {}) or {}
         summary = _read(run_dir / "summary.json")
-        expected = len(plan.get("experiments") or []) or EXPERIMENTS
+        expected = len(plan.get("experiments") or []) or meta["experiments"]
         stages = []
         last_stage = (progress.get("last") or {}).get("stage")
         for row in progress["stages"]:

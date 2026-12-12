@@ -35,12 +35,16 @@ class Api:
 
     def get(self, path, query):
         parts = [unquote(part) for part in path.strip("/").split("/") if part]
+        if len(parts) == 3 and parts[:2] == ["api", "blind"]:
+            return 200, self.store.blind_sheet(parts[2])
         if parts == ["api", "health"]:
             return 200, {"status": "OK", "version": VERSION}
         if parts == ["api", "overview"]:
             return 200, self.store.overview()
         if parts == ["api", "objectives"]:
             return 200, self.store.objectives_list()
+        if len(parts) == 3 and parts[:2] == ["api", "reviews"]:
+            return 200, self.store.scout_review(self.store.get_objective(parts[2]))
         if parts == ["api", "builds"]:
             return 200, self.store.builds_list()
         if len(parts) == 3 and parts[:2] == ["api", "builds"]:
@@ -71,7 +75,8 @@ class Api:
     def post(self, path, body):
         parts = [unquote(part) for part in path.strip("/").split("/") if part]
         if parts == ["api", "objectives"]:
-            return 201, self.store.create_objective(body.get("question"), body.get("owner"))
+            return 201, self.store.create_objective(body.get("question"), body.get("owner"),
+                                                    scout_request=body.get("scout"))
         if parts == ["api", "builds"]:
             return 201, self.store.create_build(body.get("objective_id"))
         if len(parts) == 4 and parts[:2] == ["api", "builds"] and parts[3] == "check":

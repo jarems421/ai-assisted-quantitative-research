@@ -266,21 +266,52 @@
     </section>`;
   }
 
-  function screenForge() {
+  async function screenForge(seq) {
+    const history = await api('/api/builds');
+    if (stale(seq)) return;
+    const prior = history.items.filter(item => item.run.state === 'COMPLETE');
+
     view.innerHTML = `<section class="screen new-run">
       ${journey(0)}
       <form class="plate forge-form" id="forge-form">
-        <div class="eyebrow">Synthetic demo · James</div>
+        <div class="eyebrow">Offline · James</div>
         <h2>New run</h2>
-        <div class="field"><label for="forge-question">Run question</label>
-          <textarea id="forge-question" name="question" maxlength="600">Does the synthetic signal predict next-day returns after costs?</textarea>
+        <div class="mode-switch">
+          <label><input type="radio" name="mode" value="scout" checked>Scout rehearsal</label>
+          <label><input type="radio" name="mode" value="demo">Classic demo</label>
         </div>
-        <p class="context">Fixed demo · Editing the question changes the label only.</p>
+        <div class="field"><label for="forge-question">Objective</label>
+          <textarea id="forge-question" name="question" maxlength="600">Does the simulated signal predict returns when measured with noise?</textarea>
+        </div>
+        <div id="scout-settings">
+          <div class="field"><label for="focus">Compare the original signal with</label>
+            <select id="focus"><option value="proxy">A noisy proxy</option><option value="weak">A weak proxy</option></select>
+          </div>
+          <details><summary>Memory &amp; evaluation</summary>
+            <div class="field"><label for="prior">Memory from a previous run</label>
+              <select id="prior"><option value="">None</option>${prior.map(row =>
+                `<option value="${esc(row.build_id)}">${esc(row.build_id)} · ${esc(row.question)}</option>`).join('')}</select>
+            </div>
+            <label><input type="checkbox" id="comparison"> Rehearse blinded comparison · 4 extra calls</label>
+          </details>
+          <p class="context" id="budget"></p>
+        </div>
+        <p class="context" id="demo-note" hidden>Fixed demo · 3 experiments · The objective is a label.</p>
         <div class="submit-row"><button class="btn btn-ember" id="forge-submit" type="submit">
-          ${Art.icon('hammer')}Forge objective</button></div>
+          ${Art.icon('hammer')}<span id="forge-label">Review hypotheses</span></button></div>
       </form>
     </section>`;
     const form = document.getElementById('forge-form');
+    const useScout = () => form.elements.mode.value === 'scout';
+    const ceiling = () => form.querySelector('#comparison').checked ? 10 : 6;
+    function sync() {
+      form.querySelector('#scout-settings').hidden = !useScout();
+      form.querySelector('#demo-note').hidden = useScout();
+      form.querySelector('#budget').textContent = `Scripted replies · ${ceiling()} fixture calls · $0 billed`;
+      form.querySelector('#forge-label').textContent = useScout() ? 'Review hypotheses' : 'Forge objective';
+    }
+    sync();
+    form.addEventListener('change', sync);
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       const question = document.getElementById('forge-question').value.trim();
@@ -290,7 +321,13 @@
       button.disabled = true;
       veilOn('heat', 'Forging objective', 'Forge → Anvil');
       try {
-        const objective = await api('/api/objectives', { method: 'POST', body: { question, owner } });
+        const body = { question, owner };
+        if (useScout()) {
+          body.scout = { focus: form.querySelector('#focus').value, limit: ceiling() };
+          const previous = form.querySelector('#prior').value;
+          if (previous) body.scout.prior = previous;
+        }
+        const objective = await api('/api/objectives', { method: 'POST', body });
         await sleep(800);
         veilOff();
         Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 34);
@@ -317,6 +354,10 @@
       if (stale(seq)) return;
     }
 
+    if (!detail && draft?.has_scout) {
+      draft.scout = await api('/api/reviews/' + encodeURIComponent(draft.objective_id));
+      if (stale(seq)) return;
+    }
     if (!detail && !draft) {
       const drafts = objectives.items.filter(row => !row.build_id);
       view.innerHTML = `<section class="screen">${pageHead('Campaigns')}
@@ -330,10 +371,23 @@
     view.innerHTML = `<section class="screen plan-page">
       <a class="back" href="#/anvil">← Campaigns</a>
       ${!detail || pending ? journey(detail ? 2 : 1) : ''}
+      ${detail?.scout ? `<details class="past-review"><summary>Scout review</summary>${scoutReview(detail.scout)}</details>` : ''}
       <div id="anvil-detail">${detail ? buildPlate(detail) : draftPlate(draft)}</div>
     </section>`;
     Art.paint(view);
 
+    const blind = view.querySelector('#blind-sheet');
+    if (blind) blind.onclick = async () => {
+      try {
+        const items = await api('/api/blind/' + encodeURIComponent(blind.dataset.id));
+        if (stale(seq)) return;
+        openModal(`<div class="plate"><button class="btn" data-close-modal>Close</button>
+          <h2>Blind sheet · Synthetic</h2>
+          ${items.items.map(item => `<details><summary>${esc(item.item_id)} · ${esc(item.fields.title)}</summary>
+          <p>${esc(item.fields.mechanism)}</p><p>${esc(item.fields.predictor)} → ${esc(item.fields.outcome)}</p>
+          <p>${esc(item.fields.falsifier)}</p><p>${esc(item.fields.measurement.cheapest_weakening_check)}</p></details>`).join('')}</div>`);
+      } catch (error) { notify('Sheet unavailable', humanError(error), 'bad'); }
+    };
     if (draft && (!build || draft.build_id === null)) {
       const button = document.getElementById('stock-btn');
       if (button) {
@@ -418,7 +472,42 @@
     </a>`;
   }
 
+  function scoutReview(review) {
+    return `<div class="review">
+      <div class="eyebrow">Scout · Synthetic rehearsal</div>
+      <h2>${esc(review.question)}</h2>
+      <p class="context">${review.ideas.length} ideas · ${review.rejected.length} dropped · ${review.cards.length} for review</p>
+      <div class="proposals">${review.cards.map(card => `<article class="plate">
+        <h3>${esc(card.title)}</h3><code>${esc(card.predictor)} → ${esc(card.outcome)}</code>
+        <p>${esc(card.mechanism)}</p>
+        <details><summary>Measurement</summary>
+        <p>${esc(card.measurement.source)} · ${esc(card.measurement.field)}</p>
+        <p>${esc(card.measurement.population)} · ${esc(card.measurement.window)}</p>
+        <p>Join on ${esc(card.measurement.join_key)} · Expected rows ${card.measurement.expected_n}</p>
+        <p>Falsifier · ${esc(card.falsifier)}</p>
+        <p>Proposed check · ${esc(card.measurement.cheapest_weakening_check)}</p>
+        </details></article>`).join('')}</div>
+      <details><summary>Critique &amp; revision · ${review.findings.length} finding</summary>
+        ${review.findings.map(row => `<p>${esc(row.dimension)} · ${esc(row.problem)} ${esc(row.proposed_change)}</p>`).join('')}
+        ${review.responses.map(row => `<p>${esc(row.disposition)} · ${esc(row.justification)}</p>`).join('')}
+        <p>Economic and adversarial fixtures returned no findings.</p>
+      </details>
+      <details><summary>Dropped ideas · ${review.rejected.length}</summary>
+        ${review.rejected.map(row => `<p>${esc(review.ideas.find(idea => idea.predictor === row.id)?.title || row.id)} · ${esc(row.reason)}</p>`).join('')}
+      </details>
+      <details><summary>Routing &amp; memory · Offline</summary>
+        <p>${esc(review.calls.map(readable).join(' → '))}</p>
+        <p>Fixture calls ${review.receipt.totals.attempts} of · ${review.limit} calls · $0 billed</p>
+        <p>${review.prior ? `${esc(review.prior)} · ${review.memory.records} records in prompt` : 'No prior memory'}</p>
+      </details>
+      ${review.comparison ? `<p>3 methods · 6 blinded items · Unrated</p>
+        <button class="btn btn-iron" id="blind-sheet" data-id="${esc(review.objective_id)}">View blind sheet</button>` : ''}
+    </div>`;
+  }
+
   function draftPlate(draft) {
+    if (draft.scout) return `${scoutReview(draft.scout)}
+      <button class="btn btn-ember" id="stock-btn" type="button">${Art.icon('anvil')}Build both experiments</button>`;
     return `<article class="plate billet">
       <div class="eyebrow">Synthetic demo · ${esc(draft.owner)}</div>
       <h2>${esc(draft.question)}</h2>
@@ -560,7 +649,7 @@
   function stationsHTML(detail) {
     const rows = detail.stages || (detail.progress && detail.progress.stages) || [];
     const expected = (detail.plan && detail.plan.experiments && detail.plan.experiments.length) ||
-      (detail.plan && detail.plan.rules && detail.plan.rules.max_experiments) || 3;
+      detail.plan?.rules?.max_experiments || detail.progress?.experiments || 3;
     return `<div class="stations" id="stations">
       ${rows.map((row, index) => {
         const done = row.state === 'DONE';
