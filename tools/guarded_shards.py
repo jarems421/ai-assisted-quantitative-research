@@ -276,6 +276,11 @@ def main(argv=None):
             path = Path(item["log"])
             if path.is_file():
                 lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                # Buffered fixture output can follow unittest's failure summary.
+                # Show the actual failing cases even when outside the tail.
+                for i, line in enumerate(lines[:-120]):
+                    if line.startswith(("FAIL: ", "ERROR: ")):
+                        print("\n".join(lines[i:i + 24]), flush=True)
                 print(f"--- log tail {path} ({len(lines)} lines) ---", flush=True)
                 print("\n".join(lines[-120:]), flush=True)
     value = {"runner": RUNNER, "modules": len(modules), "shards": len(results),

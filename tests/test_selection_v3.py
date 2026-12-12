@@ -36,8 +36,9 @@ class SelectionAndConfirmationTests(unittest.TestCase):
         accounting = self.summary["selection_accounting"]
         basis = self.confirmation["deflation_basis"]
         self.assertEqual(accounting["schema"], "SELECTION_ACCOUNTING_V002")
-        self.assertEqual(accounting["trial_count_method"], "DISTINCT_BASE_TEMPER_CONFIGURATION")
-        self.assertEqual(accounting["trial_count"], len(accounting["trial_ids"]))
+        self.assertEqual(accounting["trial_count_method"], "DECLARED_SELECTION_FAMILY")
+        self.assertGreaterEqual(accounting["trial_count"], len(accounting["trial_ids"]))
+        self.assertEqual(accounting["trial_count"], accounting["declared_experiments"])
         self.assertEqual(basis["n"], accounting["trial_count"])
         self.assertEqual(basis["sigma"], accounting["dispersion"])
         self.assertEqual(basis["unit"], accounting["dispersion_unit"])
@@ -95,8 +96,14 @@ class SelectionAndConfirmationTests(unittest.TestCase):
             C.check(path)
 
     def test_a_fragile_sensitivity_widens_the_gate(self):
-        self.assertTrue(C._sensitivity_pass({"dsr_with_tuning_candidates": 0.91})["pass"])
-        self.assertFalse(C._sensitivity_pass({"dsr_at_declared_experiments": 0.85})["pass"])
+        self.assertTrue(C._sensitivity_pass({
+            "dsr_with_tuning_candidates": 0.91,
+            "dsr_at_declared_experiments": 0.92})["pass"])
+        self.assertFalse(C._sensitivity_pass({
+            "dsr_with_tuning_candidates": 0.91,
+            "dsr_at_declared_experiments": 0.85})["pass"])
+        self.assertFalse(C._sensitivity_pass({"dsr_with_tuning_candidates": 0.91})["pass"])
+        self.assertEqual(C._sensitivity_pass({})["status"], "NOT_COMPUTED")
         self.assertEqual(C._sensitivity_pass({})["threshold"], 0.90)
 
     def test_a_weaker_candidate_does_not_pass(self):

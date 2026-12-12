@@ -126,7 +126,7 @@ def validate_plan(value):
         previous_start, previous_end = test_start, test_end
     experiments = value.get("experiments")
     need(isinstance(experiments, list) and 1 <= len(experiments) <= 100, "INIT_EXPERIMENTS")
-    seen, families = set(), {}
+    seen, families, family_counts = set(), {}, {}
     for index, experiment in enumerate(experiments):
         _mapping(experiment, f"INIT_EXPERIMENT_{index}", EXPERIMENT_FIELDS)
         _id(experiment.get("id"), f"EXPERIMENT_{index}_ID")
@@ -135,6 +135,8 @@ def validate_plan(value):
         seen.add(seen_key)
         for key in ("hypothesis_id", "family", "comparison_family"):
             _text(experiment.get(key), f"EXPERIMENT_{index}_{key.upper()}", 80)
+        family_counts[experiment["comparison_family"]] = (
+            family_counts.get(experiment["comparison_family"], 0) + 1)
         features = experiment.get("features")
         need(isinstance(features, list) and 1 <= len(features) <= 100, "INIT_FEATURES")
         need(all(isinstance(item, str) and FI.fullmatch(item) for item in features),
@@ -245,10 +247,47 @@ def validate_plan(value):
     rules = _mapping(value.get("rules") or {}, "INIT_RULES",
                      {"max_stage_runs", "max_model_fits", "max_tuning_configurations",
                       "max_cost_stress_runs", "cost_multipliers", "maximum_pbo",
-                      "max_signal_age_days", "confirmation", "battle"})
+                      "minimum_pbo_group", "max_signal_age_days", "confirmation", "battle"})
     need(rules.get("max_stage_runs", 0) == 0 or type(rules["max_stage_runs"]) is int,
          "INIT_MAX_STAGE_RUNS")
+    minimum = rules.get("minimum_pbo_group", 5 if value["fixture"] != "SYNTHETIC" else 2)
+    need(type(minimum) is int and 2 <= minimum <= 100, "INIT_MINIMUM_PBO_GROUP")
+    if value["fixture"] != "SYNTHETIC":
+        need(minimum >= 5, "INIT_PBO_GROUP_SMALL")
+        underfilled = {name: count for name, count in sorted(family_counts.items())
+                       if count < minimum}
+        need(not underfilled,
+             "PBO_GROUP_UNDERFILLED:" + json.dumps(underfilled, sort_keys=True)
+             + f":minimum={minimum}")
     return value
+
+
+STAGE_PROFILE = {
+    "SYNTHETIC": {"fixture": "SYNTHETIC", "point_in_time": "RETROSPECTIVE",
+                  "available_at": None},
+    "RETROSPECTIVE": {"fixture": "RETROSPECTIVE", "point_in_time": "ENFORCED",
+                      "available_at": "available_at"},
+    "PUBLIC": {"fixture": "LIVE", "point_in_time": "ENFORCED",
+               "available_at": "available_at"},
+    "LICENSED": {"fixture": "LIVE", "point_in_time": "ENFORCED",
+                 "available_at": "available_at"},
+}
+
+
+def _stage_profile(plan):
+    """One mapping from the plan's data class to stage fixture and clock.
+
+    The plan distinguishes a public or licensed source from a retrospective
+    extract. The stage contracts call every non-synthetic real panel ``LIVE``.
+    Keeping the plan label on the campaign and the stage label on the spec
+    avoids a false synthetic label without losing the source distinction.
+    """
+    need(plan.get("fixture") in STAGE_PROFILE, "INIT_STAGE_FIXTURE")
+    return dict(STAGE_PROFILE[plan["fixture"]])
+
+
+def _stage_fixture(plan):
+    return _stage_profile(plan)["fixture"]
 
 
 def _crucible(plan, experiment, folds):
@@ -283,7 +322,7 @@ def _crucible(plan, experiment, folds):
     return {
         "schema": "CRUCIBLE_INVESTIGATION_SPEC_V001",
         "investigation_id": f"INV-{experiment['id']}",
-        "fixture": plan["fixture"],
+        "fixture": _stage_fixture(plan),
         "question": f"{plan['question']} [{experiment['id']}]",
         "mode": "EXPLORATORY",
         "design": design,
@@ -318,10 +357,11 @@ def _whetstone(plan, experiment, folds):
     embargo = experiment.get("embargo_periods", experiment.get("embargo_days", 0))
     # V002 is the default for current research: the target clock is explicit,
     # the dependent-data inference is EWC, and a baseline suite is required.
+    profile = _stage_profile(plan)
     return {
         "schema": "WHETSTONE_EVALUATION_SPEC_V002",
         "evaluation_id": f"WHT-{experiment['id']}",
-        "fixture": plan["fixture"],
+        "fixture": profile["fixture"],
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
         "variables": {"time": experiment.get("time", "date"),
@@ -343,7 +383,11 @@ def _whetstone(plan, experiment, folds):
                                   else ["TRAIN_MEAN", "PERSISTENCE", "ONE_FEATURE_SORT",
                                         "EQUAL_WEIGHT_COMPOSITE"]),
                     "ic_inference": {"method": "EWC", "overlap": max(1, horizon)}},
-        "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
+        # A non-synthetic Whetstone V002 evaluation must enforce the feature
+        # availability clock. The scaffold cannot invent that evidence, so it
+        # names the required column and lets the run refuse a panel without it.
+        "point_in_time": {"mode": profile["point_in_time"],
+                          "available_at": profile["available_at"],
                           "decision_clock": "ROW_CLOSE", "decision_time": None},
         "portfolio": {"holding_periods": horizon},
         "notes": NOTE,
@@ -354,7 +398,7 @@ def _temper(plan, experiment):
     return {
         "schema": "TEMPER_BACKTEST_SPEC_V001",
         "backtest_id": f"TMP-{experiment['id']}",
-        "fixture": plan["fixture"],
+        "fixture": _stage_fixture(plan),
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
         "variables": {"date": experiment.get("time", "date"),
@@ -395,6 +439,8 @@ def _rules(plan):
             rules[key] = value
     if rules["max_stage_runs"] is None:
         rules["max_stage_runs"] = 12 * len(plan["experiments"]) + 8
+    if rules.get("minimum_pbo_group") is None:
+        rules["minimum_pbo_group"] = 5 if plan["fixture"] != "SYNTHETIC" else 2
     rules["max_experiments"] = len(plan["experiments"])
     return rules
 

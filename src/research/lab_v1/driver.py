@@ -557,8 +557,7 @@ def run(manifest_path, out, owner, confirm):
                         "metrics": result.get("analysis", {}).get("metrics"),
                         "folds": result.get("analysis", {}).get("folds", [])}
                     whetstone_result = result
-                    if classification != C.STAGE_SUCCESS["whetstone"]:
-                        stop = "NO_INCREMENTAL_SKILL"
+                    stop = C.stage_stop("whetstone", classification)
 
         if stop is None:
             base_pass, runs, temper_stop = _temper_block(
@@ -598,7 +597,8 @@ def run(manifest_path, out, owner, confirm):
     pbo = C._build_pbo(
         base_variants, out, manifest["rules"].get("maximum_pbo", 0.5), candidates,
         minimum_group=manifest["rules"].get(
-            "minimum_pbo_group", 5 if len(manifest["experiments"]) >= 5 else 2),
+            "minimum_pbo_group",
+            5 if manifest["fixture"] != "SYNTHETIC" else 2),
         claim_grade=manifest["rules"].get("claim_grade", "EXPLORATORY"))
     C._attach_candidate_pbo(pbo, candidates)
     # One count and one dispersion, from one set: the base Temper configurations
@@ -622,7 +622,7 @@ def run(manifest_path, out, owner, confirm):
             candidate["final_evaluation"] = final
             # S09-F06: the declared-count and tuning sensitivities are a gate,
             # not a note. The conservative DSR must still clear 0.95.
-            gate = C._sensitivity_pass(final.get("sensitivity"))
+            gate = C._sensitivity_pass(final.get("sensitivity"), programme=True)
             sensitivity_pass = gate["pass"]
             candidate["sensitivity_gate"] = sensitivity_pass
             candidate["sensitivity_gate_detail"] = gate

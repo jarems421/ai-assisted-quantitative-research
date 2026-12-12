@@ -380,6 +380,21 @@ def main(argv=None):
     p = sub.add_parser("resources"); p.add_argument("--root", required=True)
     p = sub.add_parser("diagnose"); p.add_argument("--text", required=True)
     p = sub.add_parser("dataset-custody"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("source-catalogue")
+    p = sub.add_parser("source-coverage"); p.add_argument("--require", action="append", required=True)
+    p = sub.add_parser("acquire-plan"); p.add_argument("--source", required=True); p.add_argument("--url", required=True)
+    p = sub.add_parser("acquire"); p.add_argument("--source", required=True); p.add_argument("--url", required=True)
+    p.add_argument("--out", required=True); p.add_argument("--credential-env")
+    p.add_argument("--credential-header"); p.add_argument("--secret-query")
+    p.add_argument("--max-bytes", type=int, default=64 * 1024 * 1024); p.add_argument("--timeout", type=float, default=120.0)
+    p = sub.add_parser("acquire-verify"); p.add_argument("--receipt", required=True)
+    p = sub.add_parser("derive"); p.add_argument("--receipt", required=True); p.add_argument("--adapter", required=True)
+    p.add_argument("--options", default="{}"); p.add_argument("--out", required=True)
+    p = sub.add_parser("derive-verify"); p.add_argument("--manifest", required=True)
+    p = sub.add_parser("feature-build"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("feature-verify"); p.add_argument("--manifest", required=True)
+    p = sub.add_parser("population-build"); p.add_argument("--spec", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("population-verify"); p.add_argument("--manifest", required=True)
     p = sub.add_parser("tiers")
     p = sub.add_parser("reproduce"); p.add_argument("--left", required=True); p.add_argument("--right", required=True)
     p = sub.add_parser("repro-record"); p.add_argument("--root", required=True); p.add_argument("--out", required=True)
@@ -572,6 +587,56 @@ def main(argv=None):
         if args.command == "dataset-custody":
             from src.research.quarry_v1 import dataset_custody
             return _print(dataset_custody.build(args.spec, args.out))
+        if args.command == "source-catalogue":
+            from . import sources
+            return _print(sources.catalogue())
+        if args.command == "source-coverage":
+            from . import sources
+            return _print(sources.coverage_report(args.require))
+        if args.command == "acquire-plan":
+            from . import acquire as A
+            return _print(A.plan(args.source, args.url))
+        if args.command == "acquire":
+            from . import acquire as A
+            receipt, path = A.fetch(args.source, args.url, args.out,
+                                    timeout_s=args.timeout, max_bytes=args.max_bytes,
+                                    credential_env=args.credential_env,
+                                    credential_header=args.credential_header,
+                                    secret_query=args.secret_query)
+            return _print({**A.describe(receipt), "receipt": str(path)})
+        if args.command == "acquire-verify":
+            from . import acquire as A
+            return _print(A.verify(args.receipt))
+        if args.command == "derive":
+            from . import ingest as ING
+            manifest, path = ING.derive(args.receipt, args.adapter, args.out,
+                                        options=_json_arg(args.options))
+            return _print({"status": "DERIVED", "manifest": str(path),
+                           "tables": sorted(manifest["tables"]),
+                           "facts": manifest["facts"], "authorises": []})
+        if args.command == "derive-verify":
+            from . import ingest as ING
+            return _print(ING.verify(args.manifest))
+        if args.command == "feature-build":
+            from . import features as F
+            manifest, path = F.build(args.spec, args.out)
+            return _print({"status": "BUILT", "manifest": str(path),
+                           "sha256": manifest["sha256"], "rows": manifest["rows"],
+                           "entities": manifest["entities"],
+                           "coverage": manifest["coverage"], "authorises": []})
+        if args.command == "feature-verify":
+            from . import features as F
+            return _print(F.verify(args.manifest))
+        if args.command == "population-build":
+            from . import population as P
+            manifest, path = P.build(args.spec, args.out)
+            return _print({"status": "BUILT", "manifest": str(path),
+                           "sha256": manifest["sha256"], "rows": manifest["rows"],
+                           "entities": manifest["entities"],
+                           "exclusions": manifest["exclusions"], "authorises": []})
+        if args.command == "population-verify":
+            from . import population as P
+            return _print(P.verify(args.manifest))
         if args.command == "tiers":
             from src.research.study_readiness_v1 import tiers
             return _print(tiers.matrix())

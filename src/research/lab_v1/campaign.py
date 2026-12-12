@@ -136,8 +136,12 @@ def _validate(manifest, base):
                                         and all(c in "0123456789abcdef" for c in handoff_digest)),
              "HANDOFF_SHA256")
     _text(manifest.get("question"), "QUESTION")
-    need(manifest.get("fixture") in ({"SYNTHETIC", "RETROSPECTIVE", "PUBLIC", "LICENSED"}
-                                     if v3 else {"SYNTHETIC", "RETROSPECTIVE"}), "FIXTURE")
+    # V002 is also the scaffold's real-data schema. Its fixture label is the
+    # source class; the stage specs carry LIVE and the Whetstone clock is
+    # ENFORCED. Restricting V002 to synthetic/retrospective made a PUBLIC or
+    # LICENSED init plan impossible to check.
+    need(manifest.get("fixture") in {"SYNTHETIC", "RETROSPECTIVE", "PUBLIC", "LICENSED"},
+         "FIXTURE")
     dataset = manifest.get("dataset")
     need(isinstance(dataset, dict), "DATASET")
     # A dataset may be declared outside the campaign directory. It is an input
@@ -193,7 +197,7 @@ def _validate(manifest, base):
             handoff["_sha256"] = actual
     experiments = manifest.get("experiments")
     need(isinstance(experiments, list) and 1 <= len(experiments) <= 100, "EXPERIMENTS")
-    seen, families = set(), {}
+    seen, families, family_counts = set(), {}, {}
     for index, experiment in enumerate(experiments):
         need(isinstance(experiment, dict), f"EXPERIMENT_{index}_OBJECT")
         allowed = {"id", "hypothesis_id", "family", "comparison_family", "specs", "review_tier",
@@ -207,6 +211,8 @@ def _validate(manifest, base):
         need(isinstance(experiment["comparison_family"], str)
              and 1 <= len(experiment["comparison_family"]) <= 60,
              f"EXPERIMENT_{index}_COMPARISON_FAMILY")
+        family_counts[experiment["comparison_family"]] = (
+            family_counts.get(experiment["comparison_family"], 0) + 1)
         # Windows paths are case-insensitive. E01 and e01 must not create two
         # directories that collide on that platform.
         seen_key = experiment["id"].casefold()
@@ -313,13 +319,23 @@ def _validate(manifest, base):
     if maximum_pbo > 0.5:
         _text(rules.get("maximum_pbo_reason"), "MAXIMUM_PBO_REASON", 500)
     minimum_pbo_group = rules.get("minimum_pbo_group",
-                                 5 if len(experiments) >= 5 else 2)
+                                 5 if manifest["fixture"] != "SYNTHETIC" else 2)
     need(type(minimum_pbo_group) is int and 2 <= minimum_pbo_group <= 100,
          "MINIMUM_PBO_GROUP")
-    # The pilot and the 100-experiment campaign compare at least five base
-    # configurations. A synthetic demonstration may be smaller.
+    # Two is the arithmetic floor for a PBO split, not a confirmation design.
+    # A real campaign must compare at least five base configurations per family.
     if manifest["fixture"] != "SYNTHETIC":
         need(minimum_pbo_group >= 5, "PBO_GROUP_SMALL")
+    if _requires_full_pbo_family(manifest):
+        # Reconcile the pilot design with the evidence floor before any run.
+        # A family with fewer than the declared minimum can never produce an
+        # eligible candidate; the pilot must map ten hypotheses into 5+5 rather
+        # than discover the structural failure after paying for every stage.
+        underfilled = {name: count for name, count in sorted(family_counts.items())
+                       if count < minimum_pbo_group}
+        need(not underfilled,
+             "PBO_GROUP_UNDERFILLED:" + json.dumps(underfilled, sort_keys=True)
+             + f":minimum={minimum_pbo_group}")
     claim_grade = rules.get("claim_grade", "EXPLORATORY")
     need(claim_grade in {"EXPLORATORY", "CONFIRMATORY"}, "CLAIM_GRADE")
     signal_age = rules.get("max_signal_age_days", 5)
@@ -610,6 +626,19 @@ def _write_spec(path, spec):
     write_once(path, raw)
 
 
+def stage_stop(stage, classification):
+    """The one rule for a stage's stop label.
+
+    A missing classification is not a pass. It becomes ``UNKNOWN`` so the
+    experiment stops instead of proceeding to the next stage unclassified.
+    """
+    need(stage in STAGE_SUCCESS, f"STAGE_STOP_STAGE:{stage}")
+    if not isinstance(classification, str) or not classification.strip():
+        return "UNKNOWN"
+    classification = classification.strip()
+    return None if classification == STAGE_SUCCESS[stage] else classification
+
+
 def _outcome(stage, classification):
     return "PASS" if classification == STAGE_SUCCESS[stage] else "FAIL"
 
@@ -783,16 +812,40 @@ MIN_DATES_PER_BLOCK = 5
 SENSITIVITY_GATE = 0.90
 
 
-def _sensitivity_pass(sensitivity):
-    """The conservative DSR under the wider trial conventions."""
+def _sensitivity_pass(sensitivity, *, programme=False):
+    """The conservative DSR under both wider trial conventions.
+
+    A missing or partial sensitivity record is not evidence. The gate fails
+    closed: both the tuning-candidate count and the declared-experiment count
+    must produce a finite DSR, and the lower of the two must clear the floor.
+    """
     sensitivity = sensitivity or {}
-    values = [value for value in (sensitivity.get("dsr_with_tuning_candidates"),
-                                  sensitivity.get("dsr_at_declared_experiments"),
-                                  sensitivity.get("dsr_programme_bound"))
-              if isinstance(value, (int, float))]
-    conservative = min(values) if values else None
-    return {"pass": conservative is None or conservative >= SENSITIVITY_GATE,
-            "threshold": SENSITIVITY_GATE, "conservative_dsr": conservative}
+    keys = ("dsr_with_tuning_candidates", "dsr_at_declared_experiments")
+    if programme:
+        keys += ("dsr_programme_bound",)
+    values = [sensitivity.get(key) for key in keys]
+    complete = all(isinstance(value, (int, float)) and math.isfinite(float(value))
+                   for value in values)
+    conservative = min(values) if complete else None
+    return {"pass": bool(complete and conservative >= SENSITIVITY_GATE),
+            "status": "COMPUTED" if complete else "NOT_COMPUTED",
+            "threshold": SENSITIVITY_GATE, "conservative_dsr": conservative,
+            "missing": [key for key, value in zip(keys, values)
+                        if not isinstance(value, (int, float))]}
+
+
+def _requires_full_pbo_family(manifest):
+    """The 5+5 preflight applies to a fresh full plan, not to recovery slices.
+
+    A verified resume manifest lists only the remaining experiments, and an
+    adaptive child declares one changed dimension. Applying the fresh-plan
+    family floor to either would make legitimate recovery and adaptation
+    impossible. Both paths are re-derived by their own validators before they
+    reach this point.
+    """
+    return (manifest.get("fixture") != "SYNTHETIC"
+            and manifest.get("resume") is None
+            and manifest.get("adaptive") is None)
 
 
 def _pbo_key(item):
@@ -1238,8 +1291,12 @@ def _rederive_status(out, summary, plan, counted):
                 need(record["whetstone"].get("folds")
                      == (whetstone.get("analysis") or {}).get("folds", []),
                      "SUMMARY_OUTCOME_CHANGED")
-                if whetstone.get("classification") != STAGE_SUCCESS["whetstone"]:
-                    need(stop == "NO_INCREMENTAL_SKILL", "SUMMARY_OUTCOME_CHANGED")
+                expected_stop = stage_stop("whetstone", whetstone.get("classification"))
+                if expected_stop is not None:
+                    # Preserve the classifier's own label. Collapsing an
+                    # unresolved period or persistence result into a skill
+                    # failure would change the scientific diagnosis.
+                    need(stop == expected_stop, "SUMMARY_OUTCOME_CHANGED")
         if "tuning" in stages:
             need(stages["tuning"].get("status") == "ERROR", "SUMMARY_OUTCOME_CHANGED")
             need(stop == "TUNING_ERROR", "SUMMARY_OUTCOME_CHANGED")
@@ -1452,7 +1509,8 @@ def status(out):
                 basis = (value.get("analysis", {}).get("metrics", {})
                          .get("deflated_sharpe", {}).get("deflation_basis"))
                 need(final.get("deflation_basis") == basis, "FINAL_DEFLATION_CHANGED")
-                gate = _sensitivity_pass(final.get("sensitivity"))
+                gate = _sensitivity_pass(final.get("sensitivity"),
+                                         programme=plan["rules"].get("gate_version") == "LAB_GATES_V004")
                 need(candidate.get("sensitivity_gate") is gate["pass"],
                      "CANDIDATE_ELIGIBLE_CHANGED")
                 sensitivity_pass = gate["pass"]

@@ -86,6 +86,12 @@ def ingest(rows, *, sheet_value, arms):
         need(type(row.get("score")) is int and 0 <= row["score"] <= 4,
              f"RATING_ROW_{index}_SCORE")
         need(type(row.get("ready")) is bool, f"RATING_ROW_{index}_READY")
+        # The 0--4 score and the boolean are two views of the same judgement.
+        # A row that says ``score=0, ready=True`` cannot enter a two-rater
+        # endpoint: it would let the analysis choose whichever view flatters an
+        # arm. 3 is the protocol threshold for a runnable card.
+        need((row["score"] >= 3) == row["ready"],
+             f"RATING_ROW_{index}_SCORE_READY")
         need(type(row.get("minutes")) in (int, float) and row["minutes"] >= 0,
              f"RATING_ROW_{index}_MINUTES")
         need(type(row.get("notes_scanned")) is bool, f"RATING_ROW_{index}_NOTES")
@@ -191,46 +197,87 @@ def report(evaluation):
 
 
 def evaluate(rows, *, sheet_value, assignment, arms, contrasts=None, seed=7, permutations=2000):
-    """Intention-to-treat ready rate, agreement, sign-flip contrasts and Holm.
+    """Two-rater intention-to-treat ready rate, agreement, contrasts and Holm.
 
-    ``assignment`` maps item id to arm id. A missing required item for an arm
-    scores zero. A third rater is kept in the sheet but does not change the
-    two-rater ready-rate endpoint.
+    The primary endpoint is joint readiness: both primary raters must mark the
+    card ready. The first two sorted rater ids are the primary pair, so swapping
+    rater names cannot change a rate or a contrast. A third rater is retained
+    in the sheet but does not enter the two-rater endpoint.
+
+    A missing required card is a delivery failure and scores zero. A delivered
+    card missing one or both primary ratings is ``UNRESOLVED``: the conservative
+    rate counts it as not ready, and ``rate_if_unresolved_ready`` gives the
+    upper bound. Both are reported; neither silently replaces the other.
     """
     need(isinstance(sheet_value, dict) and sheet_value.get("schema") == SHEET_SCHEMA,
          "RATING_SHEET")
     need(isinstance(assignment, dict) and assignment, "RATING_ASSIGNMENT")
+    # Validate again even when the caller already ingested. A hand-built row
+    # list must not bypass the closed schema, duplicate or arm-leak rules.
+    validated = ingest(rows, sheet_value=sheet_value, arms=arms)
     names = [arm["id"] for arm in arms]
+    need(len(names) == len(set(names)), "RATING_ARM_DUPLICATE")
     item_ids = [row["item_id"] for row in sheet_value["items"]]
     need(set(assignment) == set(item_ids), "RATING_ASSIGNMENT_COVERAGE")
+    need(set(assignment.values()) <= set(names), "RATING_ASSIGNMENT_ARM")
     by_item = {}
-    for row in rows:
+    for row in validated["rows"]:
         by_item.setdefault(row["item_id"], {})[row["rater_id"]] = row
-    raters = sorted({row["rater_id"] for row in rows})
+    raters = sorted({row["rater_id"] for row in validated["rows"]})
     need(len(raters) >= 2, "RATING_RATERS")
+    primary = raters[:2]
+    need(type(permutations) is int and permutations >= 1, "RATING_PERMUTATIONS")
+    need(type(seed) is int, "RATING_SEED")
+
+    def item_state(item):
+        values = by_item.get(item, {})
+        if not values:
+            return "MISSING"
+        first, second = values.get(primary[0]), values.get(primary[1])
+        if first is None or second is None:
+            return "UNRESOLVED"
+        a, b = bool(first["ready"]), bool(second["ready"])
+        if a and b:
+            return "READY"
+        if a != b:
+            return "SPLIT"
+        return "NOT_READY"
 
     ready = {}
+    readiness = {}
     for arm_id in names:
         required = [item for item in item_ids if assignment[item] == arm_id]
-        scored = []
-        for item in required:
-            values = by_item.get(item, {})
-            # ITT: a missing required card is not silently dropped.
-            scored.append(int(bool(values.get(raters[0], {}).get("ready")))
-                          if values else 0)
-        ready[arm_id] = {"required": len(required), "ready": sum(scored),
-                         "rate": round(sum(scored) / len(required), 6) if required else None}
+        states = {item: item_state(item) for item in required}
+        counts = {name: sum(value == name for value in states.values())
+                  for name in ("READY", "SPLIT", "NOT_READY", "UNRESOLVED", "MISSING")}
+        counts["required"] = len(required)
+        counts["delivered"] = len(required) - counts["MISSING"]
+        counts["jointly_ready"] = counts["READY"]
+        upper_ready = counts["READY"] + counts["UNRESOLVED"]
+        ready[arm_id] = {
+            "required": len(required), "delivered": counts["delivered"],
+            "jointly_ready": counts["READY"], "split": counts["SPLIT"],
+            "not_ready": counts["NOT_READY"], "unresolved": counts["UNRESOLVED"],
+            "missing": counts["MISSING"],
+            "ready": counts["READY"],
+            "rate": round(counts["READY"] / len(required), 6) if required else None,
+            "rate_if_unresolved_ready": (round(upper_ready / len(required), 6)
+                                         if required else None),
+            "rate_delivered": (round(counts["READY"] / counts["delivered"], 6)
+                               if counts["delivered"] else None),
+        }
+        readiness.update({item: state for item, state in states.items()})
 
     labels_a, labels_b = [], []
     for item in item_ids:
         values = by_item.get(item, {})
-        a, b = values.get(raters[0]), values.get(raters[1])
+        a, b = values.get(primary[0]), values.get(primary[1])
         if a is not None and b is not None:
             labels_a.append(bool(a["ready"]))
             labels_b.append(bool(b["ready"]))
     kappa = _kappa(labels_a, labels_b)
     ac1 = _ac1(labels_a, labels_b)
-    agreement = {"raters": raters[:2], "items": len(labels_a),
+    agreement = {"raters": primary, "items": len(labels_a),
                  "kappa": None if kappa is None else round(kappa, 6),
                  "ac1": None if ac1 is None else round(ac1, 6),
                  "gate": 0.6,
@@ -245,28 +292,38 @@ def evaluate(rows, *, sheet_value, assignment, arms, contrasts=None, seed=7, per
         left, right = contrast["left"], contrast["right"]
         need(left in ready and right in ready, "RATING_CONTRAST_ARM")
         shared = [item for item in item_ids if assignment[item] in (left, right)]
-        diffs = []
-        for item in shared:
-            values = by_item.get(item, {})
-            row = values.get(raters[0], {})
-            value = 1 if row.get("ready") else 0
-            diffs.append(value if assignment[item] == left else -value)
-        observed = sum(diffs) / len(diffs) if diffs else 0.0
+        left_items = [item for item in shared if assignment[item] == left]
+        right_items = [item for item in shared if assignment[item] == right]
+        need(left_items and right_items, "RATING_CONTRAST_EMPTY")
+        values = {item: 1 if readiness[item] == "READY" else 0 for item in shared}
+        left_count, right_count = len(left_items), len(right_items)
+        observed = (sum(values[item] for item in left_items) / left_count
+                    - sum(values[item] for item in right_items) / right_count)
         extreme = 0
         for _ in range(permutations):
-            total = sum(value if rng.random() < 0.5 else -value for value in diffs)
-            if abs(total / len(diffs) if diffs else 0) >= abs(observed) - 1e-12:
+            shuffled = list(shared)
+            rng.shuffle(shuffled)
+            perm_left = set(shuffled[:left_count])
+            perm = (sum(values[item] for item in perm_left) / left_count
+                    - sum(values[item] for item in shared if item not in perm_left)
+                    / right_count)
+            if abs(perm) >= abs(observed) - 1e-12:
                 extreme += 1
         p_value = (1 + extreme) / (permutations + 1)
         expected = ready[left]["rate"] - ready[right]["rate"]
         results.append({"name": contrast.get("name"), "left": left, "right": right,
-                        "items": len(shared), "observed": round(observed, 6),
-                        "rate_difference": round(expected, 6), "p_value": round(p_value, 6)})
+                        "items": len(shared), "left_items": left_count,
+                        "right_items": right_count,
+                        "observed": round(observed, 6),
+                        "rate_difference": round(expected, 6),
+                        "p_value": round(p_value, 6)})
     for row, adjusted in zip(results, _holm([row["p_value"] for row in results])):
         row["p_holm"] = adjusted
         row["status"] = "SUPPORTED" if adjusted <= 0.05 else "NOT_SUPPORTED"
     return {"schema": REPORT_SCHEMA, "arms": ready, "agreement": agreement,
             "contrasts": results, "seed": seed, "permutations": permutations,
+            "primary_raters": primary,
             "note": ("A declared contrast above the achieved power is a screen, not a finding. "
-                     "Missing required items score zero under ITT."),
+                     "Both primary raters must agree that a card is ready; missing cards score "
+                     "zero and unresolved delivered cards are shown as bounds."),
             "authorises": []}

@@ -36,8 +36,28 @@ def _text(value, where, limit=2000):
 
 def _idea(value, index):
     need(isinstance(value, dict), f"IDEA_{index}_OBJECT")
-    return {key: _text(value.get(key), f"IDEA_{index}_{key.upper()}", 1200)
-            for key in ("title", "mechanism", "predictor", "outcome", "why_unusual")}
+    out = {key: _text(value.get(key), f"IDEA_{index}_{key.upper()}", 1200)
+           for key in ("title", "mechanism", "predictor", "outcome", "why_unusual")}
+    # Stable identity survives screening. Evidence can then join a rejection
+    # back to the exact proposal instead of keeping only the surviving cards.
+    out["id"] = f"IDEA-{index + 1:03d}"
+    return out
+
+
+def _rejections(rows, ideas):
+    """Keep every rejection and bind it to a proposed idea where possible."""
+    by_title = {str(item.get("title", "")).strip().lower(): item["id"] for item in ideas}
+    out = []
+    for index, row in enumerate(rows):
+        if isinstance(row, dict):
+            item = dict(row)
+        else:
+            item = {"reason": str(row)}
+        item["id"] = str(item.get("id") or by_title.get(
+            str(item.get("title") or item.get("idea") or "").strip().lower())
+            or f"REJECTED-{index + 1:03d}")
+        out.append(item)
+    return out
 
 
 PLACEHOLDERS = {"UNKNOWN", "TBD", "N/A", "NA", "NONE"}
@@ -119,8 +139,9 @@ def ingest(batch, stage1, stage2, out, *,     lane="FORGE_MEASURE", plan=None):
     need(isinstance(stage2, dict) and isinstance(stage2.get("cards"), list), "STAGE2_CARDS")
     cards = [_card(value, index) for index, value in enumerate(stage2["cards"])]
     need(2 <= len(cards) <= 4, "STAGE2_COUNT")
-    rejected = stage2.get("rejected", [])
-    need(isinstance(rejected, list), "STAGE2_REJECTED")
+    raw_rejected = stage2.get("rejected", [])
+    need(isinstance(raw_rejected, list), "STAGE2_REJECTED")
+    rejected = _rejections(raw_rejected, ideas)
     value = {"schema": SCHEMA, "lane": lane, "batch_id": batch.get("batch_id"),
              "question": batch.get("question"),
              "knowledge_cutoff": batch.get("knowledge_cutoff", "UNKNOWN"),
