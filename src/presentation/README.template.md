@@ -31,6 +31,13 @@ PORTFOLIO, HORIZON, POWER, POPULATION and REPLICATION. A sample-dependent child
 needs a verified child dataset with no confirmation overlap; the code never
 acquires one.
 
+Real data has a separate, bounded entry path: `source-catalogue`,
+`acquire`, `derive`, `feature-build` and `population-build`. It records exactly
+which bytes arrived, derives only declared tables, joins them as of the decision
+time and compiles a declared population. The first route and its owner decisions
+are in [the data pipeline](docs/data_pipeline_v001.md). No live call, licence or
+spend is included.
+
 ## At a glance
 
 A plausible story is cheap; reliable evidence is harder. Research OS separates discovery, measurement, economics, prediction and investment evaluation. AI helps formulate and criticise ideas; versioned records, deterministic checks and human approvals govern their advancement.
@@ -76,7 +83,7 @@ flowchart TB
 
 ## What exists today
 
-Checked against the integrated `development/operational-v1` branch (draft PR #50) on **10 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
+Checked against the integrated `development/operational-v1` branch (draft PR #50) on **12 December 2026**, and against `main` and GitHub for the merged history. Software tests establish behaviour, not scientific validity or investment value.
 
 The research lifecycle is now one connected path rather than separate demonstrations: [Scout](docs/research_lifecycle_v001.md) turns an objective into a validated handoff, a campaign consumer turns that handoff into a declared campaign, [Lab](docs/lab_v1.md) executes Crucible, Whetstone and Temper, and Jev, the Armoury and Battle consume the recorded result. `docs/research_lifecycle_v001.md` is the single architecture and operating reference.
 
@@ -92,6 +99,8 @@ The research lifecycle is now one connected path rather than separate demonstrat
 | **Research lifecycle** | One canonical conductor (`lab_v1`), one plan hash, one budget reservation, one hash-chained trial ledger, create-once artifacts, recovery and a run index. A whole lifecycle runs offline in `tests/test_research_lifecycle_v1.py`. |
 | **Intelligence** | Operational Scout with five lanes, three anchored critics, one refinement and a validated handoff; Jev interpretation with abstention; bounded adaptive children in eight declared dimensions; comparison protocols for arms, interpretation and memory. No human rating has been collected, and no improvement is claimed. |
 | **Evidence** | Point-in-time panel with four separate clocks, fifteen quality gates, an eligibility grade, review tiers and an investigation handoff. Licensed real data remains blocked on a licence and an owner decision. |
+| **Real data** | Bounded HTTPS acquisition with redacted receipts, five deterministic provider adapters, as-of multi-source features, a time-safe population compiler and evidence-gated failure diagnosis. Verified offline on synthetic bodies only; no live acquisition or licensed panel. |
+| **Evaluation evidence** | [Cohort evidence](docs/first_run_evidence_v001.md) projects every proposal, refusal, original and revised card, call, stage and assigned denominator from existing artifacts. [Architecture exposure](docs/architecture_exposure_v001.md) is an append-only hash chain for versions, task reuse and protected tasks. Neither is a human rating or a fresh-holdout guarantee. |
 
 ## Evidence and research results
 
@@ -153,13 +162,16 @@ provider, licence, human rating or capital authority is granted.
 
 ## What comes next
 
-The laboratory is built. What it lacks is real data and a human research decision, not another subsystem.
+See the [paired synthetic calibration](docs/empirical/calibration.md) for observed false passes and detection rates.
+
+The [empirical research programme](docs/empirical/programme.md) sets out how to evaluate Research OS alongside the investment hypotheses it tests. Use the [first-run worksheet](docs/empirical/first_run.md) before screening proposals and the [study designs](docs/empirical/studies.md) to decide which changes justify their cost. The [architecture review](docs/empirical/architecture.md) and [diagnostic index](docs/empirical/diagnostics.md) help trace recurring failures and compare simpler alternatives.
 
 1. Owner review of the engineering V1 package (`reports/v1_implementation_final/`) and its remaining external blockers.
 2. A licensed, delisting-inclusive point-in-time panel: the route, fields, retention terms and owner actions are in [data access](docs/data_access_v002.md). Only the owner can accept a licence or approve the spend.
-3. One ten-experiment real-data campaign under [the pilot protocol](docs/pilot_10_experiment_v001.md), preserving null and negative results and spending the recorded budget.
-4. A two-rater human evaluation of Scout output, which is the only way a measurement-ready rate can exist.
-5. A frozen confirmed strategy carried forward in Battle until its real horizon closes.
+3. One ten-experiment real-data campaign under [the pilot protocol](docs/pilot_10_experiment_v001.md), preserving null and negative results and spending the recorded budget. The protocol now requires each comparison family to hold at least five strategies, so ten experiments map 5+5 rather than 4/3/3.
+4. Capture the [first-run cohort evidence](docs/first_run_evidence_v001.md) and record every architecture change in the [exposure ledger](docs/architecture_exposure_v001.md) before comparing variants.
+5. A two-rater human evaluation of Scout output, which is the only way a measurement-ready rate can exist. AI contexts are not human reviewers.
+6. A frozen confirmed strategy carried forward in Battle until its real horizon closes.
 
 These priorities grant no authority. The [full roadmap](docs/strategy/forging_an_edge_roadmap.md) maps stages to code, handoffs and blockers; the [master plan](docs/acceleration/master_plan.md) and owner decisions govern.
 
@@ -180,7 +192,7 @@ python -m src.presentation.exp001 --check
 
 Public checks deny external network/private-data reads; EXP999 uses temporary fake transports. Rebuild this README, tables and figures with `python -m src.presentation.exp001` after editing [the template](src/presentation/README.template.md). Metrics remain generated from canonical records.
 
-The [Forge Hall workstation](docs/workstation_v001.md) runs locally. Scout rehearses hypothesis generation with scripted replies, lets you inspect the critique and dropped ideas, and builds two synthetic experiments from the reviewed cards. Classic demo retains the original three. Start it with `python -m src.research.workstation`. On Windows x64, build the standalone window with `python tools/build_forgehall_desktop.py`. Then `python -m src.research.workstation.desktop --install` installs a desktop shortcut and starts the local engine at login. Pin that shortcut to the taskbar to open the maximized menu with New run, Campaigns and Results. It authorises nothing and never exposes a provider, market feed or order route.
+The [Forge Hall workstation](docs/workstation_v001.md) runs locally. Scout rehearses hypothesis generation with scripted replies, lets you inspect the critique and dropped ideas, and builds two synthetic experiments from the reviewed cards. Classic demo retains the original three. Start it with `python -m src.research.workstation`. On Windows x64, build the standalone window with `python tools/build_forgehall_desktop.py`. Then `python -m src.research.workstation.desktop --install` installs a desktop shortcut and starts the local engine at login. Pin that shortcut to the taskbar to open the maximized menu with New run, Campaigns and Results. It authorises nothing and has no market feed or order route. A live Scout can use a provider key named in the engine environment; the browser never receives the key.
 
 The [documentation index](docs/INDEX.md) is generated from every `docs/**/*.md`; [docs/README.md](docs/README.md) explains full-text search, rebuilds and the local-link check. The public suite fails if the index is stale or a local link is broken.
 

@@ -2,7 +2,7 @@
 
 # Documentation index
 
-302 Markdown documents across 16 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
+313 Markdown documents across 17 areas. Every entry is derived from the document itself: the title is its first heading, the date is the first ISO date in its opening section (or its filename), and the summary is its opening paragraph, trimmed.
 
 Status is not inferred here. Each document states its own state in its opening lines; read it before relying on it. Many historical documents are hash-bound evidence, so this index never moves or rewrites one.
 
@@ -33,7 +33,7 @@ Status is not inferred here. Each document states its own state in its opening l
 
 | Area | Documents | Purpose |
 | --- | ---: | --- |
-| Documentation root | 46 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
+| Documentation root | 50 | Cross-cutting architecture, custody, retrieval, publishing and navigation contracts. |
 | Acceleration | 109 | Experiment execution, data engineering, source reconciliation and phase reports. |
 | Acceleration decisions | 3 | Owner decision packets and replies kept beside the acceleration record. |
 | Architecture | 2 | System design notes that are not operating contracts. |
@@ -44,6 +44,7 @@ Status is not inferred here. Each document states its own state in its opening l
 | Strategy / graph pilot R3 | 2 | R3 packet records and adjudication provenance. |
 | Strategy / graph pilot R4 AI review | 3 | Frozen reviewer checklist, prompts and templates. |
 | Acceleration / Nexus Support | 1 | Documents in this directory. |
+| Empirical | 7 | Documents in this directory. |
 | History | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V002 | 1 | Documents in this directory. |
 | Opportunity Scout / First Comparison V003 | 1 | Documents in this directory. |
@@ -58,6 +59,7 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | --- | --- | --- |
 | [Live surface](LIVE_SURFACE.md) | — | Scope. Every Python module entry point in the repository and every lab_v1 verb. LIVE means a supported current entry point. HISTORICAL means a completed or superseded path kept for replay. FROZEN means a fixed record or... |
 | [Documentation](README.md) | — | One entry point for the repository's documentation set. The documents themselves are unchanged: many are hash-bound evidence records, so consolidation here means an index, a search command and a check, not moving or... |
+| [Architecture exposure ledger V001](architecture_exposure_v001.md) | 2026-12-12 | 2026-12-12. Offline record only. No provider call, data access, experiment or approval is granted. |
 | [Armoury V001: append-only research memory](armoury_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; RETRIEVAL AID ONLY. |
 | [Battle execution boundary V001](battle_execution_boundary_v001.md) | 2026-12-10 | 2026-12-10. CONTRACT ONLY; NO EXECUTION, CAPITAL OR APPROVAL. |
 | [Battle and Lab integration V001: confirmed configuration to forward state](battle_lab_integration_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; SYNTHETIC AND RETROSPECTIVE FIXTURES ONLY. |
@@ -67,8 +69,11 @@ Cross-cutting architecture, custody, retrieval, publishing and navigation contra
 | [Campaign Continuity V001](campaign_continuity_v001.md) | — | One persistent campaign groups exact hypothesis versions and references existing offline operator runs. It does not run those activities, call a provider, acquire evidence, write human decisions or change research... |
 | [Crucible V001: one frozen, reproducible investigation](crucible_v001.md) | 2026-12-09 | 2026-12-09. IMPLEMENTED OFFLINE; NO LIVE DATA, CAMPAIGN OR DOWNSTREAM AUTHORITY. |
 | [Data access and licensing V002: the exact owner action plan](data_access_v002.md) | 2026-12-10 | 2026-12-10. RESEARCH AND PLANNING ONLY. NO SUBSCRIPTION, CONTRACT, DOWNLOAD OR ACQUISITION HAPPENS IN THIS REPOSITORY. For a second-year Mathematics undergraduate at Loughborough University. Every URL in this note was... |
+| [Real data pipeline V001: acquisition, derivation, features and population](data_pipeline_v001.md) | 2026-12-12 | 2026-12-12. IMPLEMENTED OFFLINE; SYNTHETIC VERIFICATION ONLY. No live acquisition, licensed extract, provider call or market claim was made in this branch. The source research is in data_sources_research_v001.md. This... |
+| [Data sources research V001: what can support real point-in-time research](data_sources_research_v001.md) | 2026-12-12 | 2026-12-12. RESEARCH AND PLANNING ONLY. No subscription, purchase, download or acquisition is performed by this repository. Opened pages and observed responses are labelled VERIFIED_LIVE; provider documentation is... |
 | [Evidence infrastructure V001: point-in-time datasets, custody, handoff](evidence_infrastructure_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE; NO LIVE DATA, VENDOR CALL, PROVIDER CALL OR STUDY. Scope: the evidence and investigation-preparation layer — Quarry, Source Retrieval, Source Custody, Discovery Lab, Measurement Gate M... |
 | [Evidence integrity V001: dataset eligibility and refusal rules](evidence_integrity_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. SYNTHETIC FIXTURES ONLY. NO VENDOR EXTRACT, LICENCE OR LIVE PANEL. Branch completion/evidence-operations. Code: src/research/lab_v1/eligibility.py, src/research/lab_v1/quality.py... |
+| [First-run evidence V001](first_run_evidence_v001.md) | — | Projection only. No new registry, no provider call, no authority. |
 | [Intelligence layer V001: Scout memory, Jev and evaluation](intelligence_layer_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, REAL CARD, HUMAN LABEL, CAMPAIGN RUN OR AUTHORITY. |
 | [Intelligence loop V001: operational Scout, Jev consumers and bounded adaptation](intelligence_loop_v001.md) | 2026-12-10 | 2026-12-10. IMPLEMENTED OFFLINE. NO PROVIDER CALL, HUMAN LABEL, REAL DATA, CAMPAIGN RUN OR AUTHORITY. |
 | [Jev navigation: TypeSafe adapter and Quarry integration V001](jev_navigation_provider_v001.md) | 2026-10-25 | 2026-10-25. Additive integration over main 78d3f7c and Quarry PR A. No research provider or source was called. No live permission, effectiveness result, M/H decision, campaign or study activation follows from this code... |
@@ -430,6 +435,20 @@ Documents in this directory.
 | Document | Date | Summary |
 | --- | --- | --- |
 | [Prepared Nexus support case: historical population pruning](acceleration/nexus_support/README.md) | 2026-10-11 | Prepared for owner review; not sent. SDK 1.42.0; observed 2026-10-11. Public package contains an allowlisted derived summary and an existing synthetic request, not private raw event records. evidence.json is... |
+
+## Empirical
+
+Documents in this directory.
+
+| Document | Date | Summary |
+| --- | --- | --- |
+| [Which parts of Research OS earn their place?](empirical/architecture.md) | 2026-12-12 | Use this reference when deciding whether to keep a stage, change how it works, move it, split it or retire it. Start with a decision that could have gone differently. Trace the evidence backwards before assigning... |
+| [Controlled architecture comparisons for one researcher](empirical/architecture_trials.md) | 2026-12-12 | Start with a disputed decision from the diagnostic index. Choose the smallest comparison that could change the architecture decision. These are prospective designs, not features assumed to exist. Use the study... |
+| [Synthetic calibration before a first campaign](empirical/calibration.md) | — | Decision Keep the first real exercise small. The synthetic chain rarely promoted even a planted signal. A stop at confirmation needs a power and coverage review before drawing a conclusion about the mechanism. Keep the... |
+| [Research OS diagnostic index](empirical/diagnostics.md) | 2026-12-12 | Use a repeated pattern to choose the next check. Each entry names competing explanations, a way to separate them and an architectural response that would be warranted if the explanation holds. The responsibility review... |
+| [First real campaign · evaluation worksheet](empirical/first_run.md) | 2026-12-12 | Use this alongside the empirical programme and pilot V003. Complete the pre-exposure sections before the first decision they describe, including a decision to reject an idea. Keep licensed evidence, source identifiers... |
+| [How to tell whether Research OS improves research](empirical/programme.md) | 2026-12-12 | The first real campaign should establish whether the system can produce decisions another analyst can defend, how often it loses a testable idea, and where the next hour of work would help most. A portfolio gain cannot... |
+| [Study designs for evaluating Research OS](empirical/studies.md) | 2026-12-12 | These designs support the empirical programme. Select a study because its answer changes a decision. The first-run record provides the sampling frame. None of these studies is a new execution permission or a reported... |
 
 ## History
 

@@ -11,7 +11,10 @@ from pathlib import Path
 
 from . import IntelligenceError
 from . import comparison as C
+from . import diagnosis as DIAG
 from . import evaluation as E
+from . import evidence_v1 as EV
+from . import exposure_v1 as EX
 from . import jev as J
 from . import knowledge as K
 from . import lifecycle as L
@@ -48,6 +51,12 @@ def main(argv=None):
     diagnose = sub.add_parser("diagnose", help="interpret one recorded stage result")
     diagnose.add_argument("--record", required=True, help="JSON file or - for stdin")
     diagnose.add_argument("--knowledge", help="root with Armoury or ledger JSONL")
+    failure = sub.add_parser("failure", help="evidence-gated diagnosis of one result")
+    failure.add_argument("--record", required=True)
+    failure.add_argument("--probe", help="MEASUREMENT_PROBE_V001 JSON")
+    failure.add_argument("--eligibility", help="LAB_DATASET_ELIGIBILITY_V001 JSON")
+    failure.add_argument("--design", help="{\"valid\": true|false, \"reasons\": [...]}")
+    failure.add_argument("--quality", help="{\"quality_status\": ..., \"gates\": {...}}")
     brief = sub.add_parser("brief", help="build a compact memory brief")
     brief.add_argument("--knowledge", required=True)
     brief.add_argument("--question", required=True)
@@ -96,6 +105,29 @@ def main(argv=None):
     rating_evaluate.add_argument("--out", required=True)
     rating_report = sub.add_parser("rating-report", help="summarise one stored evaluation")
     rating_report.add_argument("--evaluation", required=True)
+    evidence_capture = sub.add_parser("evidence-capture",
+                                      help="project one cohort from existing artifacts")
+    evidence_capture.add_argument("--cohort-id", required=True)
+    evidence_capture.add_argument("--out", required=True)
+    evidence_capture.add_argument("--objective")
+    evidence_capture.add_argument("--assigned-slots")
+    evidence_capture.add_argument("--configuration")
+    evidence_capture.add_argument("--session", action="append", default=[])
+    evidence_capture.add_argument("--execution", action="append", default=[])
+    evidence_capture.add_argument("--campaign", action="append", default=[])
+    evidence_capture.add_argument("--programme")
+    evidence_capture.add_argument("--memory")
+    evidence_capture.add_argument("--adaptive")
+    evidence_capture.add_argument("--operator-events")
+    evidence_verify = sub.add_parser("evidence-verify", help="re-hash one cohort artifact")
+    evidence_verify.add_argument("--artifact", required=True)
+    exposure_check = sub.add_parser("exposure-check", help="verify an exposure ledger")
+    exposure_check.add_argument("--ledger", required=True)
+    exposure_report = sub.add_parser("exposure-report", help="summarise an exposure ledger")
+    exposure_report.add_argument("--ledger", required=True)
+    exposure_record = sub.add_parser("exposure-record", help="append one declared exposure row")
+    exposure_record.add_argument("--ledger", required=True)
+    exposure_record.add_argument("--event", required=True, help="JSON file or -")
     args = parser.parse_args(argv)
     try:
         if args.command == "taxonomy":
@@ -106,6 +138,14 @@ def main(argv=None):
         if args.command == "diagnose":
             index = K.Index.from_root(args.knowledge) if args.knowledge else None
             return _print(J.diagnose(_load(args.record), index))
+        if args.command == "failure":
+            value = DIAG.diagnose(_load(args.record),
+                                  probe=_load(args.probe) if args.probe else None,
+                                  eligibility=(_load(args.eligibility)
+                                               if args.eligibility else None),
+                                  design=_load(args.design) if args.design else None,
+                                  quality=_load(args.quality) if args.quality else None)
+            return _print(value)
         if args.command == "brief":
             index = K.Index.from_root(args.knowledge)
             tags = [tag for tag in args.tags.split(",") if tag]
@@ -152,6 +192,26 @@ def main(argv=None):
             return _print({**value, "out": args.out})
         if args.command == "rating-report":
             return _print(RIO.report(_load(args.evaluation)))
+        if args.command == "evidence-capture":
+            slots = _load(args.assigned_slots) if args.assigned_slots else None
+            operator = _load(args.operator_events) if args.operator_events else ()
+            value = EV.capture(
+                cohort_id=args.cohort_id, out=args.out,
+                objective=_load(args.objective) if args.objective else None,
+                assigned_slots=slots,
+                configuration=_load(args.configuration) if args.configuration else None,
+                sessions=args.session, executions=args.execution, campaigns=args.campaign,
+                programme=args.programme, memory=args.memory, adaptive=args.adaptive,
+                operator_events=operator)
+            return _print({**value, "out": args.out})
+        if args.command == "evidence-verify":
+            return _print(EV.verify(args.artifact))
+        if args.command == "exposure-check":
+            return _print(EX.verify(args.ledger))
+        if args.command == "exposure-report":
+            return _print(EX.report(args.ledger))
+        if args.command == "exposure-record":
+            return _print(EX.append(args.ledger, _load(args.event)))
         if args.command == "check":
             import src.research.intelligence_v1 as package
             rows = [P.resolve(model_id, as_of=P.VERIFIED_AT) for model_id in sorted(P.MODELS)]

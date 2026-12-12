@@ -62,6 +62,11 @@ A test scans the `lab_v1` parser and fails if a verb is missing here.
   `reproduce`, `repro-record`, `repro-verify`, `ledger`, `memory`, `tiers`,
   `doctor`, `battle-strategy`, `battle-strategy-verify`, `battle-lifecycle`,
   `handoff-v2`, `adaptive-compile`, `adaptive-execute`.
+- **LIVE** source planning and custody include `source-catalogue`, `source-coverage`,
+  `acquire-plan`, `acquire` and `acquire-verify`. Acquisition requires its own
+  source, access and execution approvals. Listing a source grants none.
+- **LIVE** local preparation includes `derive`, `derive-verify`, `feature-build`,
+  `feature-verify`, `population-build` and `population-verify`.
 - **HISTORICAL:** `demo`, `battle-demo`, `pit-demo`, `reproduce-demo`,
   `evidence-plan`, `investigation`, `investigation-verify`,
   `campaign-from-handoff`.

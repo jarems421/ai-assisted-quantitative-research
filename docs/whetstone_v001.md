@@ -54,7 +54,7 @@ If the `point_in_time` mode is `ENFORCED`, a row must be available by the test s
 - Mean rank IC, its standard deviation, IC information ratio, one-sample t-statistic, p-value and a deterministic bootstrap 95% interval.
 - Top/bottom quintile gross spread and hit rate. These are diagnostics only; no costs or sizing are applied.
 - Feature importance from the first fold only, labelled as a diagnostic.
-- A classification: `INCREMENTAL_SKILL_SUPPORTED`, `NO_INCREMENTAL_SKILL` or `UNRESOLVED_INSUFFICIENT_PERIODS`.
+- A classification: `INCREMENTAL_SKILL_SUPPORTED`, `NO_INCREMENTAL_SKILL` or `UNRESOLVED_INSUFFICIENT_PERIODS`. V002 also returns `UNRESOLVED_HIGH_PERSISTENCE`; it is insufficient evidence, not a skill failure.
 
 The classification requires at least ten test periods, a mean rank IC at or above the declared minimum, a t-statistic above 2 and skill at or above the declared minimum. It is not a multiple-testing correction across models or specifications; the campaign ledger must count those trials.
 

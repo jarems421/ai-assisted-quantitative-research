@@ -138,8 +138,14 @@ def blind(items, *, seed=20261210):
             "authorises": []}
 
 
-def ingest_ratings(sealed, ratings):
-    """Validate human ratings. No arm, no model-generated flag, two raters."""
+def ingest_ratings(sealed, ratings, *, allow_unresolved=False):
+    """Validate human ratings. No arm, no model-generated flag, two raters.
+
+    ``allow_unresolved`` is for a completed sheet with one missing rater on some
+    items. It keeps those items in the assigned denominator and reports them as
+    unresolved; it never invents the missing judgement. The default stays
+    strict so a caller cannot silently score an incomplete evaluation.
+    """
     need(isinstance(sealed, dict) and isinstance(sealed.get("items"), list), "EVAL_SEALED")
     need(isinstance(ratings, list) and ratings, "EVAL_RATINGS")
     item_ids = {row["item_id"] for row in sealed["items"]}
@@ -170,9 +176,10 @@ def ingest_ratings(sealed, ratings):
         rows.append({key: rating[key] for key in rating})
     need(len(raters) >= 2, "EVAL_TWO_RATERS_REQUIRED")
     missing = sorted(item for item, seen in covered.items() if len(seen) < 2)
-    need(not missing, f"EVAL_ITEMS_NEED_TWO_RATERS:{missing[:5]}")
+    if not allow_unresolved:
+        need(not missing, f"EVAL_ITEMS_NEED_TWO_RATERS:{missing[:5]}")
     return {"schema": SCHEMA + "_RATINGS", "items": len(item_ids), "raters": sorted(raters),
-            "rows": rows, "authorises": []}
+            "rows": rows, "unresolved_items": missing, "authorises": []}
 
 
 def _kappa(left, right):
@@ -198,11 +205,28 @@ def _percentile(values, fraction):
     return ordered[index]
 
 
-def evaluate(sealed, ratings, key, *, cost_by_arm=None, seed=None, baseline_arm=None):
-    """Compute per-arm endpoints from two sealed human ratings."""
+def evaluate(sealed, ratings, key, *, cost_by_arm=None, seed=None, baseline_arm=None,
+             required_by_arm=None, required_batches=None, allow_unresolved=False):
+    """Compute per-arm endpoints from two sealed human ratings.
+
+    ``required_by_arm`` is the assigned denominator in cards. It may exceed the
+    delivered items when a batch failed; those missing assigned cards are zero
+    under the intention-to-treat endpoint and are also reported as an unresolved
+    upper bound. The default is the delivered item count, which preserves the
+    older callers that have no assignment record.
+    """
+    need(required_by_arm is None or isinstance(required_by_arm, dict),
+         "EVAL_REQUIRED_BY_ARM")
+    need(required_batches is None or isinstance(required_batches, dict),
+         "EVAL_REQUIRED_BATCHES")
     need(isinstance(sealed, dict) and sealed.get("key_sha256"), "EVAL_SEALED")
     need(isinstance(key, list) and digest(key) == sealed["key_sha256"], "EVAL_KEY_MISMATCH")
-    validated = ingest_ratings(sealed, ratings)
+    validated = ingest_ratings(sealed, ratings, allow_unresolved=allow_unresolved)
+    raters = sorted({row["rater"] for row in validated["rows"]})
+    # This endpoint is defined by two independent human raters. A third rater
+    # would otherwise enter ``pairs[0]``/``pairs[1]`` by list order and change
+    # the primary rate. Keep the sheet's third rater out of this function.
+    need(len(raters) == 2, "EVAL_EXACTLY_TWO_RATERS")
     seed = sealed.get("seed") if seed is None else seed
     need(isinstance(seed, int), "EVAL_SEED")
     mapping = {row["item_id"]: row for row in key}
@@ -219,33 +243,50 @@ def evaluate(sealed, ratings, key, *, cost_by_arm=None, seed=None, baseline_arm=
     arm_rows = []
     for arm in arms:
         pairs = by_arm.get(arm, [])
-        both_ready = [all(row["measurement_ready"] for row in rows) for rows in pairs]
-        both_feasible = [all(row["source_feasible"] for row in rows) for rows in pairs]
+        complete = [rows for rows in pairs if len(rows) == 2]
+        unresolved_delivered = len(pairs) - len(complete)
+        both_ready = [all(row["measurement_ready"] for row in rows) for rows in complete]
+        both_feasible = [all(row["source_feasible"] for row in rows) for rows in complete]
         novelty = [row["novelty"] for rows in pairs for row in rows]
         significance = [row["economic_significance"] for rows in pairs for row in rows]
         follow = [row["follow_up_usefulness"] for rows in pairs for row in rows
                   if row.get("follow_up_usefulness") is not None]
-        ready_left = [pairs[i][0]["measurement_ready"] for i in range(len(pairs))]
-        ready_right = [pairs[i][1]["measurement_ready"] for i in range(len(pairs))]
+        ready_left = [rows[0]["measurement_ready"] for rows in complete]
+        ready_right = [rows[1]["measurement_ready"] for rows in complete]
         cost = (cost_by_arm or {}).get(arm) or {}
         cards = len(pairs)
+        assigned = int((required_by_arm or {}).get(arm, cards))
+        need(assigned >= cards, f"EVAL_DENOMINATOR:{arm}")
+        unobserved = assigned - cards
+        # One delivered card can have no rater, or one of the two. The lower
+        # endpoint treats it as not ready; the upper endpoint lets every
+        # unresolved card be ready. Neither endpoint drops the card.
+        unresolved = unobserved + unresolved_delivered
+        ready_count = sum(both_ready)
         usd = cost.get("usd") if isinstance(cost.get("usd"), (int, float)) else None
         hours = cost.get("analyst_hours") if isinstance(cost.get("analyst_hours"), (int, float)) else None
         value_per = None
         per_hour = None
-        if usd is not None and usd > 0 and cards:
-            value_per = round(sum(both_ready) / usd, 6)
-        if hours is not None and hours > 0 and cards:
-            per_hour = round(sum(both_ready) / hours, 6)
+        if usd is not None and usd > 0 and assigned:
+            value_per = round(ready_count / usd, 6)
+        if hours is not None and hours > 0 and assigned:
+            per_hour = round(ready_count / hours, 6)
         arm_rows.append({
-            "arm": arm, "cards": cards,
-            "measurement_ready_both": sum(both_ready),
-            "measurement_ready_rate": round(sum(both_ready) / cards, 6) if cards else None,
-            "source_feasible_rate": round(sum(both_feasible) / cards, 6) if cards else None,
+            "arm": arm, "cards": cards, "assigned_cards": assigned,
+            "unresolved_assigned_cards": unresolved,
+            "unresolved_delivered_cards": unresolved_delivered,
+            "complete_two_rater_cards": len(complete),
+            "measurement_ready_both": ready_count,
+            "measurement_ready_rate": round(ready_count / assigned, 6) if assigned else None,
+            "measurement_ready_rate_if_unresolved_ready": (
+                round((ready_count + unresolved) / assigned, 6) if assigned else None),
+            "measurement_ready_rate_delivered": (round(ready_count / cards, 6)
+                                                 if cards else None),
+            "source_feasible_rate": round(sum(both_feasible) / assigned, 6) if assigned else None,
             "novelty_mean": round(_mean(novelty), 6) if novelty else None,
             "economic_significance_mean": round(_mean(significance), 6) if significance else None,
             "follow_up_usefulness_mean": round(_mean(follow), 6) if follow else None,
-            "rater_kappa": round(_kappa(ready_left, ready_right), 6) if cards else None,
+            "rater_kappa": round(_kappa(ready_left, ready_right), 6) if complete else None,
             "usd": usd, "analyst_hours": hours,
             "measurement_ready_per_usd": value_per,
             "measurement_ready_per_hour": per_hour,
@@ -256,14 +297,24 @@ def evaluate(sealed, ratings, key, *, cost_by_arm=None, seed=None, baseline_arm=
     for arm in arms:
         if arm == baseline_arm:
             continue
-        diffs = []
-        for batch in sorted({batch for (name, batch) in by_batch if name == arm}):
+        # The contrast unit is an assigned batch, not a delivered batch. A
+        # failed or missing batch is zero for that arm; a batch missing in both
+        # arms contributes a zero difference but stays visible in the count.
+        assigned = set((required_batches or {}).get(baseline_arm) or []) \
+            | set((required_batches or {}).get(arm) or [])
+        if not assigned:
+            assigned = {batch for (name, batch) in by_batch
+                        if name in (baseline_arm, arm)}
+        diffs, delivered_pairs = [], 0
+        for batch in sorted(assigned):
             left = by_batch.get((baseline_arm, batch))
             right = by_batch.get((arm, batch))
-            if not left or not right:
-                continue
-            left_rate = sum(all(row["measurement_ready"] for row in rows) for rows in left) / len(left)
-            right_rate = sum(all(row["measurement_ready"] for row in rows) for rows in right) / len(right)
+            if left and right:
+                delivered_pairs += 1
+            left_rate = (sum(all(row["measurement_ready"] for row in rows)
+                             for rows in left) / len(left)) if left else 0.0
+            right_rate = (sum(all(row["measurement_ready"] for row in rows)
+                              for rows in right) / len(right)) if right else 0.0
             diffs.append(right_rate - left_rate)
         interval = None
         if len(diffs) >= 2:
@@ -275,9 +326,14 @@ def evaluate(sealed, ratings, key, *, cost_by_arm=None, seed=None, baseline_arm=
             interval = {"low": round(_percentile(samples, 0.025), 6),
                         "high": round(_percentile(samples, 0.975), 6), "resamples": 1000}
         comparisons.append({"baseline": baseline_arm, "arm": arm,
-                            "pairs": len(diffs), "difference": round(_mean(diffs), 6) if diffs else None,
+                            "pairs": len(diffs), "delivered_pairs": delivered_pairs,
+                            "assigned_pairs": len(assigned),
+                            "difference": round(_mean(diffs), 6) if diffs else None,
                             "interval": interval})
     return {"schema": SCHEMA, "status": "DESCRIPTIVE", "items": validated["items"],
+            "assigned_cards": sum(row["assigned_cards"] for row in arm_rows),
+            "unresolved_assigned_cards": sum(row["unresolved_assigned_cards"]
+                                              for row in arm_rows),
             "raters": validated["raters"], "arms": arm_rows, "comparisons": comparisons,
             "primary_endpoint": PRIMARY_ENDPOINT,
             "note": ("Descriptive only. Two raters measure agreement, not truth. A small sample "

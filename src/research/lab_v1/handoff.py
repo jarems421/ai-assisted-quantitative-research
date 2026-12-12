@@ -68,6 +68,11 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
         applied[(target_date, entity)] = (float(item["prediction"]), when)
     need(applied, "HANDOFF_NO_USABLE_PREDICTIONS")
     first = min(key[0] for key in applied)
+    # Keep the panel calendar independent of signal eligibility. An expired
+    # prediction can no longer open a position, but its price still marks one.
+    by_date = {}
+    for when, entity in prices:
+        by_date.setdefault(when, []).append(entity)
     active, rows = {}, []
     for when in dates:
         if when < first:
@@ -75,19 +80,18 @@ def build(whetstone_result, market_panel, temper_template, out, max_signal_age_d
         for (target_date, entity), (signal, origin) in applied.items():
             if target_date == when:
                 active[entity] = (signal, origin)
-        for entity in sorted(active):
-            signal, origin = active[entity]
-            if (when, entity) not in prices:
-                continue
-            age = (date.fromisoformat(when) - date.fromisoformat(origin)).days
-            if age > max_signal_age_days:
-                continue
-            row = [when, entity, f"{prices[(when, entity)]:.12f}", f"{signal:.12f}",
-                   f"{origin}T23:59:00+00:00"]
+        for entity in sorted(by_date[when]):
+            signal, origin = active.get(entity, (None, None))
+            eligible = (origin is not None and
+                        (date.fromisoformat(when) - date.fromisoformat(origin)).days
+                        <= max_signal_age_days)
+            row = [when, entity, f"{prices[(when, entity)]:.12f}",
+                   f"{signal:.12f}" if eligible else "",
+                   f"{origin}T23:59:00+00:00" if eligible else ""]
             for key in optional:
                 row.append(extra[(when, entity)][key])
             rows.append(row)
-    need(len(rows) >= 4, "HANDOFF_TOO_FEW_ROWS")
+    need(sum(bool(row[3]) for row in rows) >= 4, "HANDOFF_TOO_FEW_ROWS")
     header = ["date", "entity", "price", "signal", "available_at", *optional.values()]
     raw = (",".join(header) + "\n"
            + "\n".join(",".join(row) for row in rows) + "\n").encode()

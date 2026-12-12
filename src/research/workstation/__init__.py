@@ -5,8 +5,10 @@ Lab artifacts, creates real programme declarations, scaffolds declared synthetic
 campaigns and starts the existing ``lab_v1`` conductor. It never writes a stage
 result, changes a hash, approves a scientific claim or grants authority.
 
-Everything served is local: ``127.0.0.1`` only, with no provider call, market
-data acquisition, order or credential of its own.
+Everything served is local: ``127.0.0.1`` only. A live Scout can call the
+configured provider through the existing transport; the server stores only the
+credential's environment-variable name and never receives its value. There is no
+market-data acquisition route, order route or credential of its own.
 """
 from __future__ import annotations
 

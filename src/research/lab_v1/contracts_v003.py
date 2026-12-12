@@ -145,8 +145,11 @@ _register(Schema(
               "dispersion": ANY, "dispersion_unit": STR, "dispersion_method": STR,
               "cost_stress_count": INT, "tuning_count": INT, "record_sha256": STR,
               "authorises": LIST},
-    optional={"members": LIST, "dispersion_status": STR},
-    enums={"trial_count_method": {"DISTINCT_BASE_TEMPER_CONFIGURATION"},
+    optional={"members": LIST, "dispersion_status": STR,
+              "declared_experiments": INT, "measured_strategies": INT,
+              "family_complete": BOOL, "selection_scope": STR},
+    enums={"trial_count_method": {"DISTINCT_BASE_TEMPER_CONFIGURATION",
+                                  "DECLARED_SELECTION_FAMILY"},
            "dispersion_unit": {"PER_PERIOD"}},
     purpose="One selection count and dispersion, read by the candidate and the confirmation (WP-17)."))
 

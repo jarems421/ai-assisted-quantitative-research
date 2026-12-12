@@ -111,6 +111,17 @@ class EffectTests(unittest.TestCase):
 
 
 class ErrorControlTests(unittest.TestCase):
+    def test_spending_has_a_finite_budget_and_never_substitutes_iid(self):
+        controls = [CL.sequential_control(0.04, i) for i in range(1, 1001)]
+        self.assertLess(sum(row["threshold"] for row in controls), CL.DEFAULT_Q)
+        self.assertEqual(controls[0]["programme_gate"], "PASS")
+        self.assertEqual(controls[1]["programme_gate"], "FAIL")
+        metrics = {"ic_inference": "EWC", "ic_p_value": 0.001, "ic_p_value_ewc": 0.12}
+        result = {"analysis": {"metrics": metrics}}
+        self.assertEqual(CL.p_value(result), 0.12)
+        del metrics["ic_p_value_ewc"]
+        self.assertIsNone(CL.p_value(result))
+
     def test_bh_adjustment_is_recomputed(self):
         result = CL.bh_adjust([0.01, 0.04, 0.03, 0.20], q=0.10)
         self.assertEqual(result["m"], 4)

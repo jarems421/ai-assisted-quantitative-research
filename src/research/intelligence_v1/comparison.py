@@ -26,7 +26,7 @@ from src.research.armoury_v1 import memory as A
 from src.research.artifact_v1 import write_once
 from src.research.spec import digest
 
-from . import need
+from . import IntelligenceError, need
 from . import adaptation as AD
 from . import consumers as CON
 from . import evaluation as E
@@ -127,24 +127,38 @@ def _slug(value):
 def _entry(by_arm, arm):
     return by_arm.setdefault(arm, {"batches": 0, "cards": 0, "failures": 0,
                                    "experiments": 0, "provider_calls": 0,
-                                   "prompt_chars": 0, "estimated_tokens": 0})
+                                   "prompt_chars": 0, "estimated_tokens": 0,
+                                   "assigned_batches": 0, "delivered_batches": 0,
+                                   "failed_batches": 0, "delivered_cards": 0,
+                                   "assigned_cards": 0, "original_cards": 0})
+
+
+def _card_hash(card):
+    return digest(card)
+
+
+MAX_CARDS_PER_BATCH = 4
 
 
 def run_generation(session, provider, out, *, arms=ARMS, batches=1, index=None, specs=None,
-                   tags=(), batch_prefix="GEN"):
+                   tags=(), batch_prefix="GEN", cards_per_batch=MAX_CARDS_PER_BATCH):
     """Execute the generation comparison offline and collect its items.
 
-    A batch that an arm cannot deliver is recorded as ``ARM_FAILED`` and counts
-    as not measurement-ready. It is never dropped, because dropping the failures
-    would flatter that arm.
+    The item card is the **final** card, after any refinement, because that is
+    the treatment the Lab receives. The untreated card is stored beside it as
+    ``original_card``. A batch that an arm cannot deliver is recorded as
+    ``ARM_FAILED`` and remains in the assigned denominator. It is never dropped,
+    because dropping the failures would flatter that arm.
     """
     need(isinstance(session, dict) and session.get("schema") == O.OBJECTIVE_SCHEMA,
          "COMPARISON_SESSION")
     need(isinstance(arms, (list, tuple)) and arms, "COMPARISON_ARMS")
     need(all(arm in ARMS for arm in arms), "COMPARISON_ARM")
     need(isinstance(batches, int) and 1 <= batches <= 200, "COMPARISON_BATCHES")
+    need(isinstance(cards_per_batch, int) and 1 <= cards_per_batch <= MAX_CARDS_PER_BATCH,
+         "COMPARISON_CARDS")
     out = Path(out)
-    items, failures, by_arm = [], [], {}
+    items, failures, slots, by_arm = [], [], [], {}
     for arm in arms:
         lane = ARM_LANE[arm]
         for number in range(1, batches + 1):
@@ -153,6 +167,11 @@ def run_generation(session, provider, out, *, arms=ARMS, batches=1, index=None, 
             # contrast null while still looking like a valid execution.
             batch_id = f"{session['campaign']['campaign_id']}-{batch_prefix}-B{number}"
             target = out / _slug(arm) / f"batch-{number}"
+            entry = _entry(by_arm, arm)
+            entry["assigned_batches"] += 1
+            slot = {"arm": arm, "batch_id": batch_id, "status": "FAILED",
+                    "cards_per_batch": cards_per_batch, "assigned_cards": cards_per_batch,
+                    "delivered_cards": 0, "original_cards": 0, "reason": None}
             try:
                 result = O.run(session, lane, _pick_provider(provider, arm, number), target,
                                index=index, specs=specs, critique=ARM_CRITIQUE[arm],
@@ -160,31 +179,115 @@ def run_generation(session, provider, out, *, arms=ARMS, batches=1, index=None, 
             except (ValueError, OSError) as error:
                 failures.append({"status": "ARM_FAILED", "arm": arm,
                                  "batch_id": batch_id, "error": str(error)[:300]})
-                entry = _entry(by_arm, arm)
                 entry["batches"] += 1
                 entry["failures"] += 1
+                entry["failed_batches"] += 1
+                slot["reason"] = str(error)[:300]
+                slots.append(slot)
                 continue
-            entry = _entry(by_arm, arm)
             entry["batches"] += 1
-            entry["cards"] += len(result["cards"])
+            entry["delivered_batches"] += 1
+            # Older session artifacts predate ``cards_final``. Use the original
+            # set only as a compatibility fallback; a fresh run always records
+            # the final set explicitly.
+            final_cards = result.get("cards_final", result.get("cards"))
+            original_cards = result.get("cards") or []
+            need(isinstance(final_cards, list) and final_cards, "COMPARISON_FINAL_CARDS")
+            need(isinstance(original_cards, list), "COMPARISON_ORIGINAL_CARDS")
+            entry["cards"] += len(final_cards)
+            entry["original_cards"] += len(original_cards)
+            entry["delivered_cards"] += len(final_cards)
             entry["experiments"] += len(result["handoff"]["experiments"])
             entry["provider_calls"] += result["usage"]["calls"]
             entry["prompt_chars"] += result["usage"]["prompt_chars"]
             entry["estimated_tokens"] += result["usage"]["estimated_tokens"]
-            for position, card in enumerate(result["cards"]):
+            slot.update({"status": "DELIVERED", "delivered_cards": len(final_cards),
+                         "original_cards": len(original_cards),
+                         "assigned_cards": len(final_cards),
+                         "revision_applied": bool(
+                             (result.get("revision_lineage") or {}).get("refinement_applied")),
+                         "original_cards_sha256": (result.get("revision_lineage") or {}).get(
+                             "original_cards_sha256"),
+                         "final_cards_sha256": (result.get("revision_lineage") or {}).get(
+                             "final_cards_sha256")})
+            slots.append(slot)
+            for position, card in enumerate(final_cards):
+                original = original_cards[position] if position < len(original_cards) else None
                 items.append({"arm": arm, "batch_id": batch_id,
                               "card_id": f"{batch_id}-{_slug(arm)}-{position + 1}",
-                              "card": card})
+                              "card": card, "original_card": original,
+                              "final_card_sha256": _card_hash(card),
+                              "original_card_sha256": (_card_hash(original)
+                                                       if original is not None else None),
+                              "revision_applied": bool(
+                                  (result.get("revision_lineage") or {}).get(
+                                      "refinement_applied"))})
+    denominators = _denominators({"slots": slots, "cards_per_batch": cards_per_batch})
+    for arm, row in by_arm.items():
+        row.update({key: denominators.get(arm, {}).get(key, row.get(key))
+                    for key in ("assigned_batches", "delivered_batches", "failed_batches",
+                                "delivered_cards", "assigned_cards")})
     body = {"schema": SCHEMA + "_EXECUTION", "status": "OFFLINE_SYNTHETIC_EXECUTION",
             "protocol": "GENERATION_LANES", "objective_sha256": session["objective_sha256"],
-            "items": items, "count": len(items), "failures": failures, "by_arm": by_arm,
+            "items": items, "count": len(items), "failures": failures, "slots": slots,
+            "by_arm": by_arm, "cards_per_batch": cards_per_batch,
+            "denominators": denominators,
             "endpoint": {"measurement_ready": "NOT_RUN",
                          "reason": "TWO_INDEPENDENT_HUMAN_RATERS_REQUIRED"},
             "authorises": [],
             "note": ("Fixture replies only. Card counts are completeness evidence, not a "
-                     "measurement of any arm.")}
+                     "measurement of any arm. A failed batch remains in the assigned "
+                     "denominator as zero; its card count is unknown and uses the declared "
+                     "cards_per_batch lower assumption when scoring.")}
     body["execution_sha256"] = digest(body)
     return body
+
+
+def _denominators(execution):
+    """Reconcile assigned batches and assigned cards, including failures.
+
+    Delivered cards are known. A failed batch has an unknown card count, so the
+    declared ``cards_per_batch`` is used as the lower assumption for the primary
+    denominator. The number is labelled, never presented as observed.
+    """
+    slots = execution.get("slots") or []
+    # A failed batch has an unknown card count. O.run may return two to four
+    # cards, so the conservative assigned denominator uses the declared maximum,
+    # not the number a successful batch happened to deliver. The lower count is
+    # retained as a labelled sensitivity.
+    cards_per_batch = min(MAX_CARDS_PER_BATCH,
+                          max(int(execution.get("cards_per_batch") or 0),
+                              MAX_CARDS_PER_BATCH))
+    rows = {}
+    for slot in slots:
+        arm = slot.get("arm")
+        if not arm:
+            continue
+        row = rows.setdefault(arm, {
+            "assigned_batches": 0, "delivered_batches": 0, "failed_batches": 0,
+            "delivered_cards": 0, "failed_cards_upper_assumption": 0,
+            "failed_cards_lower_assumption": 0,
+            "assigned_cards": 0, "assigned_cards_lower": 0,
+            "batch_ids": [], "failed_batch_ids": [],
+            "assigned_cards_basis":
+                "DELIVERED_PLUS_MAX_FOUR_PER_FAILED_BATCH"})
+        row["assigned_batches"] += 1
+        if slot.get("batch_id"):
+            row["batch_ids"].append(slot["batch_id"])
+        if slot.get("status") == "DELIVERED":
+            row["delivered_batches"] += 1
+            row["delivered_cards"] += int(slot.get("delivered_cards") or 0)
+        else:
+            row["failed_batches"] += 1
+            row["failed_cards_upper_assumption"] += cards_per_batch
+            row["failed_cards_lower_assumption"] += 2
+            if slot.get("batch_id"):
+                row["failed_batch_ids"].append(slot["batch_id"])
+        row["assigned_cards"] = (row["delivered_cards"]
+                                 + row["failed_cards_upper_assumption"])
+        row["assigned_cards_lower"] = (row["delivered_cards"]
+                                       + row["failed_cards_lower_assumption"])
+    return rows
 
 
 def efficiency(execution):
@@ -228,7 +331,12 @@ def efficiency(execution):
 
 
 def seal(execution, *, seed=20261210):
-    """Blind the collected items and return the sheet and the separate key."""
+    """Blind the final items and the paired original cards separately.
+
+    The primary sheet contains the cards the Lab received. A second, separate
+    sheet contains the untreated cards so original-versus-revised harm can be
+    analysed without mixing the two treatments. The two keys are independent.
+    """
     need(isinstance(execution, dict) and isinstance(execution.get("items"), list),
          "COMPARISON_EXECUTION")
     need(execution["items"], "COMPARISON_ITEMS")
@@ -236,25 +344,91 @@ def seal(execution, *, seed=20261210):
              for row in execution["items"]]
     sheet = E.blind(items, seed=seed)
     key = E.key_for(items, seed=seed)
+    original_rows = [row for row in execution["items"]
+                     if row.get("original_card") is not None]
+    original = None
+    if original_rows:
+        originals = [{"arm": row["arm"], "batch_id": row["batch_id"],
+                      "card": row["original_card"]} for row in original_rows]
+        try:
+            original_sheet = E.blind(originals, seed=seed + 1)
+            original = {"sheet": original_sheet,
+                        "key": E.key_for(originals, seed=seed + 1),
+                        "key_sha256": original_sheet["key_sha256"],
+                        "items": len(originals),
+                        "note": "Untreated cards; rate separately from the primary sheet."}
+        except Exception as error:  # noqa: BLE001 - duplicate cards are a recorded limit
+            # A repeated card is a real collision. Keep the paired originals in
+            # the execution and report why a second blinded sheet was not made.
+            original = {"status": "NOT_SEALED", "items": len(originals),
+                        "reason": str(error)[:300],
+                        "note": "Originals remain paired in the execution items."}
     return {"schema": SCHEMA + "_SEALED", "sheet": sheet, "key": key,
             "key_sha256": sheet["key_sha256"], "items": len(items),
-            "authorises": []}
+            "original": original, "authorises": []}
 
 
 def score(execution, ratings=None, *, key=None, cost_by_arm=None, seed=20261210):
-    """Score the primary endpoint when two independent human ratings exist."""
+    """Score the primary endpoint when two independent human ratings exist.
+
+    The denominator is assigned batches/cards, not delivered cards. A failed
+    batch is zero under the primary intention-to-treat endpoint. When no rating
+    exists, the denominator reconciliation is still returned; no score is made.
+    """
     need(isinstance(execution, dict) and isinstance(execution.get("items"), list),
          "COMPARISON_EXECUTION")
+    denominators = _denominators(execution)
     if not ratings:
         return {"schema": SCHEMA + "_SCORE", "status": "NOT_RUN",
                 "reason": "TWO_INDEPENDENT_HUMAN_RATERS_REQUIRED",
-                "items": len(execution["items"]), "authorises": [],
-                "note": "No rating exists, so no arm has a score."}
+                "items": len(execution["items"]),
+                "assigned_batches": sum(row["assigned_batches"]
+                                        for row in denominators.values()),
+                "delivered_batches": sum(row["delivered_batches"]
+                                         for row in denominators.values()),
+                "failed_batches": sum(row["failed_batches"]
+                                      for row in denominators.values()),
+                "denominators": denominators, "authorises": [],
+                "note": "No rating exists, so no arm has a score. The assigned "
+                        "denominator is retained, including failed batches."}
     sealed = seal(execution, seed=seed)
     if key is None:
         key = sealed["key"]
-    body = E.evaluate(sealed["sheet"], ratings, key, cost_by_arm=cost_by_arm, seed=seed)
-    return {**body, "status": "DESCRIPTIVE"}
+    required = {arm: row["assigned_cards"] for arm, row in denominators.items()}
+    batches = {arm: row["batch_ids"] for arm, row in denominators.items()}
+    try:
+        body = E.evaluate(sealed["sheet"], ratings, key, cost_by_arm=cost_by_arm, seed=seed,
+                          required_by_arm=required, required_batches=batches,
+                          allow_unresolved=True)
+    except IntelligenceError as error:
+        if "TWO_RATERS" not in str(error):
+            raise
+        # One rater supplied no rows at all. There is no two-rater endpoint,
+        # but the assigned cohort is not discarded: every assigned card is
+        # unresolved, so the honest bounds are zero to one.
+        return {"schema": SCHEMA + "_SCORE", "status": "NOT_RUN",
+                "reason": "MISSING_RATER", "items": len(execution["items"]),
+                "assigned_batches": sum(row["assigned_batches"]
+                                        for row in denominators.values()),
+                "delivered_batches": sum(row["delivered_batches"]
+                                         for row in denominators.values()),
+                "failed_batches": sum(row["failed_batches"]
+                                      for row in denominators.values()),
+                "denominators": denominators,
+                "bounds": {arm: {"assigned_cards": row["assigned_cards"],
+                                 "unresolved_assigned_cards": row["assigned_cards"],
+                                 "measurement_ready_rate_lower": 0.0,
+                                 "measurement_ready_rate_upper": 1.0}
+                           for arm, row in denominators.items()},
+                "authorises": [],
+                "note": "A missing rater leaves the cohort unresolved; no score is made."}
+    return {**body, "status": "DESCRIPTIVE", "denominators": denominators,
+            "assigned_batches": sum(row["assigned_batches"]
+                                    for row in denominators.values()),
+            "delivered_batches": sum(row["delivered_batches"]
+                                     for row in denominators.values()),
+            "failed_batches": sum(row["failed_batches"]
+                                  for row in denominators.values())}
 
 
 def run_memory(session, providers, out, *, index, specs=None, tags=()):

@@ -22,8 +22,9 @@ def _rows(sheet_value, assignment, raters=("A", "B"), missing=()):
         if item_index in missing:
             continue
         for rater in raters:
+            is_ready = ready[rater][item_index]
             rows.append({"schema": R.ROW_SCHEMA, "item_id": item, "rater_id": rater,
-                         "score": 3, "ready": ready[rater][item_index], "minutes": 2.0,
+                         "score": 4 if is_ready else 2, "ready": is_ready, "minutes": 2.0,
                          "notes_scanned": True, "created_at": "2026-12-11T10:00:00+00:00"})
     return rows
 
@@ -71,6 +72,68 @@ class RatingTests(unittest.TestCase):
                             arms=arms, permutations=100)
         self.assertEqual(first["arms"], second["arms"])
         self.assertEqual(first["agreement"]["kappa"], second["agreement"]["kappa"])
+
+    def test_a_split_vote_is_not_jointly_ready(self):
+        sheet_value = self._sheet()
+        assignment = self._assignment(sheet_value)
+        arms = [{"id": "ARM_A", "name": "Arm Alpha"}, {"id": "ARM_B", "name": "Arm Beta"}]
+        rows = R.ingest(_rows(sheet_value, assignment), sheet_value=sheet_value, arms=arms)["rows"]
+        report = R.evaluate(rows, sheet_value=sheet_value, assignment=assignment,
+                            arms=arms, permutations=100)
+        # ARM_A has one joint yes and one split vote. The split vote is not ready.
+        self.assertEqual(report["arms"]["ARM_A"]["jointly_ready"], 1)
+        self.assertEqual(report["arms"]["ARM_A"]["split"], 1)
+        self.assertEqual(report["arms"]["ARM_A"]["rate"], 0.5)
+
+    def test_swapping_rater_names_leaves_rates_and_contrasts_unchanged(self):
+        sheet_value = self._sheet()
+        assignment = self._assignment(sheet_value)
+        arms = [{"id": "ARM_A", "name": "Arm Alpha"}, {"id": "ARM_B", "name": "Arm Beta"}]
+        rows = _rows(sheet_value, assignment)
+        swapped = [dict(row, rater_id={"A": "B", "B": "A"}[row["rater_id"]])
+                   for row in rows]
+        first = R.evaluate(R.ingest(rows, sheet_value=sheet_value, arms=arms)["rows"],
+                           sheet_value=sheet_value, assignment=assignment, arms=arms,
+                           permutations=100)
+        second = R.evaluate(R.ingest(swapped, sheet_value=sheet_value, arms=arms)["rows"],
+                            sheet_value=sheet_value, assignment=assignment, arms=arms,
+                            permutations=100)
+        self.assertEqual(first["primary_raters"], second["primary_raters"])
+        self.assertEqual(first["arms"], second["arms"])
+        self.assertEqual([row["rate_difference"] for row in first["contrasts"]],
+                         [row["rate_difference"] for row in second["contrasts"]])
+        self.assertEqual([row["p_value"] for row in first["contrasts"]],
+                         [row["p_value"] for row in second["contrasts"]])
+
+    def test_a_missing_rater_is_unresolved_with_bounds(self):
+        sheet_value = self._sheet()
+        assignment = self._assignment(sheet_value)
+        arms = [{"id": "ARM_A", "name": "Arm Alpha"}, {"id": "ARM_B", "name": "Arm Beta"}]
+        rows = _rows(sheet_value, assignment)
+        first_item = next(iter(assignment))
+        rows = [row for row in rows if not (row["item_id"] == first_item
+                                            and row["rater_id"] == "B")]
+        report = R.evaluate(R.ingest(rows, sheet_value=sheet_value, arms=arms)["rows"],
+                            sheet_value=sheet_value, assignment=assignment, arms=arms,
+                            permutations=100)
+        arm = report["arms"]["ARM_A"]
+        self.assertEqual(arm["required"], 2)
+        self.assertEqual(arm["delivered"], 2)
+        self.assertEqual(arm["unresolved"], 1)
+        self.assertEqual(arm["jointly_ready"], 0)
+        self.assertEqual(arm["rate"], 0.0)
+        self.assertEqual(arm["rate_if_unresolved_ready"], 0.5)
+
+    def test_score_and_ready_must_agree(self):
+        sheet_value = self._sheet()
+        assignment = self._assignment(sheet_value)
+        rows = _rows(sheet_value, assignment)
+        rows[0]["score"] = 4
+        rows[0]["ready"] = False
+        with self.assertRaisesRegex(IntelligenceError, "SCORE_READY"):
+            R.ingest(rows, sheet_value=sheet_value,
+                     arms=[{"id": "ARM_A", "name": "Arm Alpha"},
+                           {"id": "ARM_B", "name": "Arm Beta"}])
 
     def test_an_arm_name_in_notes_is_refused(self):
         sheet_value = self._sheet()

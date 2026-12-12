@@ -108,6 +108,8 @@ def _signal_rows(handoff, variables):
         for row in reader:
             when = (row.get(date_col) or "").strip()
             entity = (row.get(entity_col) or "").strip()
+            if row.get(signal_col) == "":
+                continue  # Mark-only row after expiry.
             try:
                 signal = float(row.get(signal_col))
             except (TypeError, ValueError) as error:

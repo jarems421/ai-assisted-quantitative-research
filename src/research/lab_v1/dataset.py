@@ -186,6 +186,12 @@ def verify(manifest_path):
     if manifest.get("schema") in ("LAB_DATASET_V002", "LAB_DATASET_V003"):
         from . import pit
         return pit.verify(manifest_path)
+    if manifest.get("schema") == "LAB_FEATURE_DATASET_V001":
+        from . import features
+        return features.verify(manifest_path)
+    if manifest.get("schema") == "LAB_POPULATION_DATASET_V001":
+        from . import population
+        return population.verify(manifest_path)
     need(manifest.get("schema") == DATASET_SCHEMA, "MANIFEST_SCHEMA")
     panel = manifest_path.parent / manifest["panel"]
     need(panel.is_file(), "PANEL_MISSING")
@@ -215,6 +221,12 @@ def slice_panel(manifest_path, start, end, out_dir):
     if isinstance(parent, dict) and parent.get("schema") in ("LAB_DATASET_V002", "LAB_DATASET_V003"):
         from . import pit
         return pit.slice_panel(manifest_path, start, end, out_dir)
+    if isinstance(parent, dict) and parent.get("schema") == "LAB_FEATURE_DATASET_V001":
+        from . import features
+        return features.slice_panel(manifest_path, start, end, out_dir)
+    if isinstance(parent, dict) and parent.get("schema") == "LAB_POPULATION_DATASET_V001":
+        from . import population
+        return population.slice_panel(manifest_path, start, end, out_dir)
     verified = verify(manifest_path)
     manifest = read_json(Path(manifest_path))
     start, end = _date(start, "SLICE_START"), _date(end, "SLICE_END")
@@ -284,11 +296,14 @@ def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
     grouped = {}
     for row in rows:
         grouped.setdefault(row[entity], []).append(row)
+    sessions = {day: i for i, day in enumerate(sorted({r[date_column] for r in rows}))}
     for entity_rows in grouped.values():
         entity_rows.sort(key=lambda item: item[date_column])
         for index, row in enumerate(entity_rows):
             future = index + 1 + horizon
-            if future >= len(entity_rows):
+            if (future >= len(entity_rows) or
+                    sessions[entity_rows[future][date_column]] - sessions[row[date_column]]
+                    != 1 + horizon):
                 row[target] = ""
                 row[realised] = ""
                 continue
@@ -367,13 +382,16 @@ def validate_forward_target(manifest_path, horizon, *, target=None, realised=Non
     for row in rows:
         grouped.setdefault(row[entity], []).append(row)
     checked = 0
+    sessions = {day: i for i, day in enumerate(sorted({r[date_column] for r in rows}))}
     for entity_rows in grouped.values():
         entity_rows.sort(key=lambda item: item[date_column])
         for index, row in enumerate(entity_rows):
             future = index + 1 + horizon
             stored = str(row.get(target) or "").strip()
             stored_date = str(row.get(realised) or "").strip()
-            if future >= len(entity_rows):
+            if (future >= len(entity_rows) or
+                    sessions[entity_rows[future][date_column]] - sessions[row[date_column]]
+                    != 1 + horizon):
                 need(stored == "" and stored_date == "", "TARGET_EMPTY_MISMATCH")
                 continue
             base_price = _float(entity_rows[index + 1].get(price), "TARGET_BASE_PRICE")

@@ -6,6 +6,19 @@ This is the exact protocol for the first real ten-experiment pilot on the integr
 Lab path. It is a plan, not an authorisation. The owner must separately obtain the
 data and the licence, and must approve the final `plan_sha256`.
 
+> **Amendment 2026-12-12: comparison-family floor.** The original text said a
+> comparison family needs at least two strategies. Two is the arithmetic minimum
+> for a PBO split, but it is too thin to support a confirmation. This revision
+> adds a new preflight floor: every non-synthetic comparison family in a fresh
+> full plan needs at least five base configurations. The earlier validator did
+> not require that. The ten hypotheses must map into comparison families of at
+> least five each; with ten experiments, that means 5+5. Five is a design floor,
+> not a power guarantee: it removes a known structural failure, but ten experiments
+> still cannot support a strong familywise claim. The three
+> economic families can be represented across those two comparison families. The
+> earlier two-strategy sentence is retained below as the PBO computation floor so
+> the change is visible, not silently rewritten.
+
 The protocol uses the current `LAB_INIT_PLAN_V001` scaffold and the programme
 journal. A campaign built from a validated V002 handoff uses `LAB_CAMPAIGN_V003`;
 a campaign built with `init` uses `LAB_CAMPAIGN_V002`. Both carry the programme
@@ -21,7 +34,7 @@ All eight must hold before `check` is run on real data.
 | 2 | The owner has the right to use it for research | Licence record and, for a licensed vendor, a `QUARRY_DATASET_CUSTODY_V001` record |
 | 3 | The confirmation period is later and disjoint | A separate verified panel, created before the run |
 | 4 | A research programme exists before the plan | `programme --action init` with one owner, question and claim grade |
-| 5 | Ten hypotheses are declared before any result | One `LAB_INIT_PLAN_V001` plan with ten experiments and a declared `comparison_family` for each |
+| 5 | Ten hypotheses are declared before any result | One `LAB_INIT_PLAN_V001` plan with ten experiments; every `comparison_family` holds at least five strategies (5+5 for ten) |
 | 6 | Every hypothesis names its design before the run | `direction`, `design`, `estimator`, `controls`, `time`, `entity`, `cluster`, `covariance`, `hac_lags`, `placebo`, `power`, `statement`, `falsifier`, `outcome` and `filters`, as applicable |
 | 7 | One named owner approves the plan | Typed `plan_sha256` at `run` |
 | 8 | No live provider, order or capital authority is requested | The campaign path has none |
@@ -35,8 +48,14 @@ If any condition fails, stop. A synthetic pass is not a substitute.
   untouched until confirmation.
 - **Experiments.** Ten, in at least three declared economic families. Each experiment
   declares a `comparison_family`. A comparison family holds the portfolio and cost
-  policy fixed and needs at least two strategies; a family with one strategy cannot
-  compute PBO and cannot produce an eligible candidate.
+  policy fixed. A family with one strategy cannot compute PBO. The PBO computation
+  floor is two strategies, but the confirmation floor for this pilot is five. Every
+  declared family in the fresh full plan must hold at least five experiments before
+  `check`; a resume or adaptive slice is validated against its parent plan, not
+  re-counted as a new 5+5 plan. Map the ten
+  into two 5-strategy comparison families. The three economic families may be
+  represented across those two comparison families. A 4/3/3 comparison split is
+  refused as `PBO_GROUP_UNDERFILLED` before any stage runs.
 - **Direction and falsifier.** Each hypothesis declares a sign and a falsifier.
   A contradicted sign is `DIRECTION_CONTRADICTED`, not a falsified mechanism.
   `MECHANISM_FALSIFIED` needs a recorded `falsifier_observed`.
@@ -105,7 +124,10 @@ The plan's `programme.root` is resolved relative to the `--out` folder, not the
 plan folder. For the layout above, declare `"root": "../programme"`.
 
 `init` writes the three stage specs, the rules copy and a programme-bound campaign,
-then calls `check`. A refused plan writes no campaign manifest. `run` is create-once.
+then calls `check`. For this non-synthetic pilot, the generated Whetstone V002
+spec uses `point_in_time.mode = ENFORCED` and requires an `available_at` column;
+a panel without usable availability evidence is refused at the stage. A refused
+plan writes no campaign manifest. `run` is create-once.
 `programme.resume_run` re-verifies the plan, every result hash and the ledger; it
 never repeats a verified investigation. A changed dataset, spec, handoff or
 confirmation manifest is refused.
@@ -154,6 +176,10 @@ The pilot is **scientifically interpretable** only when:
    grade;
 7. the report labels every result as association or simulation.
 
+A plan with any underfilled comparison family is not scientifically interpretable:
+its candidates could never pass PBO. Such a plan is stopped at preflight, not run
+and then labelled unassessable.
+
 A candidate confirmed at the exploratory grade is a candidate for further
 prospective work. It is not a confirmatory result, an edge, a forecast or an order.
 
@@ -167,6 +193,7 @@ Stop and report, without retrying:
 - an artifact that fails `status`;
 - a budget exhaustion (`STAGE_BUDGET`);
 - a PBO screen `FAIL` or `NOT_COMPUTED` for a candidate group;
+- a comparison family below the declared PBO floor (`PBO_GROUP_UNDERFILLED`);
 - a confirmation `REJECTED`.
 
 A stage error without a verified result is an operational failure, not a scientific

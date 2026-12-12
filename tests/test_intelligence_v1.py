@@ -10,10 +10,13 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from src.research.armoury_v1 import memory as A
 from src.research.intelligence_v1 import IntelligenceError
+from src.research.intelligence_v1 import comparison as C
 from src.research.intelligence_v1 import evaluation as E
+from src.research.intelligence_v1 import operational as O
 from src.research.intelligence_v1 import jev as J
 from src.research.intelligence_v1 import knowledge as K
 from src.research.intelligence_v1 import lifecycle as L
@@ -73,6 +76,10 @@ class TaxonomyTests(unittest.TestCase):
         self.assertEqual(periods["primary"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
         self.assertEqual(periods["mechanism_status"], "MECHANISM_NOT_TESTED")
         self.assertFalse(periods["mechanism_falsified"])
+        persistent = T.classify("WHETSTONE", "UNRESOLVED_HIGH_PERSISTENCE")
+        self.assertEqual(persistent["primary"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
+        self.assertEqual(persistent["mechanism_status"], "MECHANISM_NOT_TESTED")
+        self.assertFalse(persistent["mechanism_falsified"])
         deflated = T.classify("TEMPER", "POSITIVE_BUT_NOT_DEFLATED")
         self.assertEqual(deflated["primary"], T.SELECTION_OVERFITTING)
         self.assertFalse(deflated["direction_contradicted"])
@@ -470,6 +477,15 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "TWO_RATERS_REQUIRED"):
             E.ingest_ratings(sealed, ratings)
 
+    def test_third_rater_cannot_change_the_two_rater_endpoint(self):
+        sealed = E.blind(self._items())
+        key = E.key_for(self._items())
+        ratings = self._ratings(sealed)
+        extra = dict(ratings[0])
+        extra["rater"] = "R3"
+        with self.assertRaisesRegex(Exception, "EVAL_EXACTLY_TWO_RATERS"):
+            E.evaluate(sealed, ratings + [extra], key)
+
     def test_evaluate_reports_per_arm_and_interval(self):
         sealed = E.blind(self._items())
         key = E.key_for(self._items())
@@ -479,6 +495,138 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(rates["FORGE_M"], 0.0)
         self.assertIsNotNone(result["comparisons"][0]["interval"])
         self.assertEqual(result["status"], "DESCRIPTIVE")
+
+    def test_operational_lineage_keeps_original_and_hands_final_cards_to_lab(self):
+        def objective():
+            return O.objective(
+                "Does concentration delay pass-through?",
+                campaign={"campaign_id": "T1", "family": "pass_through",
+                          "budget": {"max_stage_runs": 9, "max_experiments": 4}},
+                catalogue=[{"source": "synthetic panel", "access": "ACCESSIBLE"}],
+                tags=["pricing"])
+
+        original = card()
+        second = card(title="Freight and inventory",
+                      mechanism="Freight surcharges raise inventory days.",
+                      predictor="fuel surcharge", outcome="inventory days")
+        finding = {"dimension": "SCIENTIFIC", "severity": "HARD", "field": "falsifier",
+                   "quote": "No positive interaction.",
+                   "problem": "The falsifier has no threshold.",
+                   "proposed_change": "Name the sign and the smallest material effect."}
+        revised = dict(original, falsifier="Zero or negative at 1 percentage point.",
+                       responses=[{"finding_id": "F01", "disposition": "CHANGED",
+                                   "justification": "Named the sign and threshold."}])
+        provider = O.FixtureProvider([
+            {"match": "Propose 2-4 unusual", "reply": {"cards": [original, second]}},
+            {"match": "scientific critic", "reply": {"findings": [finding]}},
+            {"match": "economic critic", "reply": {"findings": []}},
+            {"match": "adversarial critic", "reply": {"findings": []}},
+            {"match": "Revise the supplied cards once",
+             "reply": {"cards": [revised, second]}},
+        ], declared_id="FIXTURE-LINEAGE")
+        with tempfile.TemporaryDirectory() as tmp:
+            result = O.run(objective(), "FORGE_CONTROL", provider, Path(tmp) / "run",
+                           specs=None, critique=True, refine=True)
+        self.assertEqual(result["cards"][0]["falsifier"], "No positive interaction.")
+        self.assertEqual(result["cards_final"][0]["falsifier"],
+                         "Zero or negative at 1 percentage point.")
+        self.assertTrue(result["revision_lineage"]["refinement_applied"])
+        self.assertNotEqual(result["revision_lineage"]["original_cards_sha256"],
+                            result["revision_lineage"]["final_cards_sha256"])
+        self.assertEqual(len(result["cards_final"]), len(result["cards"]))
+        self.assertEqual(result["handoff"]["refinement"]["revision"], 2)
+
+    def test_comparison_rates_final_cards_and_keeps_originals(self):
+        session = {"schema": "SCOUT_OBJECTIVE_V001",
+                   "campaign": {"campaign_id": "T"}, "objective_sha256": "a" * 64}
+        original = {"falsifier": "old", "title": "original"}
+        final = {"falsifier": "new", "title": "revised"}
+        result = {"cards": [original], "cards_final": [final],
+                  "revision_lineage": {"refinement_applied": True},
+                  "handoff": {"experiments": []},
+                  "usage": {"calls": 1, "prompt_chars": 10, "estimated_tokens": 3}}
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(C.O, "run", return_value=result):
+            execution = C.run_generation(session, None, Path(tmp), arms=("FORGE_CONTROL",),
+                                          batches=1)
+        item = execution["items"][0]
+        self.assertEqual(item["card"], final)
+        self.assertEqual(item["original_card"], original)
+        self.assertEqual(item["final_card_sha256"], C._card_hash(final))
+        self.assertEqual(item["original_card_sha256"], C._card_hash(original))
+        self.assertNotEqual(item["final_card_sha256"], item["original_card_sha256"])
+        self.assertEqual(execution["slots"][0]["status"], "DELIVERED")
+
+    def test_a_failed_batch_stays_in_the_assigned_denominator(self):
+        session = {"schema": "SCOUT_OBJECTIVE_V001",
+                   "campaign": {"campaign_id": "T"}, "objective_sha256": "a" * 64}
+        result = {"cards": [{"title": "one"}], "cards_final": [{"title": "one"}],
+                  "revision_lineage": {"refinement_applied": False},
+                  "handoff": {"experiments": []},
+                  "usage": {"calls": 1, "prompt_chars": 10, "estimated_tokens": 3}}
+        calls = {"n": 0}
+
+        def fake(*args, **kwargs):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise ValueError("provider failed")
+            return result
+
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(C.O, "run", side_effect=fake):
+            execution = C.run_generation(session, None, Path(tmp), arms=("FORGE_CONTROL",),
+                                          batches=2, cards_per_batch=2)
+        arm = execution["denominators"]["FORGE_CONTROL"]
+        self.assertEqual(arm["assigned_batches"], 2)
+        self.assertEqual(arm["delivered_batches"], 1)
+        self.assertEqual(arm["failed_batches"], 1)
+        self.assertEqual(arm["delivered_cards"], 1)
+        self.assertEqual(arm["assigned_cards"], 5)
+        self.assertEqual(arm["assigned_cards_lower"], 3)
+        self.assertEqual(execution["slots"][1]["status"], "FAILED")
+        scored = C.score(execution)
+        self.assertEqual(scored["status"], "NOT_RUN")
+        self.assertEqual(scored["assigned_batches"], 2)
+        self.assertEqual(scored["delivered_batches"], 1)
+        self.assertEqual(scored["failed_batches"], 1)
+        self.assertNotIn("arms", scored)
+        sealed = C.seal(execution)
+        ratings = []
+        for item in sealed["sheet"]["items"]:
+            for rater in ("R1", "R2"):
+                ratings.append({"item_id": item["item_id"], "rater": rater,
+                                "source": "HUMAN", "measurement_ready": True,
+                                "source_feasible": True, "novelty": 3,
+                                "economic_significance": 3})
+        scored = C.score(execution, ratings)
+        self.assertEqual(scored["arms"][0]["assigned_cards"], 5)
+        self.assertAlmostEqual(scored["arms"][0]["measurement_ready_rate"], 1 / 5, places=6)
+        self.assertEqual(scored["arms"][0]["unresolved_assigned_cards"], 4)
+        missing_rater = C.score(execution, [row for row in ratings if row["rater"] == "R1"])
+        self.assertEqual(missing_rater["status"], "NOT_RUN")
+        self.assertEqual(missing_rater["reason"], "MISSING_RATER")
+        self.assertEqual(missing_rater["bounds"]["FORGE_CONTROL"]["assigned_cards"], 5)
+        self.assertEqual(missing_rater["bounds"]["FORGE_CONTROL"]["measurement_ready_rate_upper"], 1.0)
+
+    def test_one_missing_rater_is_bounded_not_dropped(self):
+        key = [{"item_id": "A", "arm": "X", "batch_id": "b1"},
+               {"item_id": "B", "arm": "X", "batch_id": "b1"}]
+        sealed = {"items": [{"item_id": "A"}, {"item_id": "B"}],
+                  "key_sha256": E.digest(key), "seed": 1}
+        base = {"source": "HUMAN", "measurement_ready": True,
+                "source_feasible": True, "novelty": 3, "economic_significance": 3}
+        ratings = [{**base, "item_id": "A", "rater": "R1"},
+                   {**base, "item_id": "A", "rater": "R2"},
+                   {**base, "item_id": "B", "rater": "R1"}]
+        with self.assertRaisesRegex(IntelligenceError, "ITEM.*TWO_RATERS"):
+            E.ingest_ratings(sealed, ratings)
+        checked = E.evaluate(sealed, ratings, key, allow_unresolved=True)
+        arm = checked["arms"][0]
+        self.assertEqual(arm["assigned_cards"], 2)
+        self.assertEqual(arm["unresolved_delivered_cards"], 1)
+        self.assertEqual(arm["measurement_ready_both"], 1)
+        self.assertAlmostEqual(arm["measurement_ready_rate"], 0.5, places=6)
+        self.assertAlmostEqual(arm["measurement_ready_rate_if_unresolved_ready"], 1.0, places=6)
 
     def test_retrieval_report_with_labels(self):
         index = K.Index([record(), record(hypothesis_id="EXP-2",

@@ -150,7 +150,8 @@ def _software():
     import numpy
     import scipy
     import statsmodels
-    return {"python": platform.python_version(), "numpy": _version(numpy), "scipy": _version(scipy),
+    return {"engine_version": "CRUCIBLE_V001", "gate_version": "LAB_GATES_V004",
+            "python": platform.python_version(), "numpy": _version(numpy), "scipy": _version(scipy),
             "statsmodels": _version(statsmodels), "platform": platform_label()}
 
 

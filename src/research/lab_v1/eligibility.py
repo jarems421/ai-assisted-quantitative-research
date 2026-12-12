@@ -87,7 +87,26 @@ def _inherit_quality(verified, manifest, manifest_path):
 
 
 def _custody(manifest, manifest_path):
-    """Load and verify the custody record a licensed panel declares, if any."""
+    """Load and verify the custody record a licensed panel declares, if any.
+
+    A derived feature or population panel inherits the custody record of the
+    dataset it was built from. The record is still verified at its own path.
+    """
+    base = manifest.get("derived_base")
+    if base:
+        base_path = Path(base["manifest"])
+        if not base_path.is_absolute():
+            base_path = (Path(manifest_path).parent / base_path).resolve()
+        if not base_path.is_file():
+            return None, "CUSTODY_BASE_MISSING"
+        try:
+            base_manifest = read_json(base_path)
+        except (OSError, ValueError, KeyError):
+            return None, "CUSTODY_BASE_UNREADABLE"
+        from src.research.artifact_v1 import hash_file
+        if hash_file(base_path) != base["sha256"]:
+            return None, "CUSTODY_BASE_CHANGED"
+        return _custody(base_manifest, base_path)
     if not manifest.get("custody"):
         return None, None
     spec_path = Path(manifest_path).parent / manifest.get("spec", "spec.json")
@@ -152,7 +171,14 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
 
     # 2. A legacy panel cannot re-derive its own metadata. Its bytes verify, but
     #    its fixture, licence and universe labels are asserted, not bound.
-    pit_bound = schema_version in (pit.SCHEMA, pit.SCHEMA_V003)
+    derived = schema_version in ("LAB_FEATURE_DATASET_V001",
+                                 "LAB_POPULATION_DATASET_V001")
+    if derived:
+        origin = manifest.get("derived_base")
+        if not (isinstance(origin, dict) and origin.get("manifest")
+                and origin.get("sha256")):
+            _refuse("DERIVED_BASE_ABSENT", refusals)
+    pit_bound = schema_version in (pit.SCHEMA, pit.SCHEMA_V003) or derived
     legacy = not pit_bound
     if legacy:
         checks["metadata_binding"] = "LEGACY_V001_UNBOUND"
@@ -160,6 +186,8 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
             _refuse("LEGACY_V001_METADATA_UNBOUND", refusals)
         else:
             warnings.append("LEGACY_V001_METADATA_UNBOUND")
+    elif derived:
+        checks["metadata_binding"] = "DERIVED_BOUND"
     else:
         checks["metadata_binding"] = "SPEC_BOUND"
 
@@ -167,7 +195,7 @@ def evaluate(manifest_path, purpose="DEMO", *, requires_features=False):
     #     basis in the hashed spec. A label that disagrees with the class, or a
     #     live claim with no rights evidence, is refused (S05-F03, S05-F08).
     provenance = manifest.get("provenance") or {}
-    if schema_version == pit.SCHEMA_V003:
+    if schema_version == pit.SCHEMA_V003 or (derived and provenance):
         expected_class = pit.FIXTURE_CLASS.get(fixture)
         checks["provenance"] = provenance.get("fixture_class")
         if provenance.get("fixture_class") != expected_class:
