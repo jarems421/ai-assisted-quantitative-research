@@ -7,9 +7,8 @@
   const toastStack = document.getElementById('toast-stack');
   const veil = document.getElementById('veil');
   const navLinks = Array.from(document.querySelectorAll('.nav-btn'));
-  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  const state = { seq: 0, poll: null, overview: null, engineLoaded: false,
+  const state = { seq: 0, poll: null, engineLoaded: false,
                   memory: { q: '', facet: '' }, memorySeq: 0 };
 
   const SUCCESS = new Set([
@@ -155,26 +154,19 @@
     }
   }
 
-  function setEngine(ok, data) {
+  function setEngine(ok) {
     const lamp = document.getElementById('engine-lamp');
     const label = document.getElementById('engine-state');
-    const sub = document.getElementById('engine-sub');
-    if (!lamp || !label || !sub) return;
+    if (!lamp || !label) return;
     lamp.classList.toggle('lit', ok);
     label.textContent = ok ? 'FIRE LIT' : 'FIRE OUT';
-    sub.textContent = ok ? 'LOCAL ENGINE · SYNTHETIC ONLY' : 'LOCAL SERVER UNREACHABLE';
-    if (ok && data) {
-      const version = document.getElementById('foot-version');
-      if (version) version.textContent = String(data.version || 'V001').replace('FORGEHALL_', '');
-    }
   }
 
   async function refreshEngine() {
     try {
-      const data = await api('/api/overview');
-      state.overview = data;
+      await api('/api/health');
       state.engineLoaded = true;
-      setEngine(true, data);
+      setEngine(true);
     } catch (error) {
       setEngine(false);
     }
@@ -202,9 +194,8 @@
     Art.paint(view);
   }
 
-  function pageHead(kicker, title, hint, actions = '') {
-    return `<div class="page-head"><div><p class="kicker">${esc(kicker)}</p>
-      <h2>${esc(title)}</h2>${hint ? `<p class="hint">${esc(hint)}</p>` : ''}</div>
+  function pageHead(title, actions = '') {
+    return `<div class="page-head"><h2>${esc(title)}</h2>
       <div class="head-actions">${actions}</div></div>`;
   }
 
@@ -221,8 +212,8 @@
     return '<span class="stamp stamp-real stamp-flat" title="Recorded research artifact.">RECORDED</span>';
   }
 
-  function emptyState(icon, title, note, cta = '') {
-    return `<div class="empty">${Art.icon(icon)}<b>${esc(title)}</b><span>${esc(note)}</span>${cta}</div>`;
+  function emptyState(icon, title, cta = '') {
+    return `<div class="empty">${Art.icon(icon)}<b>${esc(title)}</b>${cta}</div>`;
   }
 
   // ------------------------------------------------------------------ veil
@@ -259,6 +250,8 @@
     stopPoll();
     const seq = ++state.seq;
     activeNav(name);
+    document.body.classList.toggle('home', name === 'hearth');
+    document.body.classList.toggle('creating', name === 'forge');
     window.scrollTo({ top: 0, behavior: 'instant' });
     if (!state.engineLoaded) refreshEngine();
     document.title = `${name.toUpperCase()} · FORGEHALL`;
@@ -275,121 +268,35 @@
   }
 
   // ------------------------------------------------------------------ hearth
-  async function screenHearth(seq) {
-    const data = await api('/api/overview');
-    if (stale(seq)) return;
-    state.overview = data;
-    state.engineLoaded = true;
-    setEngine(true, data);
-    const next = data.next || { label: 'DECLARE THE FIRST OBJECTIVE', route: '#/forge', detail: '' };
-    const counters = [
-      ['OBJECTIVES', data.counts.objectives],
-      ['CAMPAIGNS', data.counts.builds],
-      ['RUNS COMPLETE', data.counts.complete],
-    ];
-    const recent = data.recent || [];
-    view.innerHTML = `<section class="screen">
-      <div class="hero plate">
-        <div class="hero-copy">
-          <p class="kicker">THE HALL · ${esc(dateOnly(data.now))}</p>
-          <h2>WORK THE METAL.<br><span>KEEP THE RECORD.</span></h2>
-          <p class="hero-note">One question enters. The Lab decides what survives.</p>
-          <div class="row">
-            <a class="btn btn-ember" href="#/forge">OPEN THE FORGE ${Art.icon('chev')}</a>
-            <a class="btn btn-iron" href="#/blade">THE BLADE</a>
-          </div>
-          <div class="counters">
-            ${counters.map(([label, value]) => `<div class="counter"><b data-count="${Number(value) || 0}">${Number(value) || 0}</b><span>${esc(label)}</span></div>`).join('')}
-          </div>
-        </div>
-        <div class="hero-scene"><canvas id="hall-scene"></canvas><span class="scene-tag">THE HALL · LOCAL LIGHT · NO ORDERS</span></div>
-      </div>
-
-      <div class="hearth-grid">
-        <div class="plate next-plate">
-          <div class="plate-head"><h3 class="plate-title">NEXT AT THE BENCH</h3><span class="plate-sub">ONE ACTION</span></div>
-          <div class="next-label">${esc(next.label)}</div>
-          <div class="next-detail">${esc(next.detail || '')}</div>
-          <div class="next-row"><a class="btn btn-ember" href="${esc(next.route)}">GO ${Art.icon('chev')}</a>
-          <span class="plate-sub">${data.counts.memory} MEMORY ROW${data.counts.memory === 1 ? '' : 'S'} · ${data.counts.confirmations} CONFIRMATION${data.counts.confirmations === 1 ? '' : 'S'}</span></div>
-          <div class="flow-strip">
-            ${[['forge', 'hammer', 'FORGE'], ['anvil', 'anvil', 'ANVIL'], ['blade', 'blade', 'BLADE'], ['armoury', 'chest', 'ARMOURY']].map(([kind, icon, label]) => `<span class="flow-step ${next.kind === kind ? 'on' : ''}">${Art.icon(icon)}<b>${label}</b></span>`).join('<i>›</i>')}
-          </div>
-          <div class="next-facts"><span>ONE PLAN</span><span>ONE SEAL</span><span>ONE RECORD</span></div>
-        </div>
-        <div class="plate">
-          <div class="plate-head"><h3 class="plate-title">WHAT THIS HALL WILL NOT DO</h3><span class="plate-sub">BOUNDARIES</span></div>
-          <div class="boundary-list">
-            ${(data.boundaries || []).map((row) => `<div class="boundary-row">
-              <span class="boundary-key">${Art.icon('warn')}${esc(row.label)}</span>
-              <span class="boundary-detail">${esc(row.detail)}</span></div>`).join('')}
-          </div>
-        </div>
-      </div>
-
-      <div class="plate recent">
-        <div class="plate-head"><h3 class="plate-title">ON THE BENCH</h3><span class="plate-sub">${esc(data.repo.branch || '')} · ${esc(data.repo.head || 'NO HEAD')}</span></div>
-        ${recent.length ? recent.map((row) => `<a class="row-link" href="${esc(row.route)}">
-          <span class="rid">${esc(row.id)}</span>
-          <span><span class="kat">${row.kind === 'objective' ? 'OBJECTIVE' : 'CAMPAIGN'} · ${ago(row.at)}</span><span class="rtitle">${esc(row.title)}</span></span>
-          ${pill(row.status)}</a>`).join('') : emptyState('anvil', 'THE HALL IS QUIET', 'No objective is declared. The forge is cold, not closed.',
-            '<a class="btn btn-ember" href="#/forge">DECLARE THE FIRST OBJECTIVE</a>')}
+  function screenHearth() {
+    view.innerHTML = `<section class="title-screen">
+      <div class="title-menu">
+        <h1>Forge<span>Hall</span></h1>
+        <div class="ornament">${Art.icon('flame')}</div>
+        <nav aria-label="Main menu">
+          <a href="#/forge">${Art.icon('hammer')}New run</a>
+          <a href="#/anvil">${Art.icon('anvil')}Campaigns</a>
+          <a href="#/blade">${Art.icon('scroll')}Results</a>
+        </nav>
       </div>
     </section>`;
-    Art.paint(view);
-    Art.scene(document.getElementById('hall-scene'), 'hall');
-    animateCounters();
   }
 
-  function animateCounters() {
-    if (reduceMotion.matches) return;
-    view.querySelectorAll('[data-count]').forEach((node) => {
-      const target = Number(node.dataset.count) || 0;
-      if (target === 0) return;
-      const started = performance.now();
-      const step = (now) => {
-        const ratio = Math.min(1, (now - started) / 420);
-        node.textContent = String(Math.round(target * (1 - Math.pow(1 - ratio, 3))));
-        if (ratio < 1) requestAnimationFrame(step);
-      };
-      requestAnimationFrame(step);
-    });
-  }
-
-  // ------------------------------------------------------------------- forge
   async function screenForge(seq) {
     const data = await api('/api/objectives');
     if (stale(seq)) return;
     const lastOwner = (data.items[0] && data.items[0].owner) || localStorage.getItem('forgehall.owner') || '';
     view.innerHTML = `<section class="screen">
-      ${pageHead('02 / THE FORGE', 'DECLARE THE CLAIM', 'One question. One owner. One declared synthetic campaign.',
-        `<a class="btn btn-iron small" href="#/anvil">THE ANVIL ${Art.icon('chev')}</a>`)}
-      <div class="split">
+      <div class="new-run">
+        ${pageHead('New run')}
         <form class="plate forge-form" id="forge-form">
-          <h3>STRIKE A NEW BILLET</h3>
-          <p class="form-lead">The claim enters the Lab. Nothing is proven at the forge.</p>
-          <div class="field"><label for="forge-owner"><span class="index">01</span>OWNER</label>
-            <input id="forge-owner" name="owner" type="text" maxlength="80" autocomplete="off" value="${esc(lastOwner)}" placeholder="Your name">
-            <span class="field-note">The name on the programme declaration. It must be typed again to seal.</span></div>
-          <div class="field"><label for="forge-question"><span class="index">02</span>QUESTION / HYPOTHESIS</label>
-            <textarea id="forge-question" name="question" maxlength="600" placeholder="What relationship will this hall test?"></textarea>
-            <span class="field-note">State one claim. The Lab scratches it, tests it, and may break it.</span></div>
-          <div class="sealed-grade">${Art.icon('lock')} <span>EXPLORATORY</span><small>Confirmatory handoffs are not wired here.</small></div>
-          <div class="submit-row"><button class="btn btn-ember" id="forge-submit" type="submit">${Art.icon('hammer')} STRIKE THE FORGE</button></div>
-          <p class="field-note" style="margin-top:10px">This writes a Lab synthetic fixture: 3 declared experiments, 23 reserved stage runs.</p>
+          <div class="field"><label for="forge-owner">OWNER</label>
+            <input id="forge-owner" name="owner" type="text" maxlength="80" autocomplete="off" value="${esc(lastOwner)}" placeholder="Your name"></div>
+          <div class="field"><label for="forge-question">HYPOTHESIS</label>
+            <textarea id="forge-question" name="question" maxlength="600" placeholder="Enter a hypothesis"></textarea></div>
+          <div class="sealed-grade">${Art.icon('lock')} <span>EXPLORATORY</span><small>Synthetic · 3 experiments</small></div>
+          <div class="submit-row"><button class="btn btn-ember" id="forge-submit" type="submit">${Art.icon('hammer')} CREATE OBJECTIVE</button></div>
         </form>
-        <div>
-          <div class="section-label">DECLARED OBJECTIVES · ${data.count}</div>
-          <div class="order-list">
-            ${data.items.length ? data.items.map((row) => `<a class="order ${row.status === 'DRAFT' ? 'draft' : ''}" href="${row.build_id ? `#/anvil/${esc(row.build_id)}` : `#/anvil/${esc(row.objective_id)}`}">
-              <div class="order-top"><span class="oid">${esc(row.objective_id)}</span>${pill(row.status)}</div>
-              <div class="oquestion">${esc(row.question)}</div>
-              <div class="ofoot"><span class="ometa">${esc(row.owner)} · ${ago(row.created_at)} · ${row.claim_grade || 'EXPLORATORY'}</span>
-              <span class="ometa">${row.build_id ? 'OPEN CAMPAIGN' : 'TAKE TO ANVIL'} ${Art.icon('chev')}</span></div>
-            </a>`).join('') : emptyState('scroll', 'NO CLAIM IS POSTED', 'The forge needs one question before the fire can work.',
-              '')}
-          </div>
-        </div>
       </div>
     </section>`;
     Art.paint(view);
@@ -409,7 +316,7 @@
         await sleep(450);
         veilOff();
         Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 34);
-        notify('OBJECTIVE DECLARED', `${objective.objective_id} · TAKE IT TO THE ANVIL`, 'good');
+        notify('OBJECTIVE DECLARED', `${objective.objective_id}`, 'good');
         navigate(`#/anvil/${objective.objective_id}`);
       } catch (error) {
         veilOff();
@@ -432,25 +339,25 @@
       detail = await api(`/api/builds/${encodeURIComponent(build.build_id)}`);
       if (stale(seq)) return;
     }
-    const sealed = Boolean(detail && detail.run.state !== 'NOT_RUN');
+
     const actions = `${detail && detail.run.state === 'NOT_RUN' ? '<button class="btn btn-quiet small" id="recheck-btn">RE-VERIFY</button>' : ''}
-      <a class="btn btn-iron small" href="#/forge">NEW OBJECTIVE</a>`;
+      <a class="btn btn-iron small" href="#/forge">NEW RUN</a>`;
     view.innerHTML = `<section class="screen">
-      ${pageHead('03 / THE ANVIL', sealed ? 'THE BILLET IS SEALED' : 'DRESS THE BILLET',
-        sealed ? 'The declaration is sealed. Stage results are read-only in the Blade.' : 'The campaign is declared and checked. The owner seals the exact plan.', actions)}
-      <div class="split narrow">
+      ${pageHead('Campaigns', actions)}
+      <div class="split">
         <aside>
-          <div class="section-label">CAMPAIGNS · ${builds.count}</div>
+          <div class="section-label">Plans &amp; drafts</div>
           <div class="anvil-list">
+            ${objectives.items.filter(row => !row.build_id).map(row => `<a class="build-chip" href="#/anvil/${esc(row.objective_id)}">
+              ${Art.icon('hammer')}<span class="bc-question">${esc(row.question)}</span>${pill('DRAFT')}</a>`).join('')}
             ${builds.items.length ? builds.items.map((row) => `<a class="build-chip ${build && row.build_id === build.build_id ? 'active' : ''}" href="#/anvil/${esc(row.build_id)}">
               ${Art.icon(row.run.state === 'COMPLETE' ? 'chest' : row.run.state === 'RUNNING' ? 'flame' : 'anvil')}
               <span><span class="bc-id">${esc(row.build_id)}</span><span class="bc-question">${esc(row.question)}</span></span>
-              ${pill(row.run.state)}</a>`).join('') : emptyState('anvil', 'NO BILLET', 'Forge an objective first.', '<a class="btn btn-quiet small" href="#/forge">OPEN FORGE</a>')}
+              ${pill(row.run.state)}</a>`).join('') : ''}
           </div>
-          ${objectives.drafts ? `<p class="field-note" style="margin-top:12px">${objectives.drafts} objective${objectives.drafts === 1 ? '' : 's'} still waiting at the forge.</p>` : ''}
         </aside>
         <div id="anvil-detail">
-          ${draft && (!build || draft.build_id === null) ? draftPlate(draft) : detail ? buildPlate(detail) : emptyState('anvil', 'NOTHING TO DRESS', 'Declare an objective, then stock the anvil with its campaign.', '<a class="btn btn-ember" href="#/forge">OPEN THE FORGE</a>')}
+          ${draft && (!build || draft.build_id === null) ? draftPlate(draft) : detail ? buildPlate(detail) : emptyState('anvil', 'Select or create a campaign', '<a class="btn btn-ember" href="#/forge">New run</a>')}
         </div>
       </div>
     </section>`;
@@ -515,7 +422,7 @@
               await sleep(650);
               veilOff();
               Art.sparks(window.innerWidth / 2, window.innerHeight / 2, 46);
-              notify('THE BLADE IS IN THE FIRE', 'WATCH THE CONDUCTOR. THE LOG IS LIVE.', 'good');
+              notify('RUN STARTED', detail.build_id, 'good');
               navigate(`#/blade/${detail.build_id}`);
             } catch (error) {
               veilOff();
@@ -533,14 +440,8 @@
       <div class="billet-head"><div><span class="kicker">DRAFT OBJECTIVE</span><h3>${esc(draft.question)}</h3>
         <div class="billet-meta"><span>${esc(draft.objective_id)}</span><span>OWNER ${esc(draft.owner)}</span><span>${esc(draft.claim_grade)}</span></div></div>
         <span class="stamp stamp-local">UNBUILT</span></div>
-      <div class="billet-stats">
-        <div class="bstat"><b>0</b><span>CAMPAIGNS</span></div>
-        <div class="bstat"><b>3</b><span>PLANNED EXPERIMENTS</span></div>
-        <div class="bstat"><b>SYNTH</b><span>FIXTURE</span></div>
-        <div class="bstat"><b>1</b><span>RUN PER PLAN</span></div>
-      </div>
-      ${emptyState('hammer', 'NO CAMPAIGN STANDS HERE', 'Stock the anvil to solve the synthetic dataset and declare its experiments. This writes a Lab fixture, not a market claim.',
-        '<button class="btn btn-ember" id="stock-btn" type="button">STOCK THE ANVIL</button>')}
+      ${emptyState('hammer', 'Synthetic campaign',
+        '<button class="btn btn-ember" id="stock-btn" type="button">BUILD CAMPAIGN</button>')}
     </div>`;
   }
 
@@ -553,9 +454,11 @@
     const ready = check.status === 'READY';
     const mark = (ok, idle) => `<span class="check-mark ${idle ? 'idle' : ok ? '' : 'bad'}"></span>`;
     return `<article class="plate billet">
-      <div class="billet-head"><div><span class="kicker">CAMPAIGN BILLET</span><h3>${esc(build.question)}</h3>
+      <div class="billet-head"><div><span class="kicker">Campaign</span><h3>${esc(build.question)}</h3>
         <div class="billet-meta"><span>${esc(build.build_id)}</span><span>OWNER ${esc(build.owner)}</span><span>${esc(build.claim_grade || 'EXPLORATORY')}</span></div></div>
         ${stampSynthetic()}</div>
+      ${hashline('PLAN', build.plan_sha256)}
+      <details><summary>Plan details · ${esc(check.status || 'UNKNOWN')}</summary>
       <div class="billet-stats">
         <div class="bstat"><b>${(build.experiments || []).length || 3}</b><span>EXPERIMENTS</span></div>
         <div class="bstat"><b>${reservation.stage_runs || '—'}</b><span>RUNS RESERVED</span></div>
@@ -569,7 +472,6 @@
         <div class="check-row">${mark(Boolean(build.programme_id))} <b>PROGRAMME</b> <span>${esc(build.programme_id || '—')}</span></div>
       </div>
       <div class="hash-grid">
-        ${hashline('PLAN', build.plan_sha256)}
         ${hashline('DATASET', build.dataset_sha256)}
         ${hashline('PROGRAMME', build.programme_id)}
       </div>
@@ -579,23 +481,20 @@
           <span class="estate" title="${esc(row.statement || '')}">${esc(row.statement || row.hypothesis_id || '')}</span>
           ${pill(row.review_tier || 'STANDARD')}</div>`).join('') || '<p class="field-note">No experiment is declared in the plan.</p>'}
       </div>
-      <p class="field-note" style="margin-top:10px">Synthetic calibration fixture from the Lab demo generator. The declaration fixed the dataset, stage specs and plan hash.</p>
+      </details>
     </article>
     ${build.run.state === 'NOT_RUN' ? sealPlate(build) : sealedPlate(build)}`;
   }
 
   function sealPlate(build) {
     return `<div class="plate seal-plate mt">
-      <div class="plate-head"><h3 class="plate-title">SEAL THE BILLET</h3><span class="plate-sub">OWNER + EXACT PLAN HASH</span></div>
-      <h3 class="seal-title">STRIKE TO START THE CONDUCTOR</h3>
-      <p class="seal-note">Typing the exact hash is the approval. The Lab allows one run for this plan.</p>
+      <div class="plate-head"><h3 class="plate-title">Seal &amp; run</h3><span class="plate-sub">ONE RUN PER PLAN</span></div>
       <form id="seal-form">
         <div class="seal-grid">
           <div class="field"><label for="seal-owner">OWNER</label><input id="seal-owner" type="text" maxlength="80" autocomplete="off" value="${esc(build.owner || '')}"></div>
           <div class="field seal-hash"><label for="seal-hash">PLAN HASH · 64 HEX</label><input id="seal-hash" type="text" spellcheck="false" autocomplete="off" placeholder="paste the exact plan hash"></div>
         </div>
-        <div class="seal-actions"><button class="btn btn-ember" id="seal-submit" type="submit" disabled>${Art.icon('hammer')} STRIKE TO SEAL</button>
-          <span class="field-note">The plan hash is in the PLAN row above. The owner must match the declaration.</span></div>
+        <div class="seal-actions"><button class="btn btn-ember" id="seal-submit" type="submit" disabled>${Art.icon('hammer')} SEAL &amp; RUN</button></div>
       </form>
     </div>`;
   }
@@ -603,12 +502,11 @@
   function sealedPlate(build) {
     const run = build.run || {};
     return `<div class="plate seal-plate mt">
-      <div class="plate-head"><h3 class="plate-title">THE SEAL IS SET</h3><span class="plate-sub">ONE RUN · READ ONLY</span></div>
+      <div class="plate-head"><h3 class="plate-title">Run</h3><span class="plate-sub">ONE RUN · READ ONLY</span></div>
       <div class="seal-result">
         <div><b class="hot">${esc(run.state)}</b><p class="seal-note mb0">Owner ${esc(run.owner || build.owner || '')} · started ${esc(dt(run.started_at))} · ${esc(elapsed(run.started_at, run.finished_at))}</p></div>
-        <a class="btn btn-ember" href="#/blade/${esc(build.build_id)}">OPEN THE BLADE ${Art.icon('chev')}</a>
+        <a class="btn btn-ember" href="#/blade/${esc(build.build_id)}">VIEW RESULTS ${Art.icon('chev')}</a>
       </div>
-      ${run.state === 'COMPLETE' ? '<p class="field-note" style="margin:10px 0 0">The run has a summary. The Blade and Armoury hold its recorded artifacts.</p>' : ''}
     </div>`;
   }
 
@@ -616,13 +514,15 @@
   async function screenBlade(seq, arg) {
     const runs = await api('/api/runs');
     if (stale(seq)) return;
-    let build = runs.items.find((row) => row.build_id === arg);
-    if (!build) build = runs.items.find((row) => row.run.state !== 'NOT_RUN') || runs.items[0];
+    const build = runs.items.find(row => row.build_id === arg);
     if (!build) {
-      view.innerHTML = `<section class="screen">${pageHead('04 / THE BLADE', 'THE RUN WORKSPACE', 'Stage results appear here only after the Lab writes them.')}
-        ${emptyState('blade', 'NO BLADE IN THE FIRE', 'Seal a campaign at the anvil. The conductor writes Crucible, Whetstone, Temper and Confirmation.',
-          '<a class="btn btn-ember" href="#/anvil">OPEN THE ANVIL</a>')}</section>`;
-      Art.paint(view);
+      const started = runs.items.filter(row => row.run.state !== 'NOT_RUN');
+      view.innerHTML = `<section class="screen">${pageHead('Results')}
+        ${started.length ? started.map(row => `<a class="build-chip" href="#/blade/${esc(row.build_id)}">
+          ${Art.icon(row.run.state === 'RUNNING' ? 'flame' : 'scroll')}
+          <span><span class="bc-id">${esc(row.build_id)}</span>${esc(row.question)}</span>
+          ${pill(row.run.state)}</a>`).join('') :
+          emptyState('scroll', 'No runs yet', '<a class="btn btn-ember" href="#/anvil">Campaigns</a>')}</section>`;
       return;
     }
     const detail = await api(`/api/runs/${encodeURIComponent(build.build_id)}`);
@@ -642,17 +542,19 @@
     const unsealed = detail.state === 'NOT_RUN';
     const hasSummary = Boolean(detail.has_summary || (detail.experiments && detail.experiments.length));
     const actions = `<button class="btn btn-quiet small" id="blade-refresh" type="button">REFRESH</button>
-      <a class="btn btn-iron small" href="#/anvil/${esc(detail.build_id)}">ANVIL</a>`;
+      <a class="btn btn-iron small" href="#/anvil/${esc(detail.build_id)}">Plan</a>`;
     return `<section class="screen">
       <div class="blade-head">
-        <div><p class="kicker">04 / THE BLADE · ${esc(detail.build_id)}</p>
+        <div><p class="kicker">${esc(detail.build_id)}</p>
           <h2 class="blade-question">${esc(detail.question || 'UNNAMED CAMPAIGN')}</h2>
           <div class="blade-id">PLAN ${esc(shortHash(detail.plan_sha256))} · ${esc(detail.fixture || 'SYNTHETIC')}</div></div>
         <div class="row" id="blade-state-wrap">${stampSynthetic()} <span id="blade-state">${pill(detail.state)}</span>${actions}</div>
       </div>
-      ${unsealed ? emptyState('lock', 'THE BILLET IS NOT SEALED', 'The owner must type the exact plan hash at the anvil before the conductor starts.',
-        `<a class="btn btn-ember" href="#/anvil/${esc(detail.build_id)}">GO TO THE ANVIL</a>`) :
-      `<div id="stations-wrap">${stationsHTML(detail)}</div>
+      ${unsealed ? emptyState('lock', 'Unsealed plan',
+        `<a class="btn btn-ember" href="#/anvil/${esc(detail.build_id)}">Review plan</a>`) :
+      `${hasSummary ? resultsHTML(detail) : ''}
+       <details ${hasSummary ? '' : 'open'}><summary>Run activity</summary>
+       <div id="stations-wrap">${stationsHTML(detail)}</div>
        <div class="forge-grid">
          <div>
            <div class="plate progress-plate"><div id="progress-wrap">${progressHTML(detail)}</div></div>
@@ -661,13 +563,9 @@
          <aside class="blade-side">
            ${runStateHTML(detail)}
            ${hasSummary ? accountingHTML(detail) : ''}
-           <div class="plate">
-             <div class="plate-head"><h3 class="plate-title">THE LAB IS THE AUTHORITY</h3><span class="plate-sub">READ ONLY</span></div>
-             <p class="field-note mb0">Stage results, the ledger and the confirmation are written by the Lab. This screen reads them. It cannot edit a result, repeat a plan or grant authority.</p>
-           </div>
          </aside>
        </div>
-       ${hasSummary ? resultsHTML(detail) : ''}`}
+       </details>`}
     </section>`;
   }
 
@@ -767,7 +665,6 @@
 
   function resultsHTML(detail) {
     const rows = detail.experiments || [];
-    const expected = (detail.plan && detail.plan.rules && detail.plan.rules.max_experiments) || 3;
     const stageCell = (code) => {
       if (!code) return '<span class="mini idle">—</span>';
       const failure = /^(NO_|NOT_|UNSUPPORTED|UNINFORMATIVE|REJECT|INVALID|FAIL|ERROR)/i.test(code);
@@ -777,7 +674,7 @@
     };
     return `<div class="results">
       <div class="plate">
-        <div class="plate-head"><h3 class="plate-title">EXPERIMENTS · ${rows.length}</h3><span class="plate-sub">CLICK FOR RECORDED DETAIL</span></div>
+        <div class="plate-head"><h3 class="plate-title">EXPERIMENTS · ${rows.length}</h3></div>
         <div class="table-scroll"><table class="exp-table">
           <thead><tr><th>ID</th><th>FAMILY</th><th>TIER</th><th>CRUCIBLE</th><th>WHETSTONE</th><th>TEMPER</th><th>VERDICT</th></tr></thead>
           <tbody>${rows.map((row) => `<tr class="clickable" data-experiment="${esc(row.id)}" tabindex="0">
@@ -786,7 +683,6 @@
             <td>${row.eligible ? '<span class="mini good">ELIGIBLE</span>' : row.candidate ? '<span class="mini idle">CANDIDATE</span>' : '<span class="mini idle">—</span>'}</td>
           </tr>`).join('')}</tbody>
         </table></div>
-        <p class="field-note" style="margin:10px 0 0">${expected} experiments were declared. Click a row for its recorded Crucible, Whetstone and Temper artifacts.</p>
       </div>
       ${chartsHTML(detail)}
       ${verdictHTML(detail)}
@@ -808,7 +704,6 @@
           <span>MAX DD <b>${pct(equity.metrics.max_drawdown)}</b></span>
           <span>SPY-LIKE <b>${pct(equity.metrics.benchmark && equity.metrics.benchmark.total_return)}</b></span>
         </div>
-        <p class="field-note" style="margin-top:6px">Equity compounds the recorded daily returns of ${esc(equity.experiment)}. It is not recomputed from prices.</p>
       </div>` : ''}
       ${ic ? `<div class="plate chart-box">
         <div class="chart-head"><b>WHETSTONE IC · ${esc(ic.experiment)}</b><span>${ic.periods || '—'} PERIODS</span></div>
@@ -819,7 +714,6 @@
           <span>P VALUE <b>${sci(ic.p)}</b></span>
           <span>SKILL <b>${num(ic.skill, 4)}</b></span>
         </div>
-        <p class="field-note" style="margin-top:6px">Bars are the recorded rank IC by date. Ember is positive, steel is negative.</p>
       </div>` : ''}
     </div>`;
   }
@@ -851,7 +745,6 @@
         <div class="anchor-line"><span>DEFLATION BASIS</span><b>${esc(readable(final.deflation_basis || confirmation.deflation_basis || '—'))}</b></div>
         ${verify.reason ? `<div class="anchor-line"><span>VERIFY NOTE</span><b>${esc(verify.reason)}</b></div>` : ''}
       </div>
-      <p class="field-note" style="margin:10px 0 0">PBO is a selection diagnostic. A confirmation is a recorded Lab outcome, not a live result or a permission to trade.</p>
     </div>`;
   }
 
@@ -1002,9 +895,7 @@
     if (stale(seq)) return;
     const rows = data.items || [];
     view.innerHTML = `<section class="screen">
-      ${pageHead('05 / THE BATTLE', 'FROZEN NOTES', 'A scalar forecast is recorded after confirmation. No live observation starts here.')}
-      <div class="plate boundary-banner">${Art.icon('warn')}<div><b>FORWARD PANEL: NOT CONFIGURED</b>
-        <p>No market feed, paper scoreboard or order route exists in this hall. Battle records are frozen artifacts and stay frozen.</p></div></div>
+      ${pageHead('Frozen forecasts')}
       ${rows.length ? `<div class="battle-list">${rows.map((row) => `<a class="plate forecast-card plate-hover" href="#/blade/${esc(row.build_id)}">
         <div class="between"><span class="plate-sub">${esc(row.forecast_id)}</span>${pill(row.confirmation)}</div>
         <div class="f-subject">${esc(row.subject)}</div>
@@ -1015,16 +906,8 @@
         <div class="kv"><span>SOURCE</span><b>${esc(shortHash(row.source_sha256))}</b></div>
         <div class="row" style="margin-top:10px">${stampSynthetic()}</div>
       </a>`).join('')}</div>` :
-      emptyState('shield', 'NO FROZEN FORECAST', 'A Battle record appears only after a confirmed campaign writes one. The forward route is off.',
-        '<a class="btn btn-quiet" href="#/blade">THE BLADE</a>')}
-      <div class="plate mt">
-        <div class="plate-head"><h3 class="plate-title">ROUTES THAT STAY CLOSED</h3><span class="plate-sub">BOUNDARIES</span></div>
-        <div class="boundary-list">
-          <div class="boundary-row"><span class="boundary-key">${Art.icon('warn')}FORWARD PANEL</span><span class="boundary-detail">Not wired. No new market observation enters this workspace.</span></div>
-          <div class="boundary-row"><span class="boundary-key">${Art.icon('warn')}ORDER ROUTE</span><span class="boundary-detail">None. There is no brokerage, capital or paper execution path.</span></div>
-          <div class="boundary-row"><span class="boundary-key">${Art.icon('warn')}SCOREBOARD</span><span class="boundary-detail">Frozen notes only. A recorded scalar is not a position or a recommendation.</span></div>
-        </div>
-      </div>
+      emptyState('shield', 'NO FROZEN FORECAST',
+        '<a class="btn btn-quiet" href="#/blade">Results</a>')}
     </section>`;
     Art.paint(view);
   }
@@ -1033,7 +916,7 @@
   async function screenArmoury(seq, tab) {
     const selected = ['memory', 'findings', 'compare'].includes(tab) ? tab : 'memory';
     view.innerHTML = `<section class="screen">
-      ${pageHead('06 / THE ARMOURY', 'THE RECORD', 'Memory, recorded findings and campaign comparison. Read only.')}
+      ${pageHead('Archive')}
       <div class="tabs">
         <a class="tab ${selected === 'memory' ? 'active' : ''}" href="#/armoury/memory">MEMORY</a>
         <a class="tab ${selected === 'findings' ? 'active' : ''}" href="#/armoury/findings">FINDINGS</a>
@@ -1089,7 +972,7 @@
         ${facets.map(([key, count]) => `<button class="facet ${state.memory.facet === key ? 'active' : ''}" data-facet="${esc(key)}" type="button">${esc(readable(key))} <span class="dim">${count}</span></button>`).join('')}
       </div>
       <div class="between" style="margin-bottom:6px"><span class="plate-sub">${data.count} RECORD${data.count === 1 ? '' : 'S'}</span><span class="plate-sub">READ ONLY · HASH-CHAINED SOURCE</span></div>
-      ${data.items.length ? data.items.map(memoryRow).join('') : emptyState('scroll', 'THE SHELVES ARE BARE', 'A completed campaign writes typed memory. Nothing is invented here.')}`;
+      ${data.items.length ? data.items.map(memoryRow).join('') : emptyState('scroll', 'THE SHELVES ARE BARE')}`;
       body.querySelectorAll('[data-facet]').forEach((button) => {
         button.addEventListener('click', () => {
           state.memory.facet = button.dataset.facet;
@@ -1182,8 +1065,8 @@
       if (stale(seq)) return;
       const runs = data.runs || [];
       if (runs.length < 2) {
-        body.innerHTML = emptyState('chest', 'TWO FINISHED RUNS NEEDED', 'The armoury compares recorded campaigns. Seal and finish a second campaign to use the scales.',
-          '<a class="btn btn-quiet" href="#/anvil">THE ANVIL</a>');
+        body.innerHTML = emptyState('chest', 'TWO FINISHED RUNS NEEDED',
+          '<a class="btn btn-quiet" href="#/anvil">Campaigns</a>');
         return;
       }
       body.innerHTML = `<div class="plate">
@@ -1237,8 +1120,7 @@
       ${row('SHARPE', (side) => candidate(side, 'sharpe'), (value) => esc(num(value, 2)))}
       ${row('MAX DRAWDOWN', (side) => candidate(side, 'max_drawdown'), (value) => esc(pct(value)))}
       ${row('PLAN', (side) => side.plan_sha256, (value) => `<b title="${esc(value)}">${esc(shortHash(value))}</b>`)}
-    </div>
-    <p class="field-note" style="margin:10px 0 0">Two synthetic campaigns from the same deterministic demo fixture. The table sets recorded quantities side by side; it does not rank scientific value or imply a market edge.</p>`;
+    </div>`;
   }
 
   // ------------------------------------------------------------------- modal
@@ -1286,6 +1168,14 @@
   });
 
   document.addEventListener('keydown', (event) => {
+    if (document.body.classList.contains('home') && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
+      const links = [...view.querySelectorAll('.title-menu a')];
+      if (links.length) {
+        event.preventDefault();
+        const index = links.indexOf(document.activeElement);
+        links[index < 0 ? 0 : (index + (event.key === 'ArrowDown' ? 1 : -1) + links.length) % links.length].focus();
+      }
+    }
     if (event.key === 'Escape') {
       if (modalRoot.innerHTML) { closeModal(); return; }
       if (!veil.hidden) { veilOff(); return; }
@@ -1307,6 +1197,6 @@
   window.addEventListener('beforeunload', stopPoll);
 
   Art.paint();
-  Art.scene(document.getElementById('backdrop'), 'dim');
+  Art.scene(document.getElementById('embers'));
   route();
 })();

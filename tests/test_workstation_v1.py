@@ -20,6 +20,15 @@ REPO = Path(__file__).resolve().parents[1]
 
 class WorkstationTests(unittest.TestCase):
 
+    def test_edge_launch_uses_app_mode_without_fixed_bounds(self):
+        from unittest.mock import patch
+
+        with patch.object(desktop, "edge_paths", return_value=[Path(__file__)]):
+            command = desktop.app_command()
+        self.assertIn(f"--app={desktop.URL}", command)
+        self.assertIn("--start-maximized", command)
+        self.assertFalse(any(arg.startswith("--window-") for arg in command))
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
@@ -145,6 +154,10 @@ class WorkstationTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn(b"FORGEHALL", raw)
         self.assertIn(b"manifest.webmanifest", raw)
+        self.assertIn(b'hearth.png', raw)
+        status, raw = call("GET", "/hearth.png")
+        self.assertEqual(status, 200)
+        self.assertTrue(raw.startswith(b"\x89PNG\r\n\x1a\n"))
         status, raw = call("GET", "/manifest.webmanifest")
         self.assertEqual(status, 200)
         manifest = json.loads(raw)

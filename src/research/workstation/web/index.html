@@ -10,34 +10,34 @@
   <meta name="application-name" content="FORGEHALL">
   <link rel="stylesheet" href="app.css">
 </head>
-<body>
-  <canvas id="backdrop" aria-hidden="true"></canvas>
-  <div class="vignette" aria-hidden="true"></div>
-
+<body class="home">
+  <div class="landscape" aria-hidden="true">
+    <img src="hearth.png" alt="" fetchpriority="high">
+    <div class="firelight"></div>
+    <div id="embers"></div>
+  </div>
   <div class="shell">
     <header class="hall-head">
       <a class="brand" href="#/hearth" aria-label="Forgehall, go to the hearth">
         <span class="brand-mark" data-art="anvil" aria-hidden="true"></span>
         <span class="brand-type">
           <span class="brand-name">FORGEHALL</span>
-          <span class="brand-sub">RESEARCH OS · LOCAL FORGE</span>
         </span>
       </a>
 
       <nav class="nav" id="nav" aria-label="Hall sections">
-        <a class="nav-btn" data-route="hearth" href="#/hearth"><span class="nav-icon" data-art="flame"></span><span class="nav-label">HEARTH</span><span class="nav-num">01</span></a>
-        <a class="nav-btn" data-route="forge" href="#/forge"><span class="nav-icon" data-art="hammer"></span><span class="nav-label">FORGE</span><span class="nav-num">02</span></a>
-        <a class="nav-btn" data-route="anvil" href="#/anvil"><span class="nav-icon" data-art="anvil"></span><span class="nav-label">ANVIL</span><span class="nav-num">03</span></a>
-        <a class="nav-btn" data-route="blade" href="#/blade"><span class="nav-icon" data-art="blade"></span><span class="nav-label">BLADE</span><span class="nav-num">04</span></a>
-        <a class="nav-btn" data-route="battle" href="#/battle"><span class="nav-icon" data-art="shield"></span><span class="nav-label">BATTLE</span><span class="nav-num">05</span></a>
-        <a class="nav-btn" data-route="armoury" href="#/armoury"><span class="nav-icon" data-art="chest"></span><span class="nav-label">ARMOURY</span><span class="nav-num">06</span></a>
+        <a class="nav-btn" data-route="hearth" href="#/hearth"><span class="nav-icon" data-art="flame"></span><span class="nav-label">Home</span></a>
+        <a class="nav-btn" data-route="forge" href="#/forge"><span class="nav-icon" data-art="hammer"></span><span class="nav-label">New run</span></a>
+        <a class="nav-btn" data-route="anvil" href="#/anvil"><span class="nav-icon" data-art="anvil"></span><span class="nav-label">Campaigns</span></a>
+        <a class="nav-btn" data-route="blade" href="#/blade"><span class="nav-icon" data-art="scroll"></span><span class="nav-label">Results</span></a>
+        <a class="nav-btn" data-route="battle" href="#/battle"><span class="nav-icon" data-art="shield"></span><span class="nav-label">Forecasts</span></a>
+        <a class="nav-btn" data-route="armoury" href="#/armoury"><span class="nav-icon" data-art="chest"></span><span class="nav-label">Archive</span></a>
       </nav>
 
       <div class="hearth-state" title="Local engine state">
         <span class="lamp" id="engine-lamp"></span>
         <span class="hearth-copy">
           <b id="engine-state">LIGHTING…</b>
-          <small id="engine-sub">LOCAL ONLY</small>
         </span>
       </div>
     </header>
@@ -48,12 +48,6 @@
         <p>BANKING THE COALS…</p>
       </div>
     </main>
-
-    <footer class="hall-foot">
-      <span>FORGEHALL <b id="foot-version">V001</b></span>
-      <span class="foot-mid">READS RECORDED ARTIFACTS · STARTS LOCAL RUNS</span>
-      <span>AUTHORISES NOTHING</span>
-    </footer>
   </div>
 
   <div class="toast-stack" id="toast-stack" role="status" aria-live="polite"></div>

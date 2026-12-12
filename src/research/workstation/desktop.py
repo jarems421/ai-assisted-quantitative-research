@@ -112,9 +112,46 @@ def edge_paths():
 def app_command():
     for candidate in edge_paths():
         if candidate.is_file():
-            return [str(candidate), f"--app={URL}", "--window-size=1440,960",
-                    "--window-position=80,50"]
+            return [str(candidate), f"--app={URL}", "--start-maximized"]
     return None
+
+
+def _hall_windows():
+    """Find visible Edge app windows with the workstation's exact title suffix."""
+    if os.name != "nt":
+        return set()
+    from ctypes import wintypes
+
+    user = ctypes.windll.user32
+    windows = set()
+    title = ctypes.create_unicode_buffer(256)
+    kind = ctypes.create_unicode_buffer(64)
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def collect(handle, _):
+        hwnd = wintypes.HWND(handle)
+        if user.IsWindowVisible(hwnd):
+            user.GetClassNameW(hwnd, kind, len(kind))
+            if kind.value == "Chrome_WidgetWin_1":
+                user.GetWindowTextW(hwnd, title, len(title))
+                if title.value.endswith(" \u00b7 FORGEHALL"):
+                    windows.add(handle)
+        return True
+
+    user.EnumWindows(collect, 0)
+    return windows
+
+
+def _maximize_new_window(previous):
+    # A running Edge process can restore its saved bounds despite --start-maximized.
+    if os.name != "nt":
+        return
+    for _ in range(50):
+        opened = _hall_windows() - previous
+        if opened:
+            ctypes.windll.user32.ShowWindowAsync(ctypes.c_void_p(next(iter(opened))), 3)
+            return
+        time.sleep(0.1)
 
 
 def open_app():
@@ -122,9 +159,11 @@ def open_app():
     command = app_command()
     if command:
         try:
+            previous = _hall_windows()
             subprocess.Popen(command, cwd=str(REPO_ROOT),
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                              stderr=subprocess.DEVNULL, close_fds=True)
+            _maximize_new_window(previous)
             _log("app window: Edge")
             return True
         except OSError as error:

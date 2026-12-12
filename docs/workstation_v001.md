@@ -43,7 +43,8 @@ This creates two shortcuts and starts the hidden engine on `127.0.0.1:8787`:
 | `FORGEHALL (background)` | Startup folder | Keeps the engine active after login. Opens no window. |
 
 The desktop shortcut uses an anvil-and-hammer icon. The window is Edge in app
-mode, so it has no address bar. If Edge is absent, the default browser opens.
+mode and opens maximized. To pin the launcher, Shift-right-click the desktop
+shortcut and choose **Pin to taskbar**. If Edge is absent, the default browser opens.
 Closing the window does not stop the engine. Double-click the icon again to reopen
 the same active engine.
 
@@ -75,12 +76,12 @@ manifest and ICO are served by the same loopback server and add no network route
 
 | Screen | What it does |
 | --- | --- |
-| Hearth | Shows counts, the next action and the fixed boundaries. |
-| Forge | Posts one objective (question and owner). No options or hidden configuration. |
-| Anvil | Stocks one synthetic campaign, shows the exact plan hash and dataset hash, then starts the Lab conductor after the owner retypes the owner name and the 64-character plan hash. |
-| Blade | Polls the run, shows stage passes and failures, ledger activity, experiment artifacts, confirmation, PBO and integrity. |
-| Battle | Reads frozen forecasts only. No forward panel, market feed or order route. |
-| Armoury | Reads typed memory, the recorded EXP001 findings and a comparison of two complete campaign runs. |
+| Home | Choose New run, Campaigns or Results with the mouse or arrow keys and Enter. |
+| New run | Enter an owner and hypothesis to create a synthetic objective. |
+| Campaigns | Open a draft, build a plan, inspect its details, then seal and run with the matching owner and exact 64-character plan hash. |
+| Results | Select a run for live progress or recorded outcomes. Open an experiment row for artifacts or expand Run activity for the ledger. |
+| Forecasts | Read frozen Battle forecasts. |
+| Archive | Search typed memory, read recorded EXP001 findings or compare two complete runs. |
 
 The flow is one objective to one campaign and one campaign to one run. The stock
 action calls the existing Lab demo generator with `execute=False`, creates a real
@@ -109,7 +110,7 @@ confirmation decision.
 - Memory is read from each campaign's `records.jsonl`; nothing is inferred or
   rewritten. Duplicate or failed stages stay visible.
 - Compare reads two complete run summaries. It does not recompute a metric.
-- Battle shows a frozen scalar and its source hash. It has no observation clock,
+- The Forecasts screen shows a frozen scalar and its source hash. It has no observation clock,
   scoreboard or execution path.
 - The server has no credential, provider client, outbound request or order route.
   The only subprocess it starts is the Lab conductor.

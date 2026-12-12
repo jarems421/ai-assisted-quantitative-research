@@ -9,45 +9,45 @@
   const ICONS = {
     anvil: [
       '............',
-      '..oooooooo..',
-      '.olllllllllo',
-      '.olsssssssso',
-      '.odddddddddo',
-      '..oooooooo..',
-      '....oddo....',
-      '....oddo....',
-      '...obbbbo...',
-      '..obbbbbbo..',
-      '..oooooooo..',
+      '.....llllllh',
+      'lllllhssssse',
+      '.scccscccssd',
+      '..dddddddcd.',
+      '.....dccc...',
+      '......dcd...',
+      '......ddd...',
+      '.....dcsdd..',
+      '....csscccd.',
+      '...ldddddddc',
       '............',
     ],
     hammer: [
-      '.....oooo...',
-      '....ollllo..',
-      '...ollllllo.',
-      '...olsssslo.',
-      '....obbbbo..',
-      '.....obbo...',
-      '.....obbo...',
-      '.....obbo...',
-      '.....obbo...',
-      '.....obbo...',
-      '....oobboo..',
+      '.....ll.....',
+      '....lssl....',
+      '...lscdsl...',
+      '...scddcsl..',
+      '....ddedcsl.',
+      '.....ehddcsl',
+      '....ehw.ddsc',
+      '...ehw...dc.',
+      '..ehw.......',
+      '.ehw........',
+      '.hw.........',
       '............',
     ],
     flame: [
       '......e.....',
-      '.....ehe....',
-      '....ehhhe...',
-      '...eheeehe..',
-      '...eheeehe..',
-      '..eheeeehhe.',
-      '..eheeeehhe.',
-      '..eheeeehhe.',
-      '...eeeeeee..',
-      '....ooeoo...',
-      '............',
-      '............',
+      '.....reh....',
+      '.....reh....',
+      '...e.ehhe...',
+      '...erehhe.e.',
+      '..reehhhere.',
+      '..eehhphhee.',
+      '.rehhppphee.',
+      '.rehhppphhe.',
+      '..rehppphe..',
+      '...rehhhe...',
+      '....rree....',
     ],
     blade: [
       '.........o..',
@@ -92,18 +92,18 @@
       '............',
     ],
     scroll: [
-      '..oooooooo..',
-      '.oppppppppo.',
-      '.opiiiiiipo.',
-      '.oppppppppo.',
-      '.opiiiiippo.',
-      '.oppppppppo.',
-      '.opiiiiiipo.',
-      '.oppppppppo.',
-      '..oooooooo..',
-      '............',
-      '............',
-      '............',
+      '..hhhhhhhhh.',
+      '.hpplllppphh',
+      '.hpwwwwpphhw',
+      '.hpplllpph..',
+      '.hpwwwppph..',
+      '.hpplllpph..',
+      '.hpwpppprer.',
+      '.hpplllrehhr',
+      '.hhppppprer.',
+      'hpphhhhhrrr.',
+      'hwwpppppr.r.',
+      '.hhhhhhh....',
     ],
     lock: [
       '....oooo....',
@@ -273,200 +273,20 @@
     }
   }
 
-  function scene(canvas, mode = 'hall') {
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    canvas.width = 320;
-    canvas.height = 180;
-    ctx.imageSmoothingEnabled = false;
-    const embers = Array.from({ length: 30 }, () => ({
-      x: 42 + Math.random() * 30,
-      y: 118 + Math.random() * 24,
-      vy: 0.15 + Math.random() * 0.35,
-      vx: (Math.random() - 0.5) * 0.12,
-      life: Math.random() * 4,
-    }));
-    let last = 0;
-    const draw = (now) => {
-      if (now - last < 90) return;
-      last = now;
-      renderScene(ctx, embers, now, mode);
-    };
-    draw(0);
-    animate(canvas, draw);
-  }
-
-  function renderScene(ctx, embers, now, mode) {
-    const flicker = 0.55 + 0.12 * Math.sin(now / 280) + Math.random() * 0.06;
-    ctx.fillStyle = '#0b0908';
-    ctx.fillRect(0, 0, 320, 180);
-    // stone wall
-    for (let y = 0; y < 142; y += 9) {
-      ctx.fillStyle = (y / 9) % 2 ? '#100d0a' : '#0e0b09';
-      ctx.fillRect(0, y, 320, 8);
-      ctx.fillStyle = '#15100c';
-      for (let x = ((y / 9) % 2) * 13 - 13; x < 320; x += 27) {
-        ctx.fillRect(x, y, 1, 8);
-      }
+  // Particles share the artwork's coordinate system at every crop.
+  function scene(container) {
+    const sparks = document.createDocumentFragment();
+    for (let i = 0; i < 48; i++) {
+      const spark = document.createElement('i');
+      const nearFire = i < 32;
+      spark.style.left = (nearFire ? 82 + Math.random() * 13 : 35 + Math.random() * 65) + '%';
+      spark.style.top = (nearFire ? 51 + Math.random() * 3 : 60 + Math.random() * 40) + '%';
+      spark.style.animationDuration = (nearFire ? 2 + Math.random() * 3 : 7 + Math.random() * 6) + 's';
+      spark.style.animationDelay = -Math.random() * 12 + 's';
+      spark.style.setProperty('--drift', (-6 + Math.random() * 9) + 'vw');
+      sparks.append(spark);
     }
-    // faint ceiling beams
-    ctx.fillStyle = '#171008';
-    ctx.fillRect(0, 0, 320, 7);
-    ctx.fillStyle = '#241708';
-    for (let x = 0; x < 320; x += 54) ctx.fillRect(x, 0, 6, 12);
-    // floor
-    ctx.fillStyle = '#16110c';
-    ctx.fillRect(0, 142, 320, 38);
-    ctx.fillStyle = '#1d1610';
-    for (let x = 0; x < 320; x += 21) ctx.fillRect(x, 142, 1, 38);
-    for (let y = 148; y < 180; y += 11) ctx.fillRect(0, y, 320, 1);
-
-    // furnace arch (left)
-    ctx.fillStyle = '#241a12';
-    ctx.fillRect(22, 62, 68, 84);
-    ctx.fillStyle = '#2f2217';
-    for (let y = 66; y < 142; y += 11) {
-      for (let x = 26 + ((y / 11) % 2) * 7; x < 88; x += 21) {
-        ctx.fillRect(x, y, 16, 8);
-      }
-    }
-    ctx.fillStyle = '#0b0908';
-    ctx.fillRect(33, 84, 48, 58);
-    ctx.beginPath();
-    ctx.arc(57, 85, 24, Math.PI, 0);
-    ctx.fill();
-    // fire core
-    ctx.fillStyle = `rgba(255,86,20,${0.16 + flicker * 0.12})`;
-    ctx.fillRect(29, 74, 56, 68);
-    ctx.fillStyle = `rgba(255,122,47,${0.25 + flicker * 0.2})`;
-    ctx.fillRect(38, 100, 38, 42);
-    ctx.fillStyle = '#7a2a0d';
-    ctx.fillRect(40, 130, 34, 12);
-    ctx.fillStyle = '#ff7a2f';
-    ctx.fillRect(42, 132, 30, 9);
-    ctx.fillStyle = '#ffc45e';
-    for (let i = 0; i < 10; i += 1) {
-      const x = 42 + ((i * 37 + Math.floor(now / 130)) % 29);
-      const y = 129 + ((i * 11) % 11);
-      ctx.fillRect(x, y, 2, 1);
-    }
-    ctx.fillStyle = '#3a1208';
-    ctx.fillRect(44, 136, 6, 5);
-    ctx.fillRect(56, 134, 8, 7);
-    ctx.fillRect(66, 137, 4, 4);
-    ctx.fillStyle = '#5c1d0c';
-    ctx.fillRect(41, 140, 32, 2);
-    // furnace stones
-    ctx.fillStyle = '#3b2b1c';
-    ctx.fillRect(18, 58, 76, 5);
-    ctx.fillStyle = '#57402a';
-    ctx.fillRect(18, 58, 76, 1);
-
-    // hanging chains
-    for (const x of [122, 148, 262]) {
-      ctx.fillStyle = '#3c4544';
-      for (let y = 0; y < 54; y += 4) ctx.fillRect(x + (y % 8 ? 1 : 0), y, 1, 2);
-      ctx.fillStyle = '#566360';
-      ctx.fillRect(x - 2, 52, 5, 2);
-    }
-
-    // workbench right
-    ctx.fillStyle = '#33251a';
-    ctx.fillRect(236, 112, 74, 6);
-    ctx.fillStyle = '#4b3724';
-    ctx.fillRect(236, 112, 74, 1);
-    ctx.fillStyle = '#241a12';
-    ctx.fillRect(242, 118, 4, 24);
-    ctx.fillRect(296, 118, 4, 24);
-    // tools on bench
-    ctx.fillStyle = '#6d7875';
-    ctx.fillRect(250, 104, 10, 2);
-    ctx.fillRect(252, 100, 2, 12);
-    ctx.fillStyle = '#3c4544';
-    ctx.fillRect(272, 98, 2, 14);
-    ctx.fillRect(268, 98, 10, 3);
-    ctx.fillStyle = '#7a5634';
-    ctx.fillRect(288, 102, 3, 10);
-    // barrel
-    ctx.fillStyle = '#3b2a1b';
-    ctx.fillRect(210, 128, 20, 22);
-    ctx.fillStyle = '#5a4228';
-    ctx.fillRect(211, 130, 18, 2);
-    ctx.fillRect(211, 140, 18, 2);
-    ctx.fillRect(211, 147, 18, 2);
-
-    // anvil on stump (hero)
-    const ax = 150;
-    const ay = 104;
-    // stump with rings
-    ctx.fillStyle = '#2a1d12';
-    ctx.fillRect(ax + 18, ay + 22, 26, 22);
-    ctx.fillStyle = '#3b2a1a';
-    ctx.fillRect(ax + 18, ay + 22, 26, 3);
-    ctx.fillRect(ax + 18, ay + 22, 2, 22);
-    ctx.fillStyle = '#4b3724';
-    ctx.fillRect(ax + 22, ay + 24, 3, 1);
-    ctx.fillRect(ax + 34, ay + 24, 4, 1);
-    // anvil body
-    ctx.fillStyle = '#4e5856';
-    ctx.fillRect(ax + 20, ay + 16, 22, 7);
-    ctx.fillRect(ax + 24, ay + 12, 14, 5);
-    ctx.fillRect(ax + 13, ay + 8, 36, 5);
-    ctx.fillStyle = '#a8b1ac';
-    ctx.fillRect(ax + 12, ay + 5, 40, 4);
-    ctx.fillRect(ax + 4, ay + 6, 8, 2);
-    ctx.fillRect(ax + 48, ay + 7, 4, 2);
-    ctx.fillStyle = '#d7ddd7';
-    ctx.fillRect(ax + 18, ay + 5, 22, 1);
-    ctx.fillStyle = '#0a0806';
-    ctx.fillRect(ax + 12, ay + 9, 40, 1);
-    ctx.fillStyle = '#323b3a';
-    ctx.fillRect(ax + 24, ay + 17, 14, 2);
-    // resting hammer
-    ctx.fillStyle = '#7a5634';
-    ctx.fillRect(ax + 58, ay + 2, 2, 16);
-    ctx.fillStyle = '#a8b1ac';
-    ctx.fillRect(ax + 53, ay - 1, 12, 4);
-    ctx.fillStyle = '#566360';
-    ctx.fillRect(ax + 53, ay + 2, 12, 1);
-    ctx.fillStyle = '#d7ddd7';
-    ctx.fillRect(ax + 55, ay - 1, 5, 1);
-
-    // sparks from the fire
-    for (const spark of embers) {
-      spark.y -= spark.vy;
-      spark.x += spark.vx + Math.sin((now + spark.life * 1000) / 900) * 0.05;
-      if (spark.y < 66 || spark.x < 18 || spark.x > 92) {
-        spark.x = 42 + Math.random() * 30;
-        spark.y = 128 + Math.random() * 12;
-      }
-      ctx.fillStyle = Math.random() > 0.85 ? '#ffc45e' : '#ff7a2f';
-      ctx.fillRect(Math.round(spark.x), Math.round(spark.y), 1, 1);
-    }
-
-    // ember pool under anvil
-    ctx.fillStyle = 'rgba(255,122,47,0.06)';
-    ctx.fillRect(120, 146, 100, 3);
-
-    // vignette dither
-    ctx.fillStyle = 'rgba(5,4,3,0.55)';
-    for (let x = 0; x < 320; x += 2) {
-      const depth = Math.max(0, 34 - x) / 34;
-      for (let y = 0; y < 180; y += 2) {
-        if (depth > 0.5 && (x + y) % 4 === 0) ctx.fillRect(x, y, 2, 2);
-        else if (depth > 0.85) ctx.fillRect(x, y, 2, 2);
-      }
-    }
-    for (let x = 320; x > 280; x -= 2) {
-      const depth = (x - 280) / 40;
-      for (let y = 0; y < 180; y += 2) {
-        if (depth > 0.55 && (x + y) % 4 === 0) ctx.fillRect(x, y, 2, 2);
-      }
-    }
-    if (mode === 'dim') {
-      ctx.fillStyle = 'rgba(8,6,4,0.35)';
-      ctx.fillRect(0, 0, 320, 180);
-    }
+    container.replaceChildren(sparks);
   }
 
   // ----------------------------------------------------------------- hammer
@@ -530,7 +350,7 @@
       }
     };
     draw(performance.now());
-    if (active) animate(canvas, draw);
+    if (active && !matchMedia('(prefers-reduced-motion: reduce)').matches) animate(canvas, draw);
   }
 
   // ----------------------------------------------------------------- charts
