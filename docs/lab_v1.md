@@ -124,11 +124,11 @@ Only `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` is a **candidate**. `POSITIVE_BUT_NO
 `accounting.py` owns one definition, used by the final evaluation, the summary and `status`:
 
 ```text
-selection unit = DECLARED_SELECTION_FAMILY
+selection unit = DISTINCT_BASE_TEMPER_CONFIGURATION
 strategies     = one base (multiplier 1.0) Temper configuration per experiment that
                  reached Temper. This set supplies the measured Sharpe dispersion.
-trials         = every declared experiment in the selection family, including a
-                 hypothesis that stopped before Temper. This is the primary count.
+primary count  = DECLARED_SELECTION_FAMILY: every declared experiment in the
+                 selection family, including one that stopped before Temper.
 ```
 
 Cost stress is excluded: a higher cost multiplier cannot be selected as the strategy. Tuning candidates are excluded: each is chosen inside an outer training window before the outer test is read. Crucible and Whetstone runs are excluded: they produce no comparable Sharpe ratio. All three are counted and reported beside the selection family.
