@@ -42,7 +42,7 @@ class Row:
     when: object
     entity: str
     price: float
-    signal: float
+    signal: float | None
     available: object
     adjusted: float | None = None
     terminal: float | None = None
@@ -84,7 +84,6 @@ def _rows(table, spec):
         signal = as_number(table.columns[v["signal"]][i], f"SIGNAL_ROW_{i}")
         need(when is not None and entity is not None, f"IDENTIFIER_ROW_{i}")
         need(price is not None and price > 0, f"PRICE_ROW_{i}")
-        need(signal is not None, f"SIGNAL_ROW_{i}")
         adjusted = (as_number(table.columns[v["price_adjusted"]][i], f"ADJUSTED_PRICE_ROW_{i}")
                     if v.get("price_adjusted") else None)
         if _basis(spec) == "TOTAL_RETURN":
@@ -101,7 +100,7 @@ def _rows(table, spec):
         if end and when > as_date(end, "SAMPLE_END"):
             continue
         available = (as_moment(table.columns[pit["available_at"]][i], f"AVAILABLE_ROW_{i}")
-                    if pit["mode"] == "ENFORCED" else None)
+                    if pit["mode"] == "ENFORCED" and signal is not None else None)
         seen.add((when, entity))
         rows.append(Row(when, entity, price, signal, available, adjusted, terminal,
                         distribution))
@@ -120,10 +119,14 @@ def _paths(rows, spec):
     by_entity = {}
     for row in rows:
         by_entity.setdefault(row.entity, []).append(row)
+    dates = sorted({row.when for row in rows})
+    following = dict(zip(dates, dates[1:]))
     forward, terminal, last_date = {}, {}, {}
     for entity, series in by_entity.items():
         series.sort(key=lambda r: r.when)
         for left, right in zip(series, series[1:]):
+            if following[left.when] != right.when:
+                continue  # No daily price, hence no daily return.
             p0, p1 = _price(left, spec), _price(right, spec)
             cash = float(right.distribution or 0.0) if right.distribution is not None else 0.0
             forward[(left.when, entity)] = (p1 + cash) / p0 - 1
@@ -139,15 +142,7 @@ def _paths(rows, spec):
 
 def _returns(rows):
     """Backward-compatible V001 helper: consecutive price ratios, no terminal."""
-    forward = {}
-    by_entity = {}
-    for row in rows:
-        by_entity.setdefault(row.entity, []).append(row)
-    for entity, series in by_entity.items():
-        series.sort(key=lambda r: r.when)
-        for left, right in zip(series, series[1:]):
-            forward[(left.when, entity)] = right.price / left.price - 1
-    return forward
+    return _paths(rows, {})[0]
 
 
 def _trailing_values(series, entity, when, lookback):
@@ -211,7 +206,7 @@ def _tie_key(spec, when):
 
 
 def _weights(rows_at_date, spec, series, when):
-    eligible = [r for r in rows_at_date if r.signal == r.signal]
+    eligible = [r for r in rows_at_date if r.signal is not None]
     eligible.sort(key=_tie_key(spec, when))
     n = len(eligible)
     need(n >= spec["sample"]["min_entities"], "TOO_FEW_ENTITIES_AT_REBALANCE")
@@ -366,8 +361,8 @@ def _side_aware(daily, benchmark, spec, annual):
 def _cost_sensitivity(gross, cost, financing):
     """Derived stress: net_t(m) = gross_t - m x cost_t - financing_t.
 
-    The weight path and the gross return do not depend on the cost multiplier,
-    so a real rerun at m reproduces this series. Break-even is the multiplier
+    This is a fixed-path sensitivity. In DRIFT mode a full rerun can
+    change subsequent weights because costs change NAV. Break-even is the multiplier
     that zeroes the compounded net return.
     """
     g = np.asarray(gross, dtype=float)
@@ -519,7 +514,16 @@ def backtest(spec, dataset):
     lag = _lag(spec)
     declared_lag = _declared_lag(spec)
     position = {date: index for index, date in enumerate(all_dates)}
-    trade_dates = sorted({date for date, _ in forward} | {date for date, _ in terminal})
+    trade_dates = all_dates[:-1]
+    # At the final close no further cross-section is observable. Settle
+    # terminal payoffs on the incoming position, never buy only the names
+    # whose terminal outcome happens to be known.
+    final_payoffs = {entity: payoff for (when, entity), payoff in terminal.items()
+                     if when == panel_end}
+    for entity, payoff in final_payoffs.items():
+        key = (all_dates[-2], entity)
+        if key in forward:
+            forward[key] = (1 + forward[key]) * (1 + payoff) - 1
     trade_dates = [date for date in trade_dates if position[date] - lag >= 0]
     warmup_dates = 0
     if spec["portfolio"]["weighting"] != "EQUAL":
@@ -531,12 +535,15 @@ def backtest(spec, dataset):
 
     by_date = {}
     for row in rows:
+        if row.signal is None:
+            continue
         if spec["point_in_time"]["mode"] == "ENFORCED":
             # The signal is used at the close of its date. Require the value to
             # have been available strictly before that date, not at 23:59 of it.
             if row.available.date() >= row.when:
                 continue
         by_date.setdefault(row.when, []).append(row)
+    need(by_date, "NO_ELIGIBLE_ROWS")
     row_index = {(row.when, row.entity) for row in rows}
 
     mode = spec["portfolio"].get("hold_mode", "FIXED_WEIGHTS")
@@ -556,14 +563,15 @@ def backtest(spec, dataset):
                 if (when, row.entity) not in row_index:
                     stale_signal_exclusions += 1
                     continue
-                if (last_date[row.entity] == panel_end and when == panel_end
-                        and (when, row.entity) not in forward
-                        and (when, row.entity) not in terminal):
-                    censored_at_end += 1
-                    continue
                 current_rows.append(row)
-            need(current_rows, f"NO_ELIGIBLE_ROWS:{when.isoformat()}")
-            target, info = _weights(current_rows, spec, series, when)
+            if current_rows:
+                target, info = _weights(current_rows, spec, series, when)
+            else:
+                # A scheduled rebalance during a gap in forecast coverage
+                # liquidates the book, including its turnover cost.
+                need(not by_date.get(signal_date), f"NO_ELIGIBLE_ROWS:{when.isoformat()}")
+                target, info = {}, {"entities": 0, "long": 0, "short": 0,
+                                    "boundary_tie": False, "tied_names": 0}
             # Trade from the weights actually held at the previous close, not
             # from the previous target. Under DRIFT those differ, and trading
             # the difference is what a real rebalance costs.
@@ -592,6 +600,9 @@ def backtest(spec, dataset):
                 newly_dead.add(entity)
                 terminal_exits.append({"date": when.isoformat(), "entity": entity,
                                        "return": float(value), "weight": float(weight)})
+            if when == all_dates[-2] and entity in final_payoffs:
+                terminal_exits.append({"date": panel_end.isoformat(), "entity": entity,
+                                       "return": final_payoffs[entity], "weight": float(weight)})
             realised[entity] = float(value)
             gross_return += weight * value
         for entity in newly_dead:
@@ -625,7 +636,7 @@ def backtest(spec, dataset):
         exposure.append({"gross": gross_exposure, "net": held_value,
                          "cash": cash, "short": short})
         if mode == "DRIFT" and held:
-            growth = 1.0 + gross_return
+            growth = 1.0 + net
             drifted = ({name: weight * (1.0 + realised[name]) / growth
                         for name, weight in held.items()} if growth > 0 else dict(held))
         else:

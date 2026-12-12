@@ -104,7 +104,33 @@ def _temper_block(manifest, ledger, memory, experiment, record, panel, whetstone
     return base_pass, runs, None
 
 
-def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0):
+def _prior_attempts(manifest):
+    root = C.programme_of(manifest)
+    if root is None:
+        return 1, 0
+    from . import programme as PR
+    state = PR.load(root)
+    runs = state["runs"]
+    current = runs[manifest["campaign_id"]]
+    earlier = [run for run in runs.values() if run["seq"] < current["seq"]]
+    for exposure in state["exposures"].values():
+        run = runs[exposure["run_id"]]
+        if run["seq"] >= current["seq"] or exposure["outcome"] in {"PENDING", "ERROR"}:
+            continue
+        try:
+            receipt = read_json(Path(run["output_root"]) / "confirmation.json")
+            need(receipt["campaign_id"] == run["campaign_id"]
+                 and receipt["status"] == exposure["outcome"]
+                 and receipt["confirmation_dataset_sha256"] == exposure["dataset_sha256"],
+                 "PROGRAMME_CONFIRMATION_CHANGED")
+        except (OSError, KeyError, TypeError, ValueError) as error:
+            raise LabError("PROGRAMME_CONFIRMATION_UNREADABLE") from error
+    # Include interrupted and operationally failed attempts. No p-value files
+    # determine the index, and later registrations cannot change it.
+    return len(earlier) + 1, sum(run["trials_reserved"] for run in earlier)
+
+
+def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0, search_extra=0):
     """Rerun the selected base strategy with the complete selection-family count.
 
     This is a derived evaluation of an existing configuration, not a new trial.
@@ -148,7 +174,15 @@ def _final_evaluate(candidate, out, owner, accounting, tuning_configurations=0):
             declared = max(int(accounting.get("declared_experiments", trials)), trials)
             conservative = (deflated_sharpe_from_moments(*moments, declared, sigma_sr)
                             if declared != trials + own else wider)
+            search_count = declared + search_extra
+            # Per-period iid null scale is a sensitivity floor, not a measurement
+            # of the missing Sharpe ratios or a serial-dependence correction.
+            scale = max(sigma_sr, (len(daily) - 1) ** -0.5)
+            search = deflated_sharpe_from_moments(*moments, search_count, scale)
             sensitivity = {
+                "programme_trial_bound": search_count,
+                "programme_sigma_floor_applied": scale,
+                "dsr_programme_bound": search.get("dsr"),
                 "trials_with_tuning_candidates": trials + own,
                 "dsr_with_tuning_candidates": wider.get("dsr"),
                 "trials_at_declared_experiments": max(declared, trials),
@@ -275,51 +309,10 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
                                     observed, declared_mde, periods)
     raw_p = CL.p_value(whetstone_result)
     control = rules.get("error_control") or {}
-    method = control.get("method", "BENJAMINI_HOCHBERG")
-    q = control.get("q", CL.DEFAULT_Q)
-    if raw_p is None:
-        error_control = {"method": method, "q": q, "raw_p": None,
-                         "adjusted_p": None, "m": 0, "rejected": 0,
-                         "scope": "NO_P_VALUE_RECORDED"}
-    else:
-        # Programme-level error control reads every prior confirmation in the
-        # programme, not only this one. A single p-value would always give m=1
-        # and would not control the family the programme declared.
-        p_values, scope = [raw_p], "SINGLE_CONFIRMATION"
-        programme_root = C.programme_of(manifest)
-        if programme_root is not None:
-            from . import programme as PR
-            try:
-                state = PR.load(programme_root)
-            except Exception as error:
-                # A corrupt programme must refuse the confirmation. Falling
-                # back to an empty state would restore m=1 and hide the defect.
-                raise LabError("PROGRAMME_STATE_UNREADABLE") from error
-            prior = []
-            for run in (state.get("runs") or {}).values():
-                root = run.get("output_root")
-                if not root:
-                    continue
-                path = Path(root) / "confirmation.json"
-                if not path.is_file():
-                    continue
-                try:
-                    previous = read_json(path)
-                except OSError:
-                    continue
-                value = (previous.get("error_control") or {}).get("raw_p")
-                if type(value) in (int, float) and 0.0 <= float(value) <= 1.0:
-                    prior.append(float(value))
-            if prior:
-                p_values = prior + [raw_p]
-                scope = "PROGRAMME_CONFIRMATIONS"
-        adjusted = CL.programme_control(p_values, q, method)
-        row = adjusted["rows"][-1]
-        error_control = {"method": method, "q": q, "raw_p": row["raw_p"],
-                         "adjusted_p": row["adjusted_p"], "m": adjusted["m"],
-                         "rejected": int(row["rejected"]),
-                         "programme_gate": "PASS" if row["rejected"] else "FAIL",
-                         "scope": scope}
+    index, _ = _prior_attempts(manifest)
+    error_control = CL.sequential_control(raw_p, index, control.get("q", CL.DEFAULT_Q))
+    if status in CL.SUCCESS_STATUSES and error_control["programme_gate"] != "PASS":
+        status = "REJECTED"
     deflation = (temper_result.get("analysis", {}).get("metrics", {})
                  .get("deflated_sharpe", {}))
     confirmation = {
@@ -420,6 +413,9 @@ def run(manifest_path, out, owner, confirm):
             parent_run_id=(manifest.get("adaptive") or {}).get("parent_run_id"),
             inherited_trials=int((manifest.get("resume") or {}).get("inherited_trials", 0)),
             resume_of=(manifest.get("resume") or {}).get("run_id"))
+        need(_prior_attempts(manifest) == (value["rules"]["attempt_index"],
+                                          value["rules"]["prior_stage_reservations"]),
+             "PROGRAMME_REGISTRATION_CHANGED")
     out.mkdir(parents=True, exist_ok=True)
     write_once(out / "plan.json", (json.dumps({**value, "plan_sha256": plan_sha, "owner": owner,
                                                "created_at_utc": C._now()}, indent=2,
@@ -609,6 +605,7 @@ def run(manifest_path, out, owner, confirm):
     # the final selection compares. Cost stress and tuning are recorded beside
     # it, never folded into it.
     accounting = ACC.selection_family(base_variants, len(manifest["experiments"]))
+    prior_reserved = value["rules"]["prior_stage_reservations"]
     selection = ACC.selection_accounting(
         base_variants, len(manifest["experiments"]),
         cost_stress_count=cost_stress, tuning_count=tuning_total)
@@ -618,7 +615,8 @@ def run(manifest_path, out, owner, confirm):
         try:
             need(runs < max_runs, "STAGE_BUDGET")
             final = _final_evaluate(candidate, out, owner, accounting,
-                                    tuning_by_experiment.get(candidate["experiment_id"], 0))
+                                    tuning_by_experiment.get(candidate["experiment_id"], 0),
+                                    prior_reserved + tuning_total)
             runs += 1
             final_runs += 1
             candidate["final_evaluation"] = final

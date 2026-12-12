@@ -15,9 +15,8 @@ a declared dispersion and period count, or declared with its basis. A result
 smaller than the MDE is ``UNDERPOWERED``: the run could not have detected an
 effect of the declared size, so it is not evidence of absence.
 
-Programme error control is Benjamini-Hochberg at q = 0.10 across the programme's
-confirmed candidates, or a declared hierarchical gate. The raw p, the adjusted p
-and q are recorded.
+The conductor spends a summable alpha budget over registered attempts.
+Benjamini-Hochberg is available for a fixed batch only.
 
 This module grants no authority and drafts no study packet.
 """
@@ -35,7 +34,7 @@ STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED", "REJECTED",
             "UNDERPOWERED", "NOT_COMPUTED")
 SUCCESS_STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED")
 PACKET_SCHEMAS = ("LEVEL_A_READINESS_V001", "LEVEL_A_STUDY_PACKET_V001")
-METHODS = ("BENJAMINI_HOCHBERG", "HIERARCHICAL_GATE")
+METHODS = ("BENJAMINI_HOCHBERG", "HIERARCHICAL_GATE", "ALPHA_SPENDING")
 DEFAULT_Q = 0.10
 MIN_POWER = 0.8
 MIN_PERIODS = 36
@@ -262,8 +261,9 @@ def bh_adjust(p_values, q=DEFAULT_Q):
 
 
 def programme_control(p_values, q=DEFAULT_Q, method="BENJAMINI_HOCHBERG"):
-    """Apply the declared programme-level gate to all confirmed candidates."""
+    """Retrospective fixed-batch diagnostic. Never use for sequential promotion."""
     need(method in METHODS, "FDR_NOT_DECLARED")
+    need(method != "ALPHA_SPENDING", "USE_SEQUENTIAL_CONTROL")
     if method == "HIERARCHICAL_GATE":
         need(isinstance(p_values, (list, tuple)) and p_values, "FDR_VALUES")
         rows = []
@@ -276,9 +276,30 @@ def programme_control(p_values, q=DEFAULT_Q, method="BENJAMINI_HOCHBERG"):
     return bh_adjust(p_values, q)
 
 
+def sequential_control(raw_p, index, q=DEFAULT_Q):
+    """Spend a summable budget in registration order, including failed attempts."""
+    need(type(index) is int and index >= 1, "PROGRAMME_INDEX")
+    need(type(q) in (float, int) and 0 < q <= DEFAULT_Q, "PROGRAMME_ALPHA")
+    need(raw_p is None or (type(raw_p) in (int, float) and 0 <= raw_p <= 1), "FDR_VALUE")
+    adjusted = None if raw_p is None else min(1.0, raw_p * index * (index + 1))
+    passed = adjusted is not None and adjusted <= q
+    return {"method": "ALPHA_SPENDING", "q": q, "m": index, "raw_p": raw_p,
+            "threshold": q / (index * (index + 1)), "adjusted_p": adjusted,
+            "scope": "REGISTERED_ATTEMPTS", "rejected": int(passed),
+            "programme_gate": "PASS" if passed else "FAIL"}
+
+
 def p_value(result):
     """Read the recorded dependence-aware p-value from a Whetstone result."""
     metrics = ((result or {}).get("analysis") or {}).get("metrics") or {}
+    method = metrics.get("ic_inference")
+    if isinstance(method, str) and method in ("EWC", "HAC", "BLOCK_BOOTSTRAP"):
+        if method == "EWC" and str(metrics.get("ic_ewc_resolution")).startswith("UNRESOLVED"):
+            return None
+        key = {"EWC": "ic_p_value_ewc", "HAC": "ic_p_value_hac",
+               "BLOCK_BOOTSTRAP": "ic_p_value_block"}[method]
+        value = metrics.get(key)
+        return float(value) if type(value) in (float, int) and 0 <= value <= 1 else None
     for key in ("ic_p_value_hac", "ic_p_value_block"):
         value = metrics.get(key)
         if type(value) in (int, float) and math.isfinite(float(value)):

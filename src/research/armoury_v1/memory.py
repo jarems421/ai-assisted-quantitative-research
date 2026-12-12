@@ -83,7 +83,10 @@ class Memory:
         """Append one reviewed-shape entry. The caller supplies no hash or sequence."""
         need(isinstance(entry, dict), "ENTRY_OBJECT")
         base = {"hypothesis_id", "stage", "classification", "result_sha256", "lesson", "tags", "actor_class"}
-        need(set(entry) in (base, base | {"fingerprint"}), "ENTRY_FIELDS")
+        versions = {"gate_version", "engine_version"}
+        need(set(entry) - {"fingerprint"} in (base, base | versions), "ENTRY_FIELDS")
+        for key in versions & entry.keys():
+            text(entry[key], key.upper(), limit=80)
         if "fingerprint" in entry:
             need(isinstance(entry["fingerprint"], str) and len(entry["fingerprint"]) == 64
                  and all(c in "0123456789abcdef" for c in entry["fingerprint"]), "ENTRY_FINGERPRINT")
@@ -173,6 +176,8 @@ def from_result(result, *, lesson, tags=()):
     need(isinstance(ident, str) and ident, "RESULT_ID")
     classification = result.get("classification")
     need(isinstance(classification, str) and classification, "RESULT_CLASSIFICATION")
-    return {"hypothesis_id": ident, "stage": stage, "classification": classification,
+    software = result.get("software") or {}
+    versions = {key: software.get(key, "UNVERSIONED") for key in ("engine_version", "gate_version")}
+    return {**versions, "hypothesis_id": ident, "stage": stage, "classification": classification,
             "result_sha256": result.get("result_sha256"), "lesson": lesson,
             "tags": list(tags), "actor_class": "AGENT_SUMMARY"}

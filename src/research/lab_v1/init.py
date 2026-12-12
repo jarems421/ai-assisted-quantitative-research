@@ -339,7 +339,9 @@ def _whetstone(plan, experiment, folds):
                   "params": dict(experiment.get("model", DEFAULT_MODEL)["params"])},
         "metrics": {"primary": "RANK_IC", "minimum_ic": 0.01,
                     "minimum_skill": 0.0001,
-                    "baselines": ["TRAIN_MEAN", "PERSISTENCE"],
+                    "baselines": (["TRAIN_MEAN", "PERSISTENCE"] if plan["fixture"] == "SYNTHETIC"
+                                  else ["TRAIN_MEAN", "PERSISTENCE", "ONE_FEATURE_SORT",
+                                        "EQUAL_WEIGHT_COMPOSITE"]),
                     "ic_inference": {"method": "EWC", "overlap": max(1, horizon)}},
         "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
                           "decision_clock": "ROW_CLOSE", "decision_time": None},

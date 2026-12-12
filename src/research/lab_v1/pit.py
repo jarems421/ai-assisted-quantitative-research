@@ -21,6 +21,7 @@ import json
 import math
 import os
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pathlib import Path
 
 from src.research.artifact_v1 import hash_file, read_json, write_json_once, write_once
@@ -70,9 +71,47 @@ def _now():
 def _date(value, where):
     text = (value or "").strip()
     try:
-        return date.fromisoformat(text[:10]).isoformat()
+        return date.fromisoformat(text).isoformat()
     except (ValueError, AttributeError) as error:
         raise LabError(f"{where}: expected YYYY-MM-DD") from error
+
+
+def _timestamp(value, where, policy):
+    """Keep dates distinct from instants. Never infer a zone from the host."""
+    text = (value or "").strip()
+    if len(text) == 10:
+        return _date(text, where)
+    try:
+        instant = datetime.fromisoformat(text)
+        need(instant.tzinfo is not None, f"{where}_OFFSET_REQUIRED")
+        zone = ZoneInfo(policy.get("exchange_timezone") or "")
+    except (ValueError, TypeError, ZoneInfoNotFoundError) as error:
+        raise LabError(f"{where}_TIMESTAMP_OR_EXCHANGE_ZONE") from error
+    return instant.astimezone(zone).isoformat(timespec="microseconds")
+
+
+def _cutoff(day, policy):
+    # Per-session clocks handle early closes without guessing an exchange calendar.
+    clocks = policy.get("decision_times", {})
+    need(isinstance(clocks, dict), "DECISION_TIMES")
+    if day not in clocks:
+        need(policy.get("feature_lag_days", 1) > 0, "FEATURE_LAG_REQUIRES_CLOCK")
+        return day
+    value = _timestamp(clocks[day], "DECISION", policy)
+    need(len(value) > 10 and value[:10] == day, "DECISION_DATE")
+    return value
+
+
+def _instant(value):
+    return datetime.fromisoformat(value).astimezone(timezone.utc)
+
+
+def _known(value, cutoff):
+    if value[:10] != cutoff[:10]:
+        return value[:10] < cutoff[:10]
+    if len(value) == len(cutoff) == 10:
+        return True
+    return len(value) > 10 and len(cutoff) > 10 and _instant(value) <= _instant(cutoff)
 
 
 def _optional_date(value, where):
@@ -177,9 +216,9 @@ def _spec(value):
     need(policy.get("schema", POLICIES[0]) in POLICIES, "POLICY_SCHEMA")
     need(policy.get("decision_clock", "INGESTED_AT") in CLOCKS, "DECISION_CLOCK")
     need(policy.get("delisting", "REQUIRE_RETURN") in DELISTING_POLICIES, "DELISTING_POLICY")
-    need(type(policy.get("feature_lag_days", 1)) is int and 0 <= policy["feature_lag_days"] <= 30,
+    need(type(policy.get("feature_lag_days", 1)) is int and 0 <= policy.get("feature_lag_days", 1) <= 30,
          "FEATURE_LAG")
-    need(type(policy.get("target_horizon_rows", 1)) is int and 1 <= policy["target_horizon_rows"] <= 60,
+    need(type(policy.get("target_horizon_rows", 1)) is int and 1 <= policy.get("target_horizon_rows", 1) <= 60,
          "TARGET_HORIZON")
     need(type(policy.get("adjust_prices", True)) is bool, "ADJUST_PRICES")
     need(isinstance(value.get("known_defects"), list), "KNOWN_DEFECTS")
@@ -247,12 +286,12 @@ def _delistings(rows):
     return out
 
 
-def _fundamentals(rows):
+def _fundamentals(rows, policy):
     out = {}
     for index, row in rows:
         entity = _text(row.get("entity"), f"FUND_ROW_{index}_ENTITY", 80)
         period_end = _date(row.get("period_end"), f"FUND_ROW_{index}_PERIOD_END")
-        published = _date(row.get("published_at"), f"FUND_ROW_{index}_PUBLISHED_AT")
+        published = _timestamp(row.get("published_at"), f"FUND_ROW_{index}_PUBLISHED_AT", policy)
         vintage = _text(row.get("vintage"), f"FUND_ROW_{index}_VINTAGE", 80)
         value = _float(row.get("value"), f"FUND_ROW_{index}_VALUE")
         need(published >= period_end, f"FUND_ROW_{index}_PUBLISHED_BEFORE_PERIOD_END")
@@ -333,11 +372,11 @@ def _prices(header, rows, columns, spec):
         entity = _text(row.get(columns["entity"]), f"PRICE_ROW_{index}_ENTITY", 80)
         sec_id = _text(row.get(columns.get("sec_id", "sec_id")), f"PRICE_ROW_{index}_SEC_ID", 80)
         price = _float(row.get(columns["price"]), f"PRICE_ROW_{index}_PRICE", positive=True)
-        available = _date(row.get(columns["available_at"]), f"PRICE_ROW_{index}_AVAILABLE")
-        ingested = _date(row.get(columns.get("ingested_at", "ingested_at")),
-                         f"PRICE_ROW_{index}_INGESTED")
-        need(available <= when, f"PRICE_ROW_{index}_FUTURE_AVAILABLE")
-        need(ingested >= available, f"PRICE_ROW_{index}_CLOCK_ORDER")
+        available = _timestamp(row.get(columns["available_at"]), f"PRICE_ROW_{index}_AVAILABLE", spec["policy"])
+        ingested = _timestamp(row.get(columns.get("ingested_at", "ingested_at")),
+                              f"PRICE_ROW_{index}_INGESTED", spec["policy"])
+        need(available[:10] <= when, f"PRICE_ROW_{index}_FUTURE_AVAILABLE")
+        need(_known(available, ingested), f"PRICE_ROW_{index}_CLOCK_ORDER")
         key = (when, entity)
         record = {"date": when, "entity": entity, "sec_id": sec_id, "price": price,
                   "available_at": available, "ingested_at": ingested}
@@ -406,12 +445,17 @@ def _derive(spec, raws):
     windows, _symbols = _master(*table("security_master"))
     actions = _actions(*table("corporate_actions")) if "corporate_actions" in raws else {}
     delistings = _delistings(table("delistings")[1]) if "delistings" in raws else {}
-    fundamentals = _fundamentals(table("fundamentals")[1]) if "fundamentals" in raws else {}
+    fundamentals = _fundamentals(table("fundamentals")[1], spec["policy"]) if "fundamentals" in raws else {}
     distributions = (_distributions(table("distributions", allow_empty=True)[1])
                      if v3 and "distributions" in raws else {})
     prices, clock = _prices(*table("prices"), columns, spec)
     policy = spec["policy"]
     lag = timedelta(days=policy.get("feature_lag_days", 1))
+    if not lag:
+        need(policy.get("decision_times") and policy.get("exchange_timezone"),
+             "FEATURE_LAG_REQUIRES_CLOCK")
+        need(all(len(item[0]) > 10 for versions in fundamentals.values() for item in versions),
+             "FEATURE_LAG_REQUIRES_PUBLICATION_TIME")
     horizon = policy.get("target_horizon_rows", 1)
     adjust = policy.get("adjust_prices", True)
     fund_by_entity = {}
@@ -437,7 +481,8 @@ def _derive(spec, raws):
     by_entity = {}
     for row in prices:
         by_entity.setdefault(row["entity"], []).append(row)
-    panel_last = max(row["date"] for row in prices)
+    sessions = {day: i for i, day in enumerate(sorted({row["date"] for row in prices}))}
+    panel_last = max(sessions)
 
     rows_out = []
     for entity in sorted(by_entity):
@@ -467,14 +512,16 @@ def _derive(spec, raws):
             when = row["date"]
             adjusted = adjusted_series[index]
             cash = distributions.get((entity, when), 0.0) if total_return else 0.0
-            ret = "" if index == 0 else _num(index_series[index] / index_series[index - 1] - 1.0)
-            if v3 and delisted and index == last_index and index > 0:
+            adjacent = index > 0 and sessions[when] == sessions[series[index - 1]["date"]] + 1
+            ret = _num(index_series[index] / index_series[index - 1] - 1.0) if adjacent else ""
+            if v3 and delisted and index == last_index and adjacent:
                 # The last observed close is followed by the delisting payoff.
                 # The forward return from the previous close includes it.
                 base_return = index_series[index] / index_series[index - 1] - 1.0
                 ret = _num((1.0 + base_return) * (1.0 + delistings[entity][1]) - 1.0)
             target, realised = "", ""
-            if index + horizon < len(series):
+            if (index + horizon < len(series) and
+                    sessions[series[index + horizon]["date"]] == sessions[when] + horizon):
                 target_row = series[index + horizon]
                 if v3 and delisted and index + horizon == last_index:
                     target = _num(index_series[last_index] * (1.0 + delistings[entity][1])
@@ -489,9 +536,10 @@ def _derive(spec, raws):
                                     else target_row["available_at"])
                     realised = max(target_row["date"], target_row["available_at"], target_clock)
             signal, signal_at, signal_period = "", "", ""
-            decision = date.fromisoformat(when) - lag
+            cutoff = _cutoff(when, policy)
+            decision = (date.fromisoformat(when) - lag).isoformat() if lag else cutoff
             candidates = [item for item in fund_by_entity.get(entity, [])
-                          if date.fromisoformat(item[0]) <= decision]
+                          if (item[0][:10] <= decision if lag else _known(item[0], decision))]
             best = None
             if candidates:
                 if v3:
@@ -506,9 +554,8 @@ def _derive(spec, raws):
             if best is not None:
                 signal, signal_at, signal_period = _num(best[2]), best[0], best[3]
             clock_value = row["ingested_at"] if clock == "INGESTED_AT" else row["available_at"]
-            row_available = max(row["available_at"], clock_value,
-                                signal_at or row["available_at"])
-            need(row_available <= when, f"ROW_AVAILABLE_AFTER_DECISION:{entity}:{when}")
+            need(_known(clock_value, cutoff), f"ROW_AVAILABLE_AFTER_DECISION:{entity}:{when}")
+            row_available = max(clock_value, signal_at)
             # Only a declared record supplies a delisting return. A still-listed
             # entity and an unexplained disappearance stay blank: filling 0 would
             # recreate the exact Shumway bias the gate reports.

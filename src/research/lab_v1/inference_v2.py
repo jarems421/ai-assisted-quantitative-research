@@ -11,7 +11,7 @@ This module implements the replacement the audit specifies:
 * **EWC** - the equal-weighted cosine test of Lazarus, Lewis, Stock and Watson
   (2018), equation (10). The centered series is projected on Type II cosines,
   the long-run variance is the average squared projection, and the reference is
-  t with ``nu = max(floor(0.4 * T**(2/3)), overlap)`` degrees of freedom.
+  t with ``nu = max(1, floor(0.4 * T**(2/3)))`` degrees of freedom.
 * **A classification floor of 36 periods.** 24-35 periods return an estimate
   marked descriptive and unresolved. Below 24 the call refuses.
 * **A persistence gate.** The one-sided 95% upper bound of the lag-1
@@ -120,14 +120,14 @@ def lag1_autocorrelation(values):
 
 
 def ewc_bandwidth(n, *, overlap=0):
-    """The declared EWC rule: floor(0.4 T^(2/3)), raised to the target overlap."""
+    """The declared EWC rule: floor(0.4 T^(2/3)), applied to non-overlapping decisions."""
     if not isinstance(n, (int, np.integer)) or isinstance(n, bool) or n < 2:
         refuse("INFERENCE_SERIES_TOO_SHORT", str(n))
     if not isinstance(overlap, (int, np.integer)) or isinstance(overlap, bool) or overlap < 0:
         refuse("INFERENCE_OVERLAP_INVALID", str(overlap))
     nu = int(math.floor(EWC_BANDWIDTH_COEFFICIENT * float(n) ** EWC_BANDWIDTH_EXPONENT))
-    nu = max(1, nu, int(overlap))
-    if nu >= n:
+    nu = max(1, nu)
+    if nu >= n or overlap >= n:
         refuse("INFERENCE_BANDWIDTH_NOT_LESS_THAN_SERIES", f"nu={nu}, n={n}")
     return nu
 

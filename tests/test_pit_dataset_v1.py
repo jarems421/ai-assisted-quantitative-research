@@ -128,6 +128,38 @@ class Base(unittest.TestCase):
 
 
 class BuildTests(Base):
+    def test_after_close_release_waits_until_next_session(self):
+        days = dates()
+        with self.assertRaisesRegex(LabError, "FEATURE_LAG_REQUIRES_CLOCK"):
+            self.clean(name="no-clock", policy={"feature_lag_days": 0})
+        policy = {"feature_lag_days": 0, "exchange_timezone": "America/New_York",
+                  "decision_times": {day: day + "T16:00:00-05:00" for day in days}}
+        panel = prices(days)
+        for day in days:
+            panel = panel.replace(f",{day},{day}\n", f",{day}T20:00Z,{day}T20:01Z\n")
+        releases = fundamentals().replace("2020-11-14,", "2020-11-14T12:00Z,")
+        releases = releases.replace("2020-12-31,ORIGINAL", days[2] + "T21:01Z,ORIGINAL")
+        _, path = self.clean(policy=policy, inputs={"prices": panel,
+                             "security_master": master(days), "fundamentals": releases})
+        columns, rows = self.table(path)
+        self.assertEqual(rows[days[2], "A"][columns.index("signal")], "1")
+        self.assertEqual(rows[days[3], "A"][columns.index("signal")], "2")
+        self.assertIn("16:01", rows[days[3], "A"][columns.index("signal_available_at")])
+
+    def test_missing_session_invalidates_return_and_horizon(self):
+        days = dates()
+        panel = prices(days)
+        inputs = {"prices": "\n".join(line for line in panel.splitlines()
+                                     if not line.startswith(days[4] + ",A,")) + "\n",
+                  "security_master": master(days), "fundamentals": fundamentals()}
+        _, path = self.clean(inputs=inputs, policy={"target_horizon_rows": 2})
+        columns, rows = self.table(path)
+        self.assertEqual(rows[days[5], "A"][columns.index("return")], "")
+        for day in days[2:4]:
+            self.assertEqual(rows[day, "A"][columns.index("target")], "")
+            self.assertEqual(rows[day, "A"][columns.index("target_realised_at")], "")
+        self.assertTrue(rows[days[2], "B"][columns.index("target")])
+
     def test_build_and_verify(self):
         manifest, path = self.clean()
         result = pit.verify(path)

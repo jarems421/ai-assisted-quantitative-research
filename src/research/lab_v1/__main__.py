@@ -78,7 +78,7 @@ def _demo_experiments(count):
 
 
 def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1",
-         execute=True):
+         execute=True, *, seed=20261209, signal_scale=1.0, entities=40, sparse=False):
     """One synthetic campaign from dataset build to confirmation. No market claim."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
@@ -89,8 +89,8 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         # is refused by the campaign's own preflight, not by the demo.
         max_stage_runs = 8 * experiments + 8
     root.mkdir(parents=True)
-    start, days, entities = date(2021, 1, 4), 400, 40
-    rng = random.Random(20261209)
+    start, days = date(2021, 1, 4), 400
+    rng = random.Random(seed)
     paths = {}
     for entity in range(entities):
         price, stored = 100.0, []
@@ -109,10 +109,13 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         # must therefore be the return from D+1 to D+2, and that return must
         # depend on the signal at D.
         returns = [rng.gauss(0, 0.008)]
-        returns += [0.008 * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
+        returns += [0.008 * signal_scale * signals[day - 1] + rng.gauss(0, 0.008) for day in range(1, days)]
+        # The last label matures beyond the price panel. Keep the main stream stable.
+        returns.append(0.008 * signal_scale * signals[-1] +
+                       random.Random(f"{seed}:tail:{entity}").gauss(0, 0.008))
         for day in range(days):
-            target = returns[day + 1] if day + 1 < days else returns[day]
-            realised = (start + timedelta(days=min(day + 2, days - 1))).isoformat()
+            target = returns[day + 1]
+            realised = (start + timedelta(days=day + 2)).isoformat()
             terminal = (-0.05 if (entity == 0 and day == days - 1) else None)
             stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day],
                            tuple(feature[day] for feature, _ in extras), realised, terminal))
@@ -152,7 +155,10 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         manifest_path, (start + timedelta(days=200)).isoformat(),
         (start + timedelta(days=399)).isoformat(), root / "confirmation")
     folds = []
-    for test_day, length in ((100, 10), (120, 10), (140, 10), (160, 8)):
+    # Regular deployment versus the original fixture with long gaps in coverage.
+    windows = (((100, 10), (120, 10), (140, 10), (160, 8)) if sparse else
+               ((100, 17), (117, 17), (134, 17), (151, 17)))
+    for test_day, length in windows:
         test_start = start + timedelta(days=test_day)
         folds.append({"train_start": start.isoformat(),
                       "train_end": (test_start - timedelta(days=3)).isoformat(),

@@ -284,11 +284,14 @@ def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
     grouped = {}
     for row in rows:
         grouped.setdefault(row[entity], []).append(row)
+    sessions = {day: i for i, day in enumerate(sorted({r[date_column] for r in rows}))}
     for entity_rows in grouped.values():
         entity_rows.sort(key=lambda item: item[date_column])
         for index, row in enumerate(entity_rows):
             future = index + 1 + horizon
-            if future >= len(entity_rows):
+            if (future >= len(entity_rows) or
+                    sessions[entity_rows[future][date_column]] - sessions[row[date_column]]
+                    != 1 + horizon):
                 row[target] = ""
                 row[realised] = ""
                 continue
@@ -367,13 +370,16 @@ def validate_forward_target(manifest_path, horizon, *, target=None, realised=Non
     for row in rows:
         grouped.setdefault(row[entity], []).append(row)
     checked = 0
+    sessions = {day: i for i, day in enumerate(sorted({r[date_column] for r in rows}))}
     for entity_rows in grouped.values():
         entity_rows.sort(key=lambda item: item[date_column])
         for index, row in enumerate(entity_rows):
             future = index + 1 + horizon
             stored = str(row.get(target) or "").strip()
             stored_date = str(row.get(realised) or "").strip()
-            if future >= len(entity_rows):
+            if (future >= len(entity_rows) or
+                    sessions[entity_rows[future][date_column]] - sessions[row[date_column]]
+                    != 1 + horizon):
                 need(stored == "" and stored_date == "", "TARGET_EMPTY_MISMATCH")
                 continue
             base_price = _float(entity_rows[index + 1].get(price), "TARGET_BASE_PRICE")

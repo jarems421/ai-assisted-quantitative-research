@@ -62,6 +62,35 @@ def run(root, spec, name="out"):
 
 
 class TemperV2Tests(unittest.TestCase):
+    def test_handoff_expiry_preserves_marks_without_gap_profit(self):
+        from src.research.lab_v1 import handoff
+        days = _dates(9)
+        market = self.root / "market.csv"
+        lines = ["date,entity,price"] + [
+            f"{day},{name},{150 if name == 'A' and i >= 4 else 100}"
+            for i, day in enumerate(days) for name in "ABC"]
+        predictions = {"analysis": {"predictions": [
+            {"date": day, "entity": name, "prediction": 3 - j}
+            for i, day in enumerate(days) for j, name in enumerate("ABC")
+            if name != "A" or i in (0, 5)]}}
+        for interval in (1, 2):
+            market.write_text("\n".join(lines), encoding="utf-8")
+            template = make_spec(self.root, "0" * 64, portfolio={
+                "quantile": 1 / 3, "rebalance_days": interval},
+                costs={"commission_bps": 0.0, "slippage_bps": 0.0})
+            folder = self.root / str(interval)
+            folder.mkdir()
+            spec, _, rows = handoff.build(predictions, market, template, folder, 1)
+            self.assertEqual(next(r[3:5] for r in rows if r[:2] == [days[2], "A"]), ["", ""])
+            result, _ = run(self.root, spec, "out" + str(interval))
+            self.assertTrue(all(r["return"] == 0 for r in result["analysis"]["daily_returns"]))
+        market.write_text("\n".join(x for x in lines if not x.startswith(days[2] + ",A,")))
+        folder = self.root / "gap"
+        folder.mkdir()
+        spec, _, _ = handoff.build(predictions, market, template, folder, 1)
+        with self.assertRaisesRegex(C.TemperError, "MISSING_RETURN"):
+            run(self.root, spec, "missing")
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

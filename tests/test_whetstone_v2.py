@@ -87,6 +87,28 @@ def spec_for(sha, days, *, horizon=1, holding=None, realised_column="target_real
 
 
 class WhetstoneV2Tests(unittest.TestCase):
+    def test_rank_baselines_have_return_units_and_remove_day_effects(self):
+        from types import SimpleNamespace
+        from src.research.whetstone_v1 import engine_v2 as engine
+        rows = [SimpleNamespace(when=day, target=i * 0.001 + j * 100, features=[i * 1000])
+                for j, day in enumerate(self.days[:2]) for i in range(7)]
+        for name in ("ONE_FEATURE_SORT", "EQUAL_WEIGHT_COMPOSITE"):
+            scores = engine._baseline(name, rows, rows, ["x"])
+            self.assertAlmostEqual(scores[-1] - scores[0], 0.006)
+            residuals = engine._demean(rows, [r.target for r in rows] - scores)
+            self.assertLess(max(abs(residuals)), 1e-10)
+
+    def test_ewc_uses_nonoverlapping_dates_even_across_folds(self):
+        self.sha, self.days = panel(self.root, realised_periods=5)
+        self.spec = spec_for(self.sha, self.days, horizon=5)
+        self.spec["metrics"]["ic_inference"] = {"method": "EWC", "overlap": 4}
+        self.write()
+        result = self.run_at("spaced")
+        metrics = result["analysis"]["metrics"]
+        self.assertEqual(metrics["ic_periods_before_spacing"], 40)
+        self.assertEqual(metrics["ic_periods"], 8)
+        self.assertFalse(metrics["ic_inference_significant"])
+
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)

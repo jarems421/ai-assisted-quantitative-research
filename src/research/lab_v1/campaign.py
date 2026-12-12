@@ -254,6 +254,14 @@ def _validate(manifest, base):
             for stage, (path, value) in loaded.items():
                 need(digest(value) == experiment["spec_sha256"][stage],
                      f"EXPERIMENT_{index}_{stage.upper()}_SPEC_HASH_CHANGED")
+        # Historical adjusted levels can encode future corporate actions.
+        # Keep them for ratios and accounting only.
+        cr, wh = loaded["crucible"][1], loaded["whetstone"][1]
+        levels = {"price_adjusted", loaded["temper"][1]["variables"].get("price_adjusted")}
+        features = (cr["variables"]["predictors"] + cr["variables"]["controls"]
+                    + wh["variables"]["features"]
+                    + [item["column"] for item in cr["sample"]["filters"]])
+        need(levels.isdisjoint(features), "ADJUSTED_LEVEL_AS_FEATURE")
         policy = _policy(experiment, loaded)
         experiment["_policy"] = policy
         # A comparison family must be declared before results and must hold the
@@ -463,6 +471,19 @@ def _plan_value(manifest):
     for key in ("maximum_pbo_reason", "minimum_pbo_group", "claim_grade"):
         if manifest["rules"].get(key) is not None:
             rules[key] = manifest["rules"][key]
+    control = manifest["rules"].get("error_control") or {}
+    need(control.get("method", "ALPHA_SPENDING") == "ALPHA_SPENDING"
+         and control.get("q", CL.DEFAULT_Q) <= CL.DEFAULT_Q, "PROGRAMME_REQUIRES_ALPHA_SPENDING")
+    rules["gate_version"] = "LAB_GATES_V004"
+    rules["attempt_index"] = 1
+    rules["prior_stage_reservations"] = 0
+    if programme_of(manifest) is not None:
+        from . import programme as PR
+        registrations = PR.load(programme_of(manifest))["runs"]
+        current = registrations.get(manifest["campaign_id"])
+        earlier = [r for r in registrations.values() if not current or r["seq"] < current["seq"]]
+        rules["attempt_index"] += len(earlier)
+        rules["prior_stage_reservations"] = sum(r["trials_reserved"] for r in earlier)
     claim = CL.plan_block(manifest["rules"])
     if claim:
         rules["claim"] = claim
@@ -720,7 +741,9 @@ def _confirmation_folds(spec, panel):
         # floor. Six four-date test windows gave only 24. Eight-date windows
         # give enough disjoint periods without touching the selection range.
         width = 8 if v2 else 4
-        test_end = dates[min(start + width - 1, len(dates) - 1)]
+        # Keep the final V002 window live through the end of the panel.
+        # Otherwise the confirmation book expires before the freeze.
+        test_end = dates[-1] if v2 and fraction == 0.85 else dates[min(start + width - 1, len(dates) - 1)]
         if test_start.isoformat() >= test_end:
             continue
         if folds and test_start.isoformat() <= folds[-1]["test_end"]:
@@ -764,7 +787,8 @@ def _sensitivity_pass(sensitivity):
     """The conservative DSR under the wider trial conventions."""
     sensitivity = sensitivity or {}
     values = [value for value in (sensitivity.get("dsr_with_tuning_candidates"),
-                                  sensitivity.get("dsr_at_declared_experiments"))
+                                  sensitivity.get("dsr_at_declared_experiments"),
+                                  sensitivity.get("dsr_programme_bound"))
               if isinstance(value, (int, float))]
     conservative = min(values) if values else None
     return {"pass": conservative is None or conservative >= SENSITIVITY_GATE,
@@ -949,6 +973,26 @@ def _report(summary):
         lines.append(f"- {candidate['experiment_id']}: PBO {candidate['pbo'].get('screen', 'NOT_COMPUTED')}, "
                      f"final {final.get('classification', final.get('status', 'NOT_RUN'))}, "
                      f"eligible {candidate.get('eligible')}, confirmation {candidate.get('confirmation', 'NOT_RUN')}.")
+    rows = summary["experiments"]
+    candidates = summary.get("candidates", [])
+    passed = {stage: sum(r["stages"].get(stage, {}).get("classification") == STAGE_SUCCESS[stage]
+                         for r in rows) for stage in ("crucible", "whetstone")}
+    stops = [r for r in rows if r.get("stop_reason")]
+    first = next((r for r in rows if r.get("status") != "COMPLETE"), None)
+    focus = first or next(iter(stops), None)
+    next_check = (f"Trace {focus['id']} from the native result through the recorded stop "
+                  "and Armoury lesson." if focus else
+                  "Compare candidate eligibility with the cost, trial and confirmation records.")
+    lines += ["", "## Research questions", "",
+              f"- Where did the pipeline lose evidence? {len(rows)} experiment records, "
+              f"{passed['crucible']} association passes, {passed['whetstone']} skill passes, "
+              f"{len(candidates)} candidates and {sum(bool(c.get('eligible')) for c in candidates)} eligible.",
+              f"- Was the decision justified? {next_check} Independent review remains unmeasured.",
+              "- Would a simpler route or hidden commentary change the decision? "
+              "Record the unaided action before reviewing advice. This run alone cannot estimate the difference.",
+              "- Did value survive after freeze? Forward benchmark and implementation evidence remain separate.",
+              "", "Use docs/empirical/first_run.md for assigned objectives, missed attempts, "
+              "time and costs. See docs/empirical/architecture.md for paired comparisons."]
     lines += ["", "## Limits", "",
               "- Historical association and simulation, not a forecast or an edge.",
               "- The ledger counts stage runs, tuning candidates and cost variants.",
@@ -1482,6 +1526,13 @@ def status(out):
                 expected = CL.confirmation_status(
                     grade, passed, metrics.get("mean_rank_ic"), declared_mde,
                     metrics.get("ic_periods"))
+            if plan["rules"].get("gate_version") == "LAB_GATES_V004":
+                control = confirmation["error_control"]
+                q = ((plan["rules"].get("claim") or {}).get("error_control") or {}).get("q", CL.DEFAULT_Q)
+                need(control == CL.sequential_control(CL.p_value(whetstone), plan["rules"]["attempt_index"], q),
+                     "CONFIRMATION_CONTROL_CHANGED")
+                if expected in CL.SUCCESS_STATUSES and control["programme_gate"] != "PASS":
+                    expected = "REJECTED"
             need(confirmation.get("status") == expected, "CONFIRMATION_STATUS_CHANGED")
             path = out / "confirmation" / confirmation["experiment_id"] / "temper" / "handoff.csv"
             need(hashlib.sha256(path.read_bytes()).hexdigest() == confirmation["handoff_sha256"],

@@ -302,6 +302,16 @@ class CampaignTests(unittest.TestCase):
             self.assertEqual(summary["status"], "COMPLETE")
             plan = json.loads((out / "run" / "plan.json").read_text(encoding="utf-8"))
             self.assertEqual(plan["rules"]["confirmation"]["procedure"], "RETUNE_EACH_CONFIRMATION_FOLD")
+            report = (out / "run" / "report.md").read_text(encoding="utf-8")
+            self.assertIn("Research questions", report)
+            self.assertIn("3 experiment records", report)
+            self.assertIn("docs/empirical/first_run.md", report)
+            entries = (out / "run" / "armoury.jsonl").read_text().splitlines()
+            self.assertTrue(entries)
+            for line in entries:
+                entry = json.loads(line)["entry"]
+                self.assertEqual(entry["gate_version"], plan["rules"]["gate_version"])
+                self.assertTrue(entry["engine_version"].startswith(entry["stage"]))
             self.assertEqual(summary["ledger"]["stages"].get("CONFIRMATION"), 1)
             self.assertGreaterEqual(summary["ledger"]["outcomes"].get("FAIL", 0), 1)
             self.assertTrue((out / "run" / "report.md").is_file())
@@ -651,7 +661,7 @@ class CampaignTests(unittest.TestCase):
     def test_pbo_failure_blocks_confirmation(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "demo"
-            result = demo(out, maximum_pbo=0.0)
+            result = demo(out, maximum_pbo=0.0, sparse=True)
             self.assertEqual(result["pbo"], "FAIL")
             self.assertEqual(result["confirmation"], "NOT_RUN")
             summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))

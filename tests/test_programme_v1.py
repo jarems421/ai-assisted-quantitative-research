@@ -15,6 +15,19 @@ from src.research.lab_v1.__main__ import demo
 
 
 class ProgrammeTests(unittest.TestCase):
+    def test_spending_counts_incomplete_runs_and_refuses_missing_receipts(self):
+        from src.research.lab_v1.driver import _prior_attempts
+        home = self.home("spending")
+        observed, sha = self.observation(home)
+        self.register(home, "R-1", "a" * 64, observed, sha)
+        self.register(home, "R-2", "b" * 64)
+        manifest = {"programme": {"_root": home / "programme"}, "campaign_id": "R-2"}
+        self.assertEqual(_prior_attempts(manifest), (2, 3))
+        PR.access_confirmation(home / "programme", "R-1", observed)
+        PR.record_confirmation(home / "programme", "R-1", "REJECTED")
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_UNREADABLE"):
+            _prior_attempts(manifest)
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()

@@ -188,6 +188,25 @@ def _tune(spec, train, fold_index):
     }
 
 
+def _demean(rows, values):
+    """Remove the common return (or score) separately at each decision."""
+    groups = {}
+    for index, row in enumerate(rows):
+        groups.setdefault(row.when, []).append(index)
+    result = np.array(values, dtype=float, copy=True)
+    for indices in groups.values():
+        result[indices] -= result[indices].mean()
+    return result
+
+
+def _return_scale(train, scores, returns, test_scores):
+    # Direction is fixed by training IC. Fit only magnitude on training data.
+    x = _demean(train, scores)
+    y = _demean(train, returns)
+    norm = x @ x
+    return test_scores * (max(0.0, float(x @ y / norm)) if norm else 0.0)
+
+
 def _baseline(kind, train, test, names):
     x_train = np.asarray([r.features for r in train], dtype=float)
     y_train = np.asarray([r.target for r in train], dtype=float)
@@ -218,7 +237,7 @@ def _baseline(kind, train, test, names):
             means.append(float(np.mean([item["ic"] for item in ic])) if ic else 0.0)
         best = int(np.argmax(np.abs(means))) if means else 0
         sign = 1.0 if (means[best] if means else 0.0) >= 0 else -1.0
-        return sign * x_test[:, best]
+        return _return_scale(train, sign * x_train[:, best], y_train, sign * x_test[:, best])
     else:  # EQUAL_WEIGHT_COMPOSITE
         signs = []
         for j in range(x_train.shape[1]):
@@ -229,7 +248,8 @@ def _baseline(kind, train, test, names):
         sd = np.std(x_train, axis=0)
         sd = np.where(sd > 0, sd, 1.0)
         z = (x_test - mean) / sd
-        return z @ np.asarray(signs, dtype=float) / max(1, len(signs))
+        weights = np.asarray(signs, dtype=float) / max(1, len(signs))
+        return _return_scale(train, ((x_train - mean) / sd) @ weights, y_train, z @ weights)
     model.fit(x_train, y_train)
     return np.asarray(model.predict(x_test), dtype=float)
 
@@ -379,9 +399,9 @@ def evaluate(spec, dataset):
             values = _baseline(kind, train, test, names)
             need(np.all(np.isfinite(values)), f"FOLD_{index}_NONFINITE_BASELINE_{kind}")
             pooled_baseline[kind].extend(values.tolist())
-            this_fold[kind] = np.asarray(values, dtype=float)
+            this_fold[kind] = _demean(test, values)
         fold_baseline_preds.append(this_fold)
-        fold_targets.append(np.asarray([r.target for r in test], dtype=float))
+        fold_targets.append(_demean(test, [r.target for r in test]))
         models.append(model)
         fold_importance.append(E._importance(model, names))
         fold_results.append({
@@ -395,18 +415,18 @@ def evaluate(spec, dataset):
             "train_start": fold["train_start"], "train_end": fold["train_end"],
             "test_start": fold["test_start"], "test_end": fold["test_end"],
             "test_dates": len(decisions),
-            "rmse": float(np.sqrt(np.mean((np.asarray([r.target for r in test]) - prediction) ** 2))),
+            "rmse": float(np.sqrt(np.mean((fold_targets[-1] - _demean(test, prediction)) ** 2))),
         })
         pooled_rows.extend(test)
         pooled_prediction.extend(prediction.tolist())
 
     y = np.asarray([r.target for r in pooled_rows], dtype=float)
     pred = np.asarray(pooled_prediction, dtype=float)
-    mse = float(np.mean((y - pred) ** 2))
+    mse = float(np.mean(_demean(pooled_rows, y - pred) ** 2))
     baseline_rows = {}
     for kind in baselines:
         values = np.asarray(pooled_baseline[kind], dtype=float)
-        base_mse = float(np.mean((y - values) ** 2))
+        base_mse = float(np.mean(_demean(pooled_rows, y - values) ** 2))
         ic_values = E._period_ic(pooled_rows, values.tolist())
         baseline_rows[kind] = {
             "rmse": math.sqrt(base_mse),
@@ -420,6 +440,13 @@ def evaluate(spec, dataset):
         fold["baseline_rmse"] = float(np.sqrt(np.mean((targets - preds[best]) ** 2)))
         fold["periods"] = fold["test_dates"]
     ic = E._period_ic(pooled_rows, pred.tolist())
+    all_ic_periods = len(ic)
+    stride = horizon if (spec["metrics"].get("ic_inference") or {}).get("method") == "EWC" else 1
+    # Anchor once across folds, before excluding undefined cross-sections.
+    if stride > 1:
+        grid = sorted({r.when.isoformat() for r in pooled_rows})
+        scheduled = set(grid[::stride])
+        ic = [item for item in ic if item["date"] in scheduled]
     ics = np.asarray([x["ic"] for x in ic], dtype=float)
     mean_ic = float(np.mean(ics)) if len(ics) else None
     sd_ic = float(np.std(ics, ddof=1)) if len(ics) > 1 else None
@@ -433,13 +460,13 @@ def evaluate(spec, dataset):
     hac_t = hac_p = block_ci = block_p = ewc_result = None
     if inference and inference["method"] == "HAC":
         hac_t, hac_p = E._hac_mean(ics, inference["lags"])
-    elif inference and inference["method"] == "EWC" and len(ics) >= 2:
+    elif inference and inference["method"] == "EWC" and len(ics) >= 24:
         from src.research.lab_v1 import inference_v2 as I2
         try:
             ewc_result = I2.classify(
                 ics.tolist(),
                 declared_minimum_effect=float(spec["metrics"]["minimum_ic"]),
-                overlap=int(inference["overlap"]))
+                overlap=0)
         except ValueError as error:
             need(False, f"IC_EWC_FAILED: {error}")
     elif inference and inference["method"] == "BLOCK_BOOTSTRAP":
@@ -457,7 +484,8 @@ def evaluate(spec, dataset):
         "ic_ci_95": [float(np.quantile(draws, 0.025)), float(np.quantile(draws, 0.975))]
         if draws else None,
         "ic_periods": len(ics), "ic_periods_minimum": MINIMUM_TEST_DATES,
-        "ic_dates": ic,
+        "ic_dates": ic, "ic_periods_before_spacing": all_ic_periods,
+        "ic_decision_stride": stride, "skill_basis": "WITHIN_DATE_DEMEANED_MSE",
         "rmse": math.sqrt(mse), "baseline": best,
         "baseline_rmse": baseline_rows[best]["rmse"],
         "skill_vs_baseline": (1 - mse / best_mse) if best_mse > 0 else None,
