@@ -128,6 +128,11 @@ _ALTERNATIVES = {
         ("CONFOUNDING", "An omitted variable explains the reversed association.", "DESIGN"),
         ("SAMPLE_SPECIFIC", "The sign may hold only outside the tested sample or period.", "REPLICATION"),
     ],
+    T.DIRECTION_CONTRADICTED: [
+        ("MEASUREMENT_ERROR", "The predictor or outcome may not measure the claimed object.", "MEASUREMENT"),
+        ("SAMPLE_SPECIFIC", "The reversed sign may not hold in another sample or period.", "REPLICATION"),
+        ("WRONG_HORIZON", "The declared horizon may not match the economic transmission.", "DESIGN"),
+    ],
     T.INSUFFICIENT_STATISTICAL_EVIDENCE: [
         ("LOW_POWER", "The sample was too small for the declared effect.", "POWER"),
         ("NOISY_MEASUREMENT", "The proxy adds noise that attenuates the association.", "MEASUREMENT"),
@@ -165,6 +170,7 @@ _ALTERNATIVES = {
 
 _REFINEMENTS = {
     T.MECHANISM_FALSIFIED: ["Test one boundary condition in an independent sample; do not rescue the sign."],
+    T.DIRECTION_CONTRADICTED: ["Repeat the declared test in an independent sample before changing the mechanism claim."],
     T.INSUFFICIENT_STATISTICAL_EVIDENCE: ["Declare the smallest detectable effect and the required N before a repeat."],
     T.MODEL_FAILURE: ["Declare a simpler model and a stronger baseline in a new specification."],
     T.PORTFOLIO_COST_FAILURE: ["Separate gross signal, turnover and cost in a decomposition before changing a cost level."],
@@ -198,6 +204,11 @@ def _follow_ups(primary, record):
     elif primary == T.SELECTION_OVERFITTING:
         rows.append({**base, "kind": "REPLICATION", "question": "Does the candidate survive one disjoint confirmation?",
                      "expected_information": "A pre-declared confirmation run, or a refusal."})
+    elif primary == T.DIRECTION_CONTRADICTED:
+        rows.append({**base, "kind": "REPLICATION", "question": "Does the reversed sign hold in an independent sample?",
+                     "expected_information": "A pre-declared replication, not a specification search."})
+        rows.append({**base, "kind": "MEASUREMENT", "question": "Could the measurement explain the reversed sign?",
+                     "expected_information": "A documented alternative field or join, or a precise refusal."})
     elif primary == T.MECHANISM_FALSIFIED:
         rows.append({**base, "kind": "REPLICATION", "question": "Does the reversal hold in an independent sample?",
                      "expected_information": "A pre-declared replication, not a specification search."})

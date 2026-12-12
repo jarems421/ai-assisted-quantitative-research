@@ -110,7 +110,8 @@ _register(Schema(
               "evidence_refs": LIST, "authority": DICT, "budget": DICT,
               "created_at": STR},
     optional={"authorises": LIST},
-    enums={"dimension": {"MEASUREMENT", "MODEL", "COST"}},
+    enums={"dimension": {"MEASUREMENT", "MODEL", "COST", "HORIZON", "PORTFOLIO",
+                          "POWER", "POPULATION", "REPLICATION"}},
     purpose="One evidence-linked adaptive child, before it is compiled or run."))
 
 
@@ -200,7 +201,8 @@ _register(Schema(
               "sample": DICT, "cost_sensitivity": STR, "reconsider_if": LIST,
               "source_refs": LIST, "created_at": STR},
     optional={"authorises": LIST, "record_sha256": STR, "brief_sha256": STR,
-              "fingerprint": STR},
+              "fingerprint": STR, "falsifier_observed": BOOL,
+              "direction_contradicted": BOOL, "statistical_evidence": DICT},
     enums={"outcome_class": {"SUPPORTED", "CONTRADICTED", "UNINFORMATIVE", "UNRESOLVED",
                               "CONFIRMED", "REJECTED", "OPERATIONAL_FAILURE"}},
     purpose="One typed memory record carrying the mechanism and its outcome (WP-08)."))

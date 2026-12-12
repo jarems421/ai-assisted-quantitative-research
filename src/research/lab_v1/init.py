@@ -39,8 +39,13 @@ EXPERIMENT_FIELDS = {"id", "hypothesis_id", "family", "comparison_family", "feat
                      "predictor", "signal", "model", "baseline", "portfolio", "costs",
                      "review_tier", "tags", "tuning", "hypothesis", "embargo_days",
                      "target_horizon_days", "embargo_periods", "target_horizon_periods",
-                     "min_train_rows", "min_test_rows",
+                     "min_train_rows", "min_test_rows", "direction", "design", "estimator",
+                     "controls", "time", "entity", "cluster", "covariance", "hac_lags",
+                     "placebo", "power", "statement", "falsifier", "outcome", "filters",
                      "min_observations", "min_entities", "min_dates"}
+DIRECTIONS = {"POSITIVE", "NEGATIVE", "TWO_SIDED"}
+DESIGNS = {"CROSS_SECTIONAL", "TIME_SERIES", "PANEL"}
+ESTIMATORS = {"OLS", "LOGIT", "DIFF_IN_MEANS"}
 FOLD_FIELDS = {"train_start", "train_end", "test_start", "test_end"}
 
 DEFAULT_PORTFOLIO = {"side": "LONG_SHORT", "quantile": 0.2, "gross": 1.0,
@@ -95,7 +100,8 @@ def validate_plan(value):
     need(value.get("schema") == PLAN_SCHEMA, "INIT_PLAN_SCHEMA")
     _id(value.get("campaign_id"), "CAMPAIGN_ID")
     _text(value.get("question"), "QUESTION")
-    need(value.get("fixture") in {"SYNTHETIC", "RETROSPECTIVE"}, "INIT_FIXTURE")
+    need(value.get("fixture") in {"SYNTHETIC", "RETROSPECTIVE", "PUBLIC", "LICENSED"},
+         "INIT_FIXTURE")
     dataset = _mapping(value.get("dataset"), "INIT_DATASET", {"manifest", "sha256"})
     _text(dataset.get("manifest"), "INIT_DATASET_MANIFEST", 500)
     K.hash_text(dataset.get("sha256"), "INIT_DATASET_SHA256")
@@ -144,6 +150,64 @@ def validate_plan(value):
         need(isinstance(model.get("params"), dict), "INIT_MODEL_PARAMS")
         need(experiment.get("baseline", "TRAIN_MEAN") in {"TRAIN_MEAN", "LINEAR"},
              "INIT_BASELINE")
+        design = experiment.get("design", "CROSS_SECTIONAL")
+        need(design in DESIGNS, "INIT_DESIGN")
+        need(experiment.get("direction", "POSITIVE") in DIRECTIONS, "INIT_DIRECTION")
+        for key, limit in (("outcome", 80), ("statement", 2000), ("falsifier", 2000)):
+            if experiment.get(key) is not None:
+                _text(experiment[key], f"INIT_{key.upper()}", limit)
+        estimator = experiment.get("estimator", "OLS")
+        need(estimator in ESTIMATORS, "INIT_ESTIMATOR")
+        controls = experiment.get("controls", [])
+        need(isinstance(controls, list) and len(controls) <= 30
+             and all(isinstance(item, str) and FI.fullmatch(item) for item in controls),
+             "INIT_CONTROLS")
+        need(len(set(controls)) == len(controls), "INIT_CONTROLS_DUPLICATE")
+        need(not (set(controls) & set(features)), "INIT_CONTROL_IS_PREDICTOR")
+        for key in ("time", "entity", "cluster"):
+            if experiment.get(key) is not None:
+                need(isinstance(experiment[key], str) and FI.fullmatch(experiment[key]),
+                     f"INIT_{key.upper()}")
+            need(experiment.get(key) not in features, f"INIT_{key.upper()}_IS_FEATURE")
+        if design == "TIME_SERIES":
+            need(experiment.get("time") is not None, "INIT_TIME_SERIES_NEEDS_TIME")
+        if design == "PANEL":
+            # The builder defaults the cluster to the entity, so an explicit
+            # cluster or time column is not required here.
+            need(experiment.get("entity") is not None, "INIT_PANEL_NEEDS_ENTITY")
+        if design == "CROSS_SECTIONAL":
+            need(experiment.get("time") is None, "INIT_CROSS_SECTIONAL_NEEDS_NO_TIME")
+        covariance = experiment.get("covariance")
+        if covariance is not None:
+            need(covariance in {"CLASSICAL", "HC3", "HAC", "CLUSTER"}, "INIT_COVARIANCE")
+        if estimator == "DIFF_IN_MEANS":
+            need(not controls, "INIT_DIFF_IN_MEANS_CONTROLS")
+            need(covariance in {None, "CLASSICAL"}, "INIT_DIFF_IN_MEANS_COVARIANCE")
+        if estimator == "LOGIT" and (covariance == "CLUSTER" or experiment.get("cluster") is not None):
+            raise LabError("INIT_LOGIT_CLUSTER_UNSUPPORTED: the current LOGIT path accepts CLASSICAL or HC3")
+        if covariance == "HAC":
+            need(design == "TIME_SERIES", "INIT_HAC_REQUIRES_TIME_SERIES")
+            need(type(experiment.get("hac_lags")) is int and 1 <= experiment["hac_lags"] <= 1000,
+                 "INIT_HAC_LAGS")
+        if covariance == "CLUSTER":
+            need(experiment.get("cluster") is not None, "INIT_CLUSTER_NEEDS_KEY")
+        placebo = experiment.get("placebo")
+        if placebo is not None:
+            _mapping(placebo, "INIT_PLACEBO", {"permutations", "seed"})
+            need(type(placebo.get("permutations")) is int and 99 <= placebo["permutations"] <= 5000,
+                 "INIT_PLACEBO_PERMUTATIONS")
+            need(type(placebo.get("seed")) is int and 0 <= placebo["seed"] <= 2**32 - 1,
+                 "INIT_PLACEBO_SEED")
+            need(estimator != "DIFF_IN_MEANS", "INIT_PLACEBO_DIFF_IN_MEANS_UNSUPPORTED")
+        power_value = experiment.get("power")
+        if power_value is not None:
+            _mapping(power_value, "INIT_POWER", {"expected_effect", "outcome_sd", "target"})
+            need(type(power_value.get("expected_effect")) in (int, float)
+                 and power_value["expected_effect"] != 0, "INIT_POWER_EFFECT")
+            need(type(power_value.get("outcome_sd")) in (int, float)
+                 and power_value["outcome_sd"] > 0, "INIT_POWER_SD")
+            need(type(power_value.get("target")) in (int, float)
+                 and 0.5 <= power_value["target"] <= 0.99, "INIT_POWER_TARGET")
         portfolio = {**DEFAULT_PORTFOLIO, **(experiment.get("portfolio") or {})}
         _mapping(portfolio, "INIT_PORTFOLIO", set(DEFAULT_PORTFOLIO))
         need(portfolio.get("hold_mode") == "DRIFT", "INIT_HOLD_MODE")
@@ -188,33 +252,62 @@ def validate_plan(value):
 
 
 def _crucible(plan, experiment, folds):
+    direction = experiment.get("direction", "POSITIVE")
+    estimator = experiment.get("estimator", "OLS")
+    design = experiment.get("design", "CROSS_SECTIONAL")
+    controls = list(experiment.get("controls", []))
+    cluster = experiment.get("cluster")
+    if design == "PANEL" and cluster is None:
+        cluster = experiment.get("entity")
+    covariance = experiment.get("covariance")
+    if covariance is None:
+        if estimator == "DIFF_IN_MEANS":
+            covariance = "CLASSICAL"
+        elif design == "TIME_SERIES":
+            covariance = "HAC"
+        elif cluster is not None:
+            covariance = "CLUSTER"
+        else:
+            covariance = "HC3"
+    hac_lags = experiment.get("hac_lags") if covariance == "HAC" else None
+    if covariance == "HAC" and hac_lags is None:
+        hac_lags = 1
+    family = list(experiment["features"]) if estimator != "DIFF_IN_MEANS" else [experiment["predictor"]]
+    statement = experiment.get("statement") or (
+        f"The coefficient on {experiment['predictor']} is "
+        + {"POSITIVE": "positive", "NEGATIVE": "negative", "TWO_SIDED": "non-zero"}[direction]
+        + ".")
+    falsifier = experiment.get("falsifier") or (
+        "The coefficient is zero or has the opposite declared sign."
+        if direction != "TWO_SIDED" else "The coefficient is zero.")
     return {
         "schema": "CRUCIBLE_INVESTIGATION_SPEC_V001",
         "investigation_id": f"INV-{experiment['id']}",
         "fixture": plan["fixture"],
         "question": f"{plan['question']} [{experiment['id']}]",
         "mode": "EXPLORATORY",
-        "design": "CROSS_SECTIONAL",
-        "hypothesis": {
-            "direction": "POSITIVE",
-            "statement": f"The coefficient on {experiment['predictor']} is positive.",
-            "falsifier": "The coefficient is zero or negative.",
-        },
+        "design": design,
+        "hypothesis": {"direction": direction, "statement": statement,
+                       "falsifier": falsifier},
         "dataset": dict(PLACEHOLDER),
         "sample": {"start": None, "end": None,
                    "min_observations": experiment.get("min_observations", 50),
-                   "filters": [],
+                   "filters": list(experiment.get("filters", [])),
                    "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None,
                                      "decision_time": None}},
-        "variables": {"outcome": "target", "predictors": list(experiment["features"]),
-                      "primary": experiment["predictor"], "controls": [],
-                      "cluster": None, "time": None, "entity": None},
-        "model": {"estimator": "OLS", "intercept": True, "standardize": False},
-        "inference": {"covariance": "HC3", "hac_lags": None, "alpha": 0.05,
-                      "correction": "NONE", "family": list(experiment["features"])},
+        "variables": {"outcome": experiment.get("outcome", "target"),
+                      "predictors": list(experiment["features"]),
+                      "primary": experiment["predictor"], "controls": controls,
+                      "cluster": cluster, "time": experiment.get("time"),
+                      "entity": experiment.get("entity")},
+        "model": {"estimator": estimator, "intercept": estimator != "DIFF_IN_MEANS",
+                  "standardize": False},
+        "inference": {"covariance": covariance, "hac_lags": hac_lags, "alpha": 0.05,
+                      "correction": "NONE" if estimator == "DIFF_IN_MEANS" else "NONE",
+                      "family": family},
         "missing": "COMPLETE_CASE",
-        "placebo": None,
-        "power": None,
+        "placebo": dict(experiment["placebo"]) if experiment.get("placebo") else None,
+        "power": dict(experiment["power"]) if experiment.get("power") else None,
         "notes": NOTE,
     }
 
@@ -231,8 +324,10 @@ def _whetstone(plan, experiment, folds):
         "fixture": plan["fixture"],
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
-        "variables": {"time": "date", "entity": "entity", "target": "target",
-                      "features": list(experiment["features"]),
+        "variables": {"time": experiment.get("time", "date"),
+                      "entity": experiment.get("entity", "entity"),
+                      "target": experiment.get("outcome", "target"),
+                      "features": list(experiment["features"]) + list(experiment.get("controls", [])),
                       "target_realised_at": "target_realised_at",
                       "decision_at": None, "transform": "CROSS_SECTIONAL_RANK"},
         "sample": {"min_train_rows": experiment.get("min_train_rows", 500),
@@ -260,7 +355,8 @@ def _temper(plan, experiment):
         "fixture": plan["fixture"],
         "question": f"{plan['question']} [{experiment['id']}]",
         "dataset": dict(PLACEHOLDER),
-        "variables": {"date": "date", "entity": "entity", "price": "price",
+        "variables": {"date": experiment.get("time", "date"),
+                      "entity": experiment.get("entity", "entity"), "price": "price",
                       "signal": experiment["signal"],
                       "price_adjusted": "price_adjusted",
                       "terminal_return": "delisting_return",

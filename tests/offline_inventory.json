@@ -616,6 +616,27 @@
   "reason": "Existing v004_checks: synthetic/fake provider inputs and temporary journals; process/network/private-read guards. Metadata/OS branches here are fixture checks, not native process proof.",
   "runner": "scout"
  },
+ "tests/test_adaptive_dimensions_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "AdaptiveDimensions.test_direction_contradiction_does_not_close_the_mechanism",
+   "AdaptiveDimensions.test_horizon_is_refused_for_a_cost_failure",
+   "AdaptiveDimensions.test_horizon_refuses_a_field_only_relabel",
+   "AdaptiveDimensions.test_horizon_refuses_an_earlier_child_sample",
+   "AdaptiveDimensions.test_measurement_child_with_a_new_join_executes",
+   "AdaptiveDimensions.test_measurement_error_without_a_result_is_refused",
+   "AdaptiveDimensions.test_missing_dimension_evidence_is_refused",
+   "AdaptiveDimensions.test_population_child_is_refused_for_insufficient_evidence",
+   "AdaptiveDimensions.test_portfolio_child_of_cost_failure_executes",
+   "AdaptiveDimensions.test_power_child_binds_a_larger_verified_sample",
+   "AdaptiveDimensions.test_power_refuses_an_unchanged_sample",
+   "AdaptiveDimensions.test_replication_refuses_the_parent_sample",
+   "AdaptiveDimensions.test_supported_parent_proposes_no_direction_child",
+   "AdaptiveDimensions.test_tampered_stage_summary_is_refused"
+  ],
+  "reason": "WP-3 adaptive dimensions: a synthetic failed parent produces executable MODEL, COST, PORTFOLIO, POWER and MEASUREMENT children; POPULATION, HORIZON, REPLICATION and operational refusals are exercised; every child runs through the one conductor with programme-derived accounting and a verified stage result.",
+  "runner": "additional"
+ },
  "tests/test_adaptive_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
@@ -1520,6 +1541,20 @@
   "reason": "Existing public_checks: literal/synthetic fixtures, mocked transport where applicable, tracked contracts read-only and temporary fixture writes.",
   "runner": "public"
  },
+ "tests/test_hypothesis_compilation_v1.py": {
+  "baseline_ci": false,
+  "declared_tests": [
+   "CompilationTests.test_all_generated_specs_validate",
+   "CompilationTests.test_direction_and_measurement_follow_the_hypothesis",
+   "CompilationTests.test_estimator_specific_inference_is_enforced",
+   "CompilationTests.test_incompatible_designs_are_refused",
+   "CompilationTests.test_negative_hypothesis_executes_through_the_conductor",
+   "CompilationTests.test_panel_and_time_series_dependence_are_declared",
+   "CompilationTests.test_panel_defaults_cluster_to_entity"
+  ],
+  "reason": "WP-2 hypothesis compilation: a declared direction, design, estimator, dependence rule, controls and outcome are compiled into validated Crucible, Whetstone and Temper specs; incompatible combinations are refused before a spec is written and one negative hypothesis executes through the conductor on a synthetic fixture.",
+  "runner": "additional"
+ },
  "tests/test_inference_calibration_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
@@ -1744,10 +1779,12 @@
    "ScoutLaneTests.test_refinement_writes_new_version_and_keeps_parent",
    "TaxonomyTests.test_classification_table_maps_known_outcomes",
    "TaxonomyTests.test_economic_immateriality_is_its_own_class",
+   "TaxonomyTests.test_named_stage_errors_are_scientific_classes",
    "TaxonomyTests.test_reason_code_takes_precedence",
    "TaxonomyTests.test_reconsideration_conditions_are_concrete",
    "TaxonomyTests.test_success_has_no_failure_class",
-   "TaxonomyTests.test_unknown_classification_is_refused"
+   "TaxonomyTests.test_unknown_classification_is_refused",
+   "TaxonomyTests.test_unresolved_stages_keep_the_mechanism_open"
   ],
   "reason": "Intelligence layer V001 on synthetic records only: deterministic failure taxonomy, typed derived memory retrieval with score components, FORGE control and FORGE-M lanes with a memory requirement, anchored two-critic review and refinement, Jev diagnosis with abstention and baseline comparison, blinded two-rater evaluation with a paired bootstrap, a verified provider registry, and the Lab experiment declaration contract. No network, provider call, real card, human judgment, campaign run or authority.",
   "runner": "additional"
@@ -2224,6 +2261,7 @@
  "tests/test_owner_journey_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
+   "OwnerJourneyTests.test_cli_workflow_reaches_status_and_an_adaptive_child",
    "OwnerJourneyTests.test_every_lab_command_is_classified",
    "OwnerJourneyTests.test_every_module_entry_point_is_classified",
    "OwnerJourneyTests.test_interpret_refuses_a_run_that_is_not_verified",

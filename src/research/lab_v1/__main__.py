@@ -359,6 +359,7 @@ def main(argv=None):
     p.add_argument("--specs", required=True, help="JSON mapping experiment id to three spec paths")
     p.add_argument("--rules", required=True, help="JSON budget block")
     p.add_argument("--fixture", default="SYNTHETIC"); p.add_argument("--memory-root")
+    p.add_argument("--programme-id"); p.add_argument("--programme-root")
     p.add_argument("--maximum-pbo", type=float)
     p = sub.add_parser("investigation-verify"); p.add_argument("--handoff", required=True)
     p = sub.add_parser("evidence-plan"); p.add_argument("--request", required=True); p.add_argument("--catalogue", required=True); p.add_argument("--out", required=True)
@@ -403,6 +404,20 @@ def main(argv=None):
     p.add_argument("--max-stage-runs", type=int, default=40)
     p = sub.add_parser("doctor")
     p = sub.add_parser("init"); p.add_argument("--plan", required=True); p.add_argument("--out", required=True)
+    p = sub.add_parser("handoff-v2"); p.add_argument("--objective-sha256", required=True)
+    p.add_argument("--lane", required=True); p.add_argument("--batch-id", required=True)
+    p.add_argument("--provider", required=True); p.add_argument("--cards", required=True)
+    p.add_argument("--deferred", default="[]"); p.add_argument("--dropped", default="[]")
+    p.add_argument("--out", required=True)
+    p = sub.add_parser("adaptive-compile"); p.add_argument("--programme", required=True)
+    p.add_argument("--run", required=True); p.add_argument("--experiment", required=True)
+    p.add_argument("--child", required=True); p.add_argument("--dimension", required=True)
+    p.add_argument("--change", required=True); p.add_argument("--justification", required=True)
+    p.add_argument("--evidence", default="{}")
+    p = sub.add_parser("adaptive-execute"); p.add_argument("--programme", required=True)
+    p.add_argument("--manifest", required=True); p.add_argument("--out", required=True)
+    p.add_argument("--owner", required=True); p.add_argument("--approval")
+    p.add_argument("--authorised", action="store_true")
     p = sub.add_parser("objective"); p.add_argument("--path", required=True)
     p = sub.add_parser("scout")
     p.add_argument("--batch", required=True); p.add_argument("--reply", required=True)
@@ -422,6 +437,32 @@ def main(argv=None):
     try:
         if args.command == "init":
             return _print(I.build(args.plan, args.out))
+        if args.command == "handoff-v2":
+            from src.research.intelligence_v1 import operational as OP
+            value = OP.handoff_v2(
+                objective_sha256=args.objective_sha256, lane=args.lane,
+                batch_id=args.batch_id, provider=_json_arg(args.provider),
+                cards=_json_arg(args.cards), deferred=_json_arg(args.deferred),
+                dropped=_json_arg(args.dropped))
+            path = Path(args.out)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            raw = (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
+            if path.exists():
+                return _print({"status": "REFUSED", "reason": "HANDOFF_EXISTS", "authorises": []}, 2)
+            path.write_bytes(raw)
+            return _print({"status": "HANDOFF_WRITTEN", "handoff": str(path),
+                           "sha256": value["handoff_sha256"], "authorises": []})
+        if args.command == "adaptive-compile":
+            from . import adaptive as AD
+            return _print(AD.compile(args.programme, args.run, args.experiment,
+                                     child_id=args.child, dimension=args.dimension,
+                                     change=_json_arg(args.change),
+                                     justification=args.justification,
+                                     evidence=_json_arg(args.evidence)))
+        if args.command == "adaptive-execute":
+            from . import adaptive as AD
+            return _print(AD.execute(args.programme, args.manifest, args.out, args.owner,
+                                     approval=args.approval, authorised=args.authorised))
         if args.command == "objective":
             return _print(I.validate_objective(args.path))
         if args.command == "scout":
@@ -474,7 +515,9 @@ def main(argv=None):
                                             "sha256": args.dataset_sha256},
                                    specs=_json_arg(args.specs), rules=_json_arg(args.rules),
                                    fixture=args.fixture, memory_root=args.memory_root,
-                                   maximum_pbo=args.maximum_pbo))
+                                   maximum_pbo=args.maximum_pbo,
+                                   programme_id=args.programme_id,
+                                   programme_root=args.programme_root))
         if args.command == "investigation":
             from . import investigation
             handoff, path = investigation.build(args.request, args.out)

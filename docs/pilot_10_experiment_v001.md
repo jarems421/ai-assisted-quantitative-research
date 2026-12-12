@@ -1,8 +1,15 @@
-# Ten-experiment pilot protocol V001
+# Ten-experiment pilot protocol V003
 
-**2026-12-10. PROTOCOL ONLY. NO DATA, PROVIDER, ORDER OR APPROVAL IS GRANTED BY THIS DOCUMENT.**
+**2026-12-12. PROTOCOL ONLY. NO DATA, LICENCE, PROVIDER, ORDER OR APPROVAL IS GRANTED BY THIS DOCUMENT.**
 
-This is the exact protocol for the first real 10-experiment pilot on the integrated Lab path. It is a plan, not an authorisation. The owner must separately obtain the data, the licence and the spend, and must approve the final `plan_sha256`.
+This is the exact protocol for the first real ten-experiment pilot on the integrated
+Lab path. It is a plan, not an authorisation. The owner must separately obtain the
+data and the licence, and must approve the final `plan_sha256`.
+
+The protocol uses the current `LAB_INIT_PLAN_V001` scaffold and the programme
+journal. A campaign built from a validated V002 handoff uses `LAB_CAMPAIGN_V003`;
+a campaign built with `init` uses `LAB_CAMPAIGN_V002`. Both carry the programme
+block, the plan hash and the same stage contracts.
 
 ## 1. Preconditions
 
@@ -13,9 +20,9 @@ All eight must hold before `check` is run on real data.
 | 1 | A point-in-time panel with delisted names and as-reported fundamentals exists | `LAB_DATASET_V002` manifest with `quality_status` PASS or WARN and a named licence |
 | 2 | The owner has the right to use it for research | Licence record and, for a licensed vendor, a `QUARRY_DATASET_CUSTODY_V001` record |
 | 3 | The confirmation period is later and disjoint | A separate verified panel, created before the run |
-| 4 | Ten hypotheses are declared before any result | `LAB_CAMPAIGN_V002` manifest with ten experiments and a declared `comparison_family` for each |
-| 5 | Three stage specs exist per hypothesis | Crucible, Whetstone and Temper specs, each dataset-bound. Whetstone declares `HAC` or `BLOCK_BOOTSTRAP` and an explicit baseline; Temper declares `hold_mode: DRIFT` |
-| 6 | Cost and portfolio rules are declared, not selected after results | One Temper template per comparison family, with declared cost multipliers |
+| 4 | A research programme exists before the plan | `programme --action init` with one owner, question and claim grade |
+| 5 | Ten hypotheses are declared before any result | One `LAB_INIT_PLAN_V001` plan with ten experiments and a declared `comparison_family` for each |
+| 6 | Every hypothesis names its design before the run | `direction`, `design`, `estimator`, `controls`, `time`, `entity`, `cluster`, `covariance`, `hac_lags`, `placebo`, `power`, `statement`, `falsifier`, `outcome` and `filters`, as applicable |
 | 7 | One named owner approves the plan | Typed `plan_sha256` at `run` |
 | 8 | No live provider, order or capital authority is requested | The campaign path has none |
 
@@ -24,50 +31,129 @@ If any condition fails, stop. A synthetic pass is not a substitute.
 ## 2. Design
 
 - **Selection window.** At least 1,000 trading days before the confirmation period.
-- **Confirmation window.** At least 250 trading days after the selection range ends, untouched until confirmation.
-- **Experiments.** Ten, in at least three declared economic families. Each experiment declares a `comparison_family`. A comparison family holds the portfolio and cost policy fixed and needs at least two strategies; a family with one strategy cannot compute PBO and cannot produce an eligible candidate.
-- **Review tiers.** `HIGH` for any hypothesis with a material economic claim; `STANDARD` otherwise. The tier is declared before results.
-- **Claim grade.** The ten-experiment pilot is `EXPLORATORY`. It can produce `EXPLORATORY_CONFIRMED`, never `CONFIRMED`. A `CONFIRMATORY` grade needs a bound Level A packet, a power of at least 0.8 at the declared MDE, at least 36 IC periods and a one-use confirmation. The MDE and the error-control rule are declared in the plan hash.
-- **Inference.** `HAC` with lags at least `target_horizon_days - 1`, or a block bootstrap with blocks at least the horizon. At least 24 IC periods; below that the result is unresolved.
-- **Budget.** `max_stage_runs` is sized from the reservation printed by `check`, not guessed. A ten-experiment plan with three cost levels and one confirmation reserves 64 stage runs before tuning. The optional `max_model_fits`, `max_tuning_configurations` and `max_cost_stress_runs` ceilings are declared in the same plan hash.
-- **Selection policy.** `FIXED` for the first pilot. `ADAPTIVE_UCB1` is allowed only after its reordering has been shown not to change the candidate set in a synthetic rehearsal.
-- **Costs.** A base level and at least one higher multiplier. The base level enters the comparable PBO group; higher levels are counted trials.
-- **Tuning.** A declared grid per experiment. Every outer fold selects its own parameters on its inner training split.
+- **Confirmation window.** At least 250 trading days after the selection range ends,
+  untouched until confirmation.
+- **Experiments.** Ten, in at least three declared economic families. Each experiment
+  declares a `comparison_family`. A comparison family holds the portfolio and cost
+  policy fixed and needs at least two strategies; a family with one strategy cannot
+  compute PBO and cannot produce an eligible candidate.
+- **Direction and falsifier.** Each hypothesis declares a sign and a falsifier.
+  A contradicted sign is `DIRECTION_CONTRADICTED`, not a falsified mechanism.
+  `MECHANISM_FALSIFIED` needs a recorded `falsifier_observed`.
+- **Design compatibility.** `TIME_SERIES` needs a time column. `PANEL` needs an
+  entity; its cluster defaults to the entity. `DIFF_IN_MEANS` needs classical or
+  robust covariance. `LOGIT` refuses clustered covariance. `HAC` needs time and a
+  positive lag count. The compiler refuses an incompatible combination before it
+  writes a spec.
+- **Review tiers.** `HIGH` for any hypothesis with a material economic claim;
+  `STANDARD` otherwise. The tier is declared before results.
+- **Claim grade.** The ten-experiment pilot is `EXPLORATORY`. It can produce
+  `EXPLORATORY_CONFIRMED`, never `CONFIRMED`. A `CONFIRMATORY` grade needs a bound
+  Level A packet, a power of at least 0.8 at the declared MDE, at least 36 IC
+  periods and a one-use confirmation. The MDE and the error-control rule are
+  declared in the plan hash.
+- **Inference.** `EWC` with its 36-period floor, or `HAC` with lags at least
+  `target_horizon_days - 1`, or a block bootstrap with blocks at least the horizon.
+  A frozen V001 result is never reinterpreted.
+- **Budget.** `max_stage_runs` is sized from the reservation printed by `check`, not
+  guessed. A ten-experiment plan with three cost levels and one confirmation
+  reserves 64 stage runs before tuning. The optional `max_model_fits`,
+  `max_tuning_configurations` and `max_cost_stress_runs` ceilings are declared in
+  the same plan hash.
+- **Selection policy.** `FIXED` for the first pilot. `ADAPTIVE_UCB1` is allowed
+  only after its reordering has been shown not to change the candidate set in a
+  synthetic rehearsal.
+- **Costs.** A base level and at least one higher multiplier. The base level enters
+  the comparable PBO group; higher levels are counted trials.
+- **Tuning.** A declared grid per experiment. Every outer fold selects its own
+  parameters on its inner training split.
 - **Maximum PBO.** Declared before the run, normally 0.5.
-- **Confirmation procedure.** `RETUNE_EACH_CONFIRMATION_FOLD`, `FIRST_ELIGIBLE_IN_DECLARED_ORDER`.
+- **Confirmation procedure.** `RETUNE_EACH_CONFIRMATION_FOLD`,
+  `FIRST_ELIGIBLE_IN_DECLARED_ORDER`.
 
 ## 3. Execution
 
+The seven-command path is the direct scaffold. The handoff path is optional when a
+validated Scout handoff exists.
+
 ```sh
-python -m src.research.lab_v1 pit-verify --manifest data/panel/manifest.json
-python -m src.research.lab_v1 investigation --request pilot/request.json --out pilot/handoff
-python -m src.research.lab_v1 check --manifest pilot/campaign.json
+python -m src.research.lab_v1 programme --root pilot/programme --action init \
+  --id PROG-PILOT-001 --owner "OWNER NAME" --question "PILOT QUESTION" \
+  --claim-grade EXPLORATORY
+python -m src.research.lab_v1 init --plan pilot/plan.json --out pilot/run
+python -m src.research.lab_v1 check --manifest pilot/run/campaign.json
 # Owner reads the printed plan and types the exact hash.
-python -m src.research.lab_v1 run --manifest pilot/campaign.json --out runs/pilot-001 \
+python -m src.research.lab_v1 run --manifest pilot/run/campaign.json --out runs/pilot-001 \
   --owner "OWNER NAME" --confirm <plan_sha256>
 python -m src.research.lab_v1 status --out runs/pilot-001
 python -m src.research.lab_v1 report --out runs/pilot-001
 ```
 
-`run` is create-once. A crash is reconciled by hand; the lock is never removed blindly. A changed dataset, spec, handoff or confirmation manifest is refused.
+Handoff path, when `handoff-v2` and `campaign-from-handoff` are used:
 
-## 4. Acceptance of the pilot
+```sh
+python -m src.research.lab_v1 handoff-v2 --objective-sha256 <hash> --lane FORGE_MEASURE \
+  --batch-id B-001 --provider provider.json --cards cards.json --out pilot/handoff.json
+python -m src.research.lab_v1 campaign-from-handoff --handoff pilot/handoff.json \
+  --out pilot/campaign --campaign-id PILOT-001 --question "PILOT QUESTION" \
+  --dataset pilot/panel/manifest.json --dataset-sha256 <hash> \
+  --specs specs.json --rules rules.json --programme-id PROG-PILOT-001 \
+  --programme-root pilot/programme
+```
 
-The pilot is **complete** when all ten experiments have a terminal record and `status` returns `VERIFIED`.
+The plan's `programme.root` is resolved relative to the `--out` folder, not the
+plan folder. For the layout above, declare `"root": "../programme"`.
+
+`init` writes the three stage specs, the rules copy and a programme-bound campaign,
+then calls `check`. A refused plan writes no campaign manifest. `run` is create-once.
+`programme.resume_run` re-verifies the plan, every result hash and the ledger; it
+never repeats a verified investigation. A changed dataset, spec, handoff or
+confirmation manifest is refused.
+
+## 4. Adaptation boundary
+
+An adaptive child may follow a failed parent only under a declared programme
+authority or with the exact child plan hash. The child changes one dimension and
+runs through the same conductor and ledger. All eight dimensions compile, but four
+need a verified child dataset that this protocol does not supply:
+
+| Dimension | Pilot evidence needed |
+| --- | --- |
+| `MODEL` | one declared model to another; parent model must equal `from` |
+| `COST` | one cost field, higher only; a cost child may not weaken the assumption |
+| `PORTFOLIO` | one declared portfolio field; `hold_mode: DRIFT` stays fixed |
+| `HORIZON` | a rebuilt target for the new horizon and regenerated folds; a field-only relabel is refused |
+| `POWER` | a verified larger sample and a declared power analysis |
+| `POPULATION` | a verified child dataset, declared filters and a materiality basis |
+| `MEASUREMENT` | a verified child dataset and a new source or join |
+| `REPLICATION` | a verified independent sample with zero observation overlap with the parent |
+
+No child may use the confirmation panel. `compile` refuses a child dataset that
+overlaps an unreleased confirmation exposure. A successful replication is not
+executed in this pilot because no genuinely independent sample is supplied.
+
+## 5. Acceptance of the pilot
+
+The pilot is **complete** when all ten experiments have a terminal record and
+`status` returns `VERIFIED`.
 
 The pilot is **scientifically interpretable** only when:
 
 1. the dataset and its custody record verify;
 2. every executed stage and tuning candidate is in the ledger;
 3. every candidate has its own PBO group screen;
-4. the final trial count is the declared selection-family count, and the dispersion comes from the same strategies;
-5. the final DSR basis is `DECLARED_TRIAL_DISPERSION` or `SINGLE_TRIAL_NO_DEFLATION`;
-6. the confirmation record is present, bound, and labelled by the declared claim grade;
+4. the final trial count is the declared selection-family count, and the dispersion
+   comes from the same strategies;
+5. the final DSR basis is `DECLARED_TRIAL_DISPERSION` or
+   `SINGLE_TRIAL_NO_DEFLATION`;
+6. the confirmation record is present, bound, and labelled by the declared claim
+   grade;
 7. the report labels every result as association or simulation.
 
-A candidate confirmed at the exploratory grade is a candidate for further prospective work. It is not a confirmatory result, an edge, a forecast or an order.
+A candidate confirmed at the exploratory grade is a candidate for further
+prospective work. It is not a confirmatory result, an edge, a forecast or an order.
 
-## 5. Stop rules
+## 6. Stop rules
 
 Stop and report, without retrying:
 
@@ -79,12 +165,27 @@ Stop and report, without retrying:
 - a PBO screen `FAIL` or `NOT_COMPUTED` for a candidate group;
 - a confirmation `REJECTED`.
 
+A stage error without a verified result is an operational failure, not a scientific
+diagnosis. It does not authorise an adaptive child.
+
 A stop is a result. It is recorded in the ledger and the report.
 
-## 6. After the pilot
+## 7. After the pilot
 
-Only after a verified pilot may the owner consider a 100-experiment campaign. That campaign needs a run index review, a tier-specific review record, a real Battle strategy state and a defined memory query. None of those is demonstrated at 100-run scale in this branch.
+Only after a verified pilot may the owner consider a 100-experiment campaign. That
+campaign needs a run index review, a tier-specific review record, a real Battle
+strategy state and a defined memory query. None of those is demonstrated at
+100-run scale in this branch.
 
-## 7. Costs and effort
+## 8. Costs and effort
 
-The campaign itself has no provider cost. Real costs are the data licence, storage and the owner's review time. The owner should record the licence cost, the number of analyst hours and the storage location in the custody record. A paid vendor extract must not be committed to the repository.
+The campaign itself has no provider cost. Real costs are the data licence, storage
+and the owner's review time. The owner should record the licence cost, the number
+of analyst hours and the storage location in the custody record. A paid vendor
+extract must not be committed to the repository.
+
+## 9. Evidence status
+
+The code paths above are exercised on synthetic fixtures only. No real dataset,
+licence, provider call, human approval or signature exists. A synthetic pass is
+software evidence, not market evidence.

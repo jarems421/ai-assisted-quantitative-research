@@ -57,15 +57,33 @@ def card(**over):
 class TaxonomyTests(unittest.TestCase):
     def test_classification_table_maps_known_outcomes(self):
         contradicted = T.classify("CRUCIBLE", "CONTRADICTED")
-        self.assertEqual(contradicted["primary"], T.MECHANISM_FALSIFIED)
-        self.assertEqual(contradicted["mechanism_status"], "MECHANISM_CONTRADICTED_BY_THIS_TEST")
+        self.assertEqual(contradicted["primary"], T.DIRECTION_CONTRADICTED)
+        self.assertEqual(contradicted["mechanism_status"], "MECHANISM_NOT_TESTED")
         self.assertTrue(contradicted["direction_contradicted"])
         self.assertFalse(contradicted["mechanism_falsified"])
         gated = T.classify("CRUCIBLE", "CONTRADICTED", falsifier_observed=True)
+        self.assertEqual(gated["primary"], T.MECHANISM_FALSIFIED)
         self.assertTrue(gated["mechanism_falsified"])
         weak = T.classify("CRUCIBLE", "NOT_SUPPORTED")
         self.assertEqual(weak["primary"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
         self.assertEqual(weak["mechanism_status"], "MECHANISM_NOT_TESTED")
+
+    def test_unresolved_stages_keep_the_mechanism_open(self):
+        periods = T.classify("WHETSTONE", "UNRESOLVED_INSUFFICIENT_PERIODS")
+        self.assertEqual(periods["primary"], T.INSUFFICIENT_STATISTICAL_EVIDENCE)
+        self.assertEqual(periods["mechanism_status"], "MECHANISM_NOT_TESTED")
+        self.assertFalse(periods["mechanism_falsified"])
+        deflated = T.classify("TEMPER", "POSITIVE_BUT_NOT_DEFLATED")
+        self.assertEqual(deflated["primary"], T.SELECTION_OVERFITTING)
+        self.assertFalse(deflated["direction_contradicted"])
+        self.assertTrue(T.is_unresolved(deflated))
+
+    def test_named_stage_errors_are_scientific_classes(self):
+        measurement = T.classify("CRUCIBLE", "MEASUREMENT_ERROR")
+        self.assertEqual(measurement["primary"], T.MEASUREMENT_FAILURE)
+        source = T.classify("WHETSTONE", "SOURCE_UNAVAILABLE")
+        self.assertEqual(source["primary"], T.SOURCE_UNAVAILABLE)
+        self.assertEqual(source["mechanism_status"], "MECHANISM_NOT_TESTED")
 
     def test_economic_immateriality_is_its_own_class(self):
         label = T.classify("CRUCIBLE", "NOT_SUPPORTED", reason="MATERIAL_EXPOSURE_TOO_SMALL")
@@ -326,12 +344,14 @@ class JevTests(unittest.TestCase):
 
     def test_mechanism_falsification_is_not_insufficient_evidence(self):
         result = J.diagnose(record(classification="CONTRADICTED"))
-        self.assertEqual(result["primary_failure_class"], T.MECHANISM_FALSIFIED)
+        self.assertEqual(result["primary_failure_class"], T.DIRECTION_CONTRADICTED)
         self.assertTrue(result["failure"]["direction_contradicted"])
         self.assertFalse(result["failure"]["mechanism_falsified"])
         gated = J.diagnose(record(classification="CONTRADICTED", falsifier_observed=True))
+        self.assertEqual(gated["primary_failure_class"], T.MECHANISM_FALSIFIED)
         self.assertTrue(gated["failure"]["mechanism_falsified"])
-        self.assertIn("CONFOUNDING", [row["alternative"] for row in result["alternative_explanations"]])
+        self.assertIn("MEASUREMENT_ERROR",
+                      [row["alternative"] for row in result["alternative_explanations"]])
 
     def test_measurement_failure_lists_alternatives_and_follow_up(self):
         result = J.diagnose(record(classification="ERROR", reason="JOIN_KEY_MISMATCH"))
@@ -362,7 +382,7 @@ class JevTests(unittest.TestCase):
         bad = J.baseline(subject)
         self.assertNotEqual(good["primary_failure_class"], bad["primary_failure_class"])
         rows = [{"jev": good, "baseline": bad}, {"jev": good, "baseline": bad}]
-        compared = J.compare(rows, [T.MECHANISM_FALSIFIED, T.MECHANISM_FALSIFIED])
+        compared = J.compare(rows, [T.DIRECTION_CONTRADICTED, T.DIRECTION_CONTRADICTED])
         self.assertEqual(compared["jev_top1"], 1.0)
         self.assertEqual(compared["baseline_top1"], 0.0)
         self.assertEqual(compared["authorises"], [])

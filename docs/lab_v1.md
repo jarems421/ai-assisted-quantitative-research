@@ -190,6 +190,45 @@ The index never rewrites a record. A future Jev, retrieval or knowledge-graph la
 
 `cohen_kappa()` and `evaluate()` support two blinded human raters on a binary measurement-ready endpoint. This is an evaluation tool, not evidence that the current prompt is good. No model is called.
 
+## Programme, hypothesis compilation and adaptive children
+
+`programme` is the durable journal beside a campaign. `programme --action init`
+creates one programme with an owner, a question and a claim grade. A
+programme-bound campaign registers its run before the first result and writes
+`COMPLETE` only after the summary. `resume_run` re-verifies the plan, every
+result hash and the ledger; it never repeats a verified investigation.
+
+`init` compiles a declared hypothesis into the three stage specs. The plan can
+declare `direction`, `design`, `estimator`, `controls`, `time`, `entity`,
+`cluster`, `covariance`, `hac_lags`, `placebo`, `power`, `statement`, `falsifier`,
+`outcome` and `filters`. The compiler checks the combination before it writes a
+spec: `TIME_SERIES` needs a time column, `PANEL` needs an entity, `DIFF_IN_MEANS`
+needs classical or robust covariance, `LOGIT` refuses clustered covariance, and
+`HAC` needs time and a positive lag count. The declared `falsifier` and outcome
+enter Crucible and Whetstone, so a result is tested against the statement that
+was made before the run.
+
+A failed parent may propose one adaptive child. The child changes exactly one
+dimension and always runs through the same conductor and ledger. All eight
+dimensions have a declared compiler path. Execution also needs an admissible
+parent failure and, for a sample-dependent dimension, a verified child dataset:
+
+| Dimension | Declared change | Refusal boundary |
+| --- | --- | --- |
+| `MODEL` | one declared model to another | the parent model must equal `from` |
+| `MEASUREMENT` | predictor, outcome or join | a verified child dataset and `new_source_or_join` are required |
+| `COST` | one cost field, higher only | a cost child may not weaken the cost assumption |
+| `PORTFOLIO` | quantile, side, gross, rebalance, weighting | `hold_mode: DRIFT` stays fixed |
+| `HORIZON` | target or holding period | `target_built: true`, a child sample that extends past the parent range and regenerated folds for a longer target; a field-only relabel or an earlier sample is refused |
+| `POWER` | a larger verified sample | more observations and a declared power analysis are required |
+| `POPULATION` | a verified sample with declared filters | a materiality basis and a filter list in the Crucible contract form are required |
+| `REPLICATION` | a genuinely independent sample | zero observation overlap with the parent is required |
+
+A child never uses the confirmation panel. `compile` refuses a child dataset
+that overlaps an unreleased confirmation exposure. A repeated child id is
+refused: one id is one declaration. A child outside the programme's declared
+dimension list needs the owner to pass the exact child plan hash.
+
 ## Limitations
 
 - The demo is synthetic. A passing demo is software evidence, not market evidence.

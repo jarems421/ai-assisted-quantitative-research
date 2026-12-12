@@ -6,6 +6,8 @@ import re
 import shutil
 import tempfile
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -208,6 +210,34 @@ class OwnerJourneyTests(unittest.TestCase):
         self.assertGreaterEqual(len(commands), 40)
         for command in commands:
             self.assertIn(f"`{command}`", surface, command)
+
+    def test_cli_workflow_reaches_status_and_an_adaptive_child(self):
+        root = self.temp / "owner-workflow"
+        with redirect_stdout(StringIO()):
+            self.assertEqual(main(["demo", "--out", str(root), "--experiments", "3"]), 0)
+            self.assertEqual(main(["status", "--out", str(root / "run")]), 0)
+            self.assertEqual(main(["progress", "--programme", str(root / "programme")]), 0)
+            self.assertEqual(main(["next", "--programme", str(root / "programme")]), 0)
+        state = PR.load(root / "programme")
+        run_id = next(iter(state["runs"]))
+        campaign = json.loads((root / "campaign.json").read_text(encoding="utf-8"))
+        experiment = next(row for row in campaign["experiments"] if row["id"] == "EXP-C")
+        whetstone = json.loads((root / experiment["specs"]["whetstone"])
+                               .read_text(encoding="utf-8"))
+        primary = whetstone["model"]["primary"]
+        stream = StringIO()
+        with redirect_stdout(stream):
+            code = main(["adaptive-compile", "--programme", str(root / "programme"),
+                         "--run", run_id, "--experiment", "EXP-C", "--child", "E2E-CHILD",
+                         "--dimension", "MODEL",
+                         "--change", json.dumps({"from": primary, "to": "RIDGE",
+                                                 "params": {"alpha": 1.0}}),
+                         "--justification", "The declared model did not reach its skill gate."])
+        self.assertEqual(code, 0)
+        compiled = json.loads(stream.getvalue())
+        self.assertEqual(compiled["checked"]["status"], "READY")
+        self.assertEqual(compiled["card"]["failure_class"], "MODEL_FAILURE")
+        self.assertEqual(compiled["card"]["dimension"], "MODEL")
 
     def test_readme_starts_with_the_seven_command_path(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
