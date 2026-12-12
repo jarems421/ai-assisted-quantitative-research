@@ -3,7 +3,7 @@
 **2026-12-12. SYNTHETIC EVIDENCE ONLY. NO REAL DATA, LICENCE, PROVIDER CALL, HUMAN RATING OR CAPITAL AUTHORITY.**
 
 Branch `development/research-intelligence-completion`, based on `0004053`.
-Research-intelligence code commit `7b16ee9`. This report is a separate
+Research-intelligence code commit `4507b1d`. This report is a separate
 report-only commit.
 
 The branch also carries the concurrent Forgehall workstation work
@@ -12,20 +12,20 @@ shared inventory/test fixes `d7639c3`, `9b49a1c` and `44ebe3b`. This pass did
 not review the workstation code. It only keeps the shared inventory, the
 entry-point surface and CI consistent with it.
 
-## Verified on `7b16ee9`
+## Verified on `4507b1d`
 
 The local checks below ran in a detached clean worktree at the exact commit.
 
 | Check | Result |
 | --- | --- |
-| `python -s -m src.research.offline_checks --inventory` | PASS, 168 reviewed test entries |
+| `python -s -m src.research.offline_checks --inventory` | PASS, 172 reviewed test entries |
 | `python -s -m src.research.docs_index check` | PASS, 302 documents |
-| Focused suite (intelligence, memory, adaptive, hypothesis, adaptive dimensions, owner journey, shard driver) | PASS, 138 tests, 0 failures, 0 errors |
-| Guarded subset for the changed adaptive, owner and hypothesis modules | PASS, 36 tests, 0 forbidden operations |
+| Focused suite (intelligence, memory, adaptive, hypothesis, adaptive dimensions, owner journey, shard driver) | PASS, 142 tests, 0 failures, 0 errors |
+| Guarded subset for the changed adaptive, owner and hypothesis modules | PASS, 40 tests, 0 forbidden operations |
 | `clean_checkout_acceptance.py --mode git --experiments 10` | PASS, `MATCH`; dataset, plan, stage results and summary match; replay `REPRODUCED`; 60 `RUNTIME_METADATA_ONLY` rows |
-| CI offline, Ubuntu (run `48926477695`) | **PASS**: full guard 1,315/1,315, 0 failures, 0 errors, 0 skips, 0 forbidden operations; public step 545 tests OK with 1 declared skip |
-| CI offline, Windows (run `48926477695`) | **PASS**: full guard 1,315/1,315, 0 failures, 0 errors, 0 forbidden operations; public step 545 tests OK |
-| CI public workflow (run `48926477598`) | **PASS**: full public suite and Scout regressions, network and private reads blocked |
+| CI offline, Ubuntu (run `48931591003`) | **PASS**: full guard 1,319/1,319, 0 failures, 0 errors, 0 skips, 0 forbidden operations; public step 545 tests OK with 1 declared skip |
+| CI offline, Windows (run `48931591003`) | **PASS**: full guard 1,319/1,319, 0 failures, 0 errors, 0 forbidden operations; public step 545 tests OK |
+| CI public workflow (run `48931591044`) | **PASS**: full public suite and Scout regressions, network and private reads blocked |
 
 The earlier research-intelligence commit `df89262` had its own clean-worktree
 receipt: 167 inventory entries, 301 documents, 113 focused tests, 1,311 guarded
@@ -50,14 +50,20 @@ commit above supersedes that receipt for the combined tree.
 - `HORIZON` no longer accepts a boolean or a bare receipt. The receipt must name
   the forward-target builder and bind the child dataset hash. The builder
   recomputes the target column and realised dates; a fake receipt is refused.
-- The child sample must contain the parent range and extend it. At least one
-  new fold's test window must begin after the parent range. Inference overlap,
-  lag and block length follow the new horizon.
+- Every horizon change, shorter or longer, now verifies its rebuilt target.
+  A shorter change cannot keep stale longer-horizon labels.
+- The child sample must contain the parent range. Every parent observation must
+  survive unchanged on all non-target fields, so a horizon change cannot also
+  replace prices or features. For a longer target the sample must extend past
+  the parent, and at least one new fold's test window must begin after the
+  parent range. Inference overlap, lag and block length follow the new horizon.
 - `lab_v1.dataset.build_forward_target` constructs a deterministic
   next-decision forward return at a declared horizon. It uses the adjusted
   price column when present and writes an empty target when future observations
-  are insufficient.
-- `REPLICATION` accepts new folds for a disjoint sample and executes on one.
+  are insufficient. The earlier fallback to the raw price was unreachable and
+  is fixed.
+- `REPLICATION` requires new folds that differ from the parent and lie inside
+  the child range, then executes on a disjoint sample.
 - `AD.compile` is transactional. A refusal after specs are written removes the
   create-once specs and manifest, and the same child id can be retried. A
   second compile of an existing valid child is still refused and leaves it
@@ -72,9 +78,9 @@ commit above supersedes that receipt for the combined tree.
 
 ## Independent adversarial audit
 
-The final audit read the diff, ran the adaptive suite and exercised the compile
-path. It confirmed the executed HORIZON and REPLICATION children, the
-transactional retry, the existing-child refusal and the owner set comparison.
+The first independent audit read the diff, ran the adaptive suite and exercised
+the compile path. It confirmed the executed HORIZON and REPLICATION children,
+the transactional retry, the existing-child refusal and the owner set comparison.
 
 Its main finding was correct: the first version of the HORIZON receipt was only
 a declaration, and a horizon-one panel with a horizon-two receipt compiled
@@ -85,8 +91,13 @@ documents; they are updated to the verified contract. POPULATION and a true
 measurement-error parent remain engine/data limits, not silently closed items.
 
 Scores from that audit before the fix: SPEC 6/10, DESIGN 5/10, CORRECTNESS 5/10,
-QUALITY 5/10. The fix removes its measured correctness failure. No second audit
-was run, as the instruction allowed one audit for the pass.
+QUALITY 5/10. The fix removes its measured fake-receipt failure.
+
+A second audit then read the final code and found four more gaps: a shorter
+horizon skipped target verification, a horizon child could replace parent
+prices and rebuild a valid target from them, the adjusted-price fallback was
+unreachable, and a replication without new folds compiled. All four are fixed
+in `4507b1d` and covered by the tests above. No third audit was run.
 
 ## What is not verified
 
@@ -108,5 +119,5 @@ was run, as the instruction allowed one audit for the pass.
 Draft pull request #51 holds the branch. It is not merged into `main`. CI runs
 the full offline guard on Ubuntu and Windows, the public synthetic suite, and
 checkout immutability on every pull request. The report-only commit starts one
-more run but changes no checked file. The code commit `7b16ee9` passed both
+more run but changes no checked file. The code commit `4507b1d` passed both
 workflows before that report commit.
