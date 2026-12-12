@@ -245,3 +245,86 @@ def slice_panel(manifest_path, start, end, out_dir):
     write_once(child_path, (__import__("json").dumps(child, indent=2, sort_keys=True) + "\n").encode())
     verify(child_path)
     return child, child_path
+
+
+def build_forward_target(manifest_path, horizon, out_dir, *, target="target",
+                         realised="target_realised_at", price=None, date_column=None,
+                         entity=None):
+    """Rebuild one forward-return target at a declared horizon.
+
+    The decision at date ``t`` uses the price at ``t+1`` and the price at
+    ``t+1+horizon``. This is the same rule the synthetic Lab demo uses at
+    horizon one, generalised for a longer declared horizon. Rows without
+    enough future observations get an empty target, so the consumer's
+    complete-case rule drops them.
+
+    This is a deterministic panel transformation. It does not fetch data and
+    it does not claim a real execution price or a corporate-action adjustment.
+    A real dataset still needs its own target contract.
+    """
+    if type(horizon) is not int or not 1 <= horizon <= 2520:
+        raise LabError("TARGET_HORIZON_RANGE")
+    manifest_path = Path(manifest_path)
+    verified = verify(manifest_path)
+    manifest = read_json(manifest_path)
+    need(manifest.get("schema") == DATASET_SCHEMA, "TARGET_BUILDER_SCHEMA")
+    columns = manifest["columns"]
+    date_column = date_column or columns["date"]
+    entity = entity or columns["entity"]
+    price = price or columns["price"]
+    panel = manifest_path.parent / manifest["panel"]
+    with panel.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        header = reader.fieldnames or []
+        rows = [dict(row) for row in reader]
+    need(target in header and realised in header,
+         "TARGET_COLUMNS: target and realised fields are required")
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(row[entity], []).append(row)
+    for entity_rows in grouped.values():
+        entity_rows.sort(key=lambda item: item[date_column])
+        for index, row in enumerate(entity_rows):
+            future = index + 1 + horizon
+            if future >= len(entity_rows):
+                row[target] = ""
+                row[realised] = ""
+                continue
+            base_price = _float(entity_rows[index + 1].get(price), "TARGET_BASE_PRICE")
+            future_price = _float(entity_rows[future].get(price), "TARGET_FUTURE_PRICE")
+            need(base_price > 0 and future_price > 0, "TARGET_PRICE_NONPOSITIVE")
+            row[target] = f"{future_price / base_price - 1.0:.10f}"
+            row[realised] = entity_rows[future][date_column]
+    rows.sort(key=lambda item: (item[date_column], item[entity]))
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=False)
+    raw_path = out_dir / "raw.csv"
+    buffer = io.StringIO()
+    writer = csv.DictWriter(buffer, fieldnames=header, lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(rows)
+    raw_path.write_text(buffer.getvalue(), encoding="utf-8")
+    meta = {
+        "schema": "LAB_DATASET_META_V001",
+        "dataset_id": f"{manifest['dataset_id']}-H{horizon}",
+        "version": manifest.get("version", "001"),
+        "fixture": manifest["fixture"],
+        "source": manifest["source"],
+        "columns": columns,
+        "universe": manifest["universe"],
+        "known_defects": list(manifest.get("known_defects") or []) + [
+            f"Forward target rebuilt deterministically at horizon {horizon}."],
+    }
+    meta_path = out_dir / "meta.json"
+    meta_path.write_text(__import__("json").dumps(meta, indent=2, sort_keys=True) + "\n",
+                         encoding="utf-8")
+    child, child_path = build(raw_path, meta_path, out_dir / "dataset")
+    child["builder"] = {
+        "name": "lab_v1.dataset.build_forward_target", "version": "001",
+        "rule": "NEXT_DECISION_FORWARD_RETURN", "horizon_periods": horizon,
+        "target": target, "source_sha256": verified["sha256"],
+    }
+    child_path.write_text(__import__("json").dumps(child, indent=2, sort_keys=True) + "\n",
+                          encoding="utf-8")
+    verify(child_path)
+    return child, child_path
