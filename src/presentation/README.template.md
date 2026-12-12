@@ -180,6 +180,8 @@ python -m src.presentation.exp001 --check
 
 Public checks deny external network/private-data reads; EXP999 uses temporary fake transports. Rebuild this README, tables and figures with `python -m src.presentation.exp001` after editing [the template](src/presentation/README.template.md). Metrics remain generated from canonical records.
 
+The [Forge Hall workstation](docs/workstation_v001.md) runs locally. Scout rehearses hypothesis generation with scripted replies, lets you inspect the critique and dropped ideas, and builds two synthetic experiments from the reviewed cards. Classic demo retains the original three. Start it with `python -m src.research.workstation`. On Windows x64, build the standalone window with `python tools/build_forgehall_desktop.py`. Then `python -m src.research.workstation.desktop --install` installs a desktop shortcut and starts the local engine at login. Pin that shortcut to the taskbar to open the maximized menu with New run, Campaigns and Results. It authorises nothing and never exposes a provider, market feed or order route.
+
 The [documentation index](docs/INDEX.md) is generated from every `docs/**/*.md`; [docs/README.md](docs/README.md) explains full-text search, rebuilds and the local-link check. The public suite fails if the index is stale or a local link is broken.
 
 The [Research OS operator](docs/research_operator_v001.md) runs the offline Forge → Quarry → Jev → Anvil → Armoury profile on one Forge archive and stops at each human or evidence gate (`python -m src.research.operator plan|run|continue|report`). `python -m src.research.operator demo` shows the whole chain on synthetic fixtures. It automates workflow only: no model calls, acquisition or approvals.

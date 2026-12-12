@@ -1215,3 +1215,25 @@ body:not(.home) .plate, .build-chip { background: #151523f7; border: 1px solid #
   }
   .station.active .sbar i, .lamp.lit, .boot-flame .px { animation: none !important; }
 }
+
+/* Scout review */
+.new-run { padding-top: 1vh; }
+.new-run textarea { min-height: 4em; }
+.new-run .field { margin: .75em 0; }
+.new-run details { margin-bottom: .5em; }
+.new-run details summary { padding: .4em 0; }
+.new-run .context { margin-bottom: .75em; }
+.mode-switch, .proposals { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .6em; margin: 1em 0; }
+.mode-switch label { padding: .5em; text-align: center; background: #25243a; border: 1px solid transparent; cursor: pointer; }
+.mode-switch label:has(:checked) { border-color: var(--hot); color: var(--hot); }
+.mode-switch input, #comparison { accent-color: var(--hot); }
+.review { padding: 1em 0; overflow-wrap: anywhere; }
+.new-run select { min-width: 0; max-width: 100%; }
+.review h2, .review h3 { margin: 0 0 .4em; line-height: 1.15; }
+.review code { color: var(--hot); }
+.review details { border-top: 1px solid var(--seam); }
+.review p { margin: .45em 0; }
+.review summary { padding: .65em 0; }
+@media (max-width: 750px) {
+  .proposals, .mode-switch { grid-template-columns: 1fr; }
+}

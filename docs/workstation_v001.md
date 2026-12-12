@@ -87,14 +87,16 @@ and memory screens. It never targets the installed workspace.
 | Screen | What it does |
 | --- | --- |
 | Home | Choose New run, Campaigns or Results with the mouse or arrow keys and Enter. |
-| New run | Start a synthetic objective as James. The prefilled question can be edited as a label. |
+| New run | Choose a Scout rehearsal or classic demo as James. |
 | Campaigns | Open a draft, build a plan, inspect its details, then seal and run with the matching owner and exact 64-character plan hash. |
 | Results | Select a run for live progress or recorded outcomes. Open an experiment row for artifacts or expand Run activity for the ledger. |
 | Forecasts | Read frozen Battle forecasts. |
 | Archive | View cumulative memory records by run, filter by outcome, read EXP001 findings or compare two complete runs. |
 
-The demo always builds the same three synthetic experiments. The question
-does not generate a hypothesis or change the experiment specifications.
+**Scout rehearsal** sends the objective through the operational prompts with scripted
+replies. The proxy selector determines which two specifications run. Classic demo
+keeps the original three fixed experiments. Editing the question alone cannot
+change either fixture's hypotheses.
 The archive charts use up to the latest 200 records and label truncated views.
 Repeated runs add records without establishing any improvement in skill.
 Forecast scores are frozen synthetic outputs with links back to their runs.
@@ -115,11 +117,53 @@ The owner must type the exact plan hash because that value is the approval. The 
 not the workstation, enforces one run per plan, review tiers, PBO rules and the
 confirmation decision.
 
+### What the Scout rehearsal verifies
+
+1. Six fixture ideas enter the batch. Measurement retains x1 and the chosen proxy.
+   The other four stay in the review with their reasons. Three critic calls and
+   one revision exercise a sign correction. All required routes are checked before
+   generation. No model has evaluated these ideas.
+2. The optional comparison adds four calls across direct generation, control and
+   measurement. All calls share one ledger with a ceiling of six or ten attempts,
+   100,000 tokens, one simulated dollar and zero retries. The fixture bills nothing.
+   The six items are shuffled and their key is stored separately. Anyone who has
+   seen the review may recognise ideas. This tests masking only. No ratings or
+   measurement-ready rate exist.
+3. Build checks the idea identities, predictor fields, unique entity/date keys and
+   6,720 selection rows against the [Lab generator](../src/research/lab_v1/__main__.py).
+   The noisy proxy mixes 60% signal with 40% noise, the weak one 5% with 95%.
+   The target is the return from D+1 to D+2 for a signal on D. The compiler binds
+   the same field in Crucible, Whetstone and Temper and uses the fixture's adjusted
+   price and terminal return columns. Proposed weakening checks remain proposals.
+4. The V002 handoff binds the review and specification hashes to the V003 campaign.
+   The Lab checks the plan before the owner seals it. A subsequent objective may
+   include synthetic memory from a completed run after status verification.
+   Integrity and owner authentication remain separate. Scripted replies cannot
+   demonstrate that memory improved the next proposal.
+
+### Why these checks matter
+
+[Harvey, Liu and Zhu](https://www.nber.org/papers/w20592) show why financial
+factor searches must account for multiple testing. Retaining dropped ideas makes
+the search auditable. The ledger alone cannot correct selection bias.
+[Si, Yang and Hashimoto](https://arxiv.org/abs/2409.04109) found that expert
+assessments of novelty and feasibility could diverge in NLP. That motivates
+separate blind human ratings here. It supplies no estimate of financial value.
+[Huang and colleagues](https://arxiv.org/abs/2310.01798) found that self-correction
+without external feedback can degrade reasoning. The rehearsal uses a bounded
+revision and independent checks on recorded fields and hashes. One revision is a
+fixture choice. Its optimality has never been established.
+
+A credible comparison needs predeclared objectives, equal budgets, independent
+ratings and recorded refusals. Live generation still depends on the
+[activation procedure](provider_activation_v001.md). A real campaign separately
+requires the [pilot protocol](pilot_10_experiment_v001.md).
+
 ## Evidence and boundaries
 
 - Every campaign stocked here is a **synthetic** Lab calibration fixture. The
   declaration, run and memory carry `SYNTHETIC`; no market claim is made.
-- The objective grade is fixed to `EXPLORATORY`. Confirmatory handoff, provider
+- The objective grade is fixed to `EXPLORATORY`. Confirmatory handoff, live provider
   generation, data acquisition and adaptive children are not wired to this surface.
 - The **Findings** tab reads the recorded EXP001 result. It is separate from the
   synthetic workstation runs and is stamped `RECORDED`.
@@ -128,7 +172,7 @@ confirmation decision.
 - Compare reads two complete run summaries. It does not recompute a metric.
 - The Forecasts screen shows a frozen scalar and its source hash. It has no observation clock,
   scoreboard or execution path.
-- The server has no credential, provider client, outbound request or order route.
+- The server has no credential, live provider client, outbound request or order route.
   The only subprocess it starts is the Lab conductor.
 
 ## Workspace layout
@@ -136,6 +180,7 @@ confirmation decision.
 ```text
 .research/workstation/
   objectives/<OBJ-ID>.json
+  scout/<OBJ-ID>/          prompt records, review, spend ledger and optional blind sheet
   builds/<CAM-ID>/
     campaign.json          declared plan, hashes and experiments
     workstation.json       workstation build metadata
@@ -158,6 +203,8 @@ The browser uses the same small JSON API that an operator can inspect:
 | `/api/health` | GET | Version and server state. |
 | `/api/overview` | GET | Hearth counts, next action, boundaries, recent items. |
 | `/api/objectives` | GET, POST | List objectives or post one. |
+| `/api/reviews/<objective-id>` | GET | Checked Scout review for one objective. |
+| `/api/blind/<objective-id>` | GET | Checked comparison items with the method key omitted. |
 | `/api/builds` | GET, POST | List builds or stock one from an objective. |
 | `/api/builds/<id>` | GET | Plan, hashes, experiments and run state. |
 | `/api/builds/<id>/check` | GET, POST | Re-run the Lab plan check. |
@@ -195,7 +242,7 @@ python -m src.research.docs_index check
 
 ## Known limits
 
-- The demo generator fixes three experiments. This surface does not expose the
+- Scout fixes two experiments and classic demo fixes three. This surface does not expose the
   adaptive or custom-manifest paths.
 - A campaign cannot be resealed or run twice; the Lab's one-run rule is final.
 - The workstation does not backfill missing stage results. A failed stage stays

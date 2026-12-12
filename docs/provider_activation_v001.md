@@ -16,6 +16,11 @@ Activation is not "one authorisation record plus one environment variable".
 
 ## 2. Routing file
 
+The smoke example below covers one role. A complete two-stage Scout run with
+critique and refinement requires GENERATION, MEASUREMENT, CRITIC and REFINEMENT.
+The operational runner checks the full set before its first call. Forge Hall
+uses scripted fixtures exclusively.
+
 Write `provider_routing.json`. It holds no secret. A production file has
 `fixture: false`, a live adapter, a credential **variable name**, and an
 absolute `ledger_path`:
