@@ -125,11 +125,11 @@ dataset that this protocol does not supply:
 | `MODEL` | one declared model to another; parent model must equal `from` |
 | `COST` | one cost field, higher only; a cost child may not weaken the assumption |
 | `PORTFOLIO` | one declared portfolio field; `hold_mode: DRIFT` stays fixed |
-| `HORIZON` | a target rebuilt by `lab_v1.dataset.build_forward_target`, a verified receipt, a sample that contains the parent range and extends past it, a test window after the parent range, and unchanged parent observations; a field-only relabel, fake receipt or changed parent price is refused |
+| `HORIZON` | Rebuild the target and Whetstone realisation dates with `lab_v1.dataset.build_forward_target`. Verify the receipt, retain the parent price basis, column mapping and every non-target observation, and cover the parent date range. A longer horizon also requires a later sample end and a new test window starting after the parent range. |
 | `POWER` | a verified larger sample and a declared power analysis |
 | `POPULATION` | a verified child dataset, declared filters and a materiality basis |
 | `MEASUREMENT` | a verified child dataset and a new source or join |
-| `REPLICATION` | a verified independent sample with zero observation overlap with the parent and new folds inside the child range; the synthetic suite executes a disjoint date slice |
+| `REPLICATION` | Require zero observation overlap with the parent and new folds with both training and test dates inside the child range. The synthetic demonstration uses a disjoint date slice. |
 
 No child may use the confirmation panel. `compile` refuses a child dataset that
 overlaps an unreleased confirmation exposure. The synthetic suite executes a

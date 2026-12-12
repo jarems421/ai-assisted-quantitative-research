@@ -422,6 +422,11 @@ def validate_parent_continuity(child_manifest_path, parent_manifest_path):
         parent_header = parent_reader.fieldnames or []
         parent_rows = [dict(row) for row in parent_reader]
     need(set(parent_header) <= set(child_header), "TARGET_PARENT_COLUMNS")
+    need(child_columns == parent_columns, "TARGET_PARENT_COLUMN_MAPPING")
+    # A horizon change cannot switch data sources, even when prices coincide.
+    parent_price = (parent.get("builder") or {}).get("price") or (
+        "price_adjusted" if "price_adjusted" in parent_header else parent_columns["price"])
+    need(builder.get("price") == parent_price, "TARGET_PARENT_PRICE")
     compared = [name for name in parent_header if name not in excluded]
     by_key = {(row[child_columns["entity"]], row[child_columns["date"]]): row
               for row in child_rows}

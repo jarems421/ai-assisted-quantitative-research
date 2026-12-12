@@ -621,6 +621,7 @@
   "declared_tests": [
        "AdaptiveDimensions.test_direction_contradiction_does_not_close_the_mechanism",
     "AdaptiveDimensions.test_forward_target_uses_the_adjusted_price_column",
+    "AdaptiveDimensions.test_horizon_binds_engine_clock_and_price",
     "AdaptiveDimensions.test_horizon_child_with_a_rebuilt_target_executes",
     "AdaptiveDimensions.test_horizon_is_refused_for_a_cost_failure",
     "AdaptiveDimensions.test_horizon_refuses_a_fake_target_receipt",
@@ -638,6 +639,7 @@
    "AdaptiveDimensions.test_refused_compile_releases_the_child_id",
        "AdaptiveDimensions.test_replication_on_a_disjoint_sample_executes",
     "AdaptiveDimensions.test_replication_refuses_the_parent_sample",
+    "AdaptiveDimensions.test_replication_refuses_training_outside_sample",
     "AdaptiveDimensions.test_replication_refuses_without_new_folds",
    "AdaptiveDimensions.test_supported_parent_proposes_no_direction_child",
    "AdaptiveDimensions.test_tampered_stage_summary_is_refused"

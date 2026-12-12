@@ -18,7 +18,7 @@ The local checks below ran in a detached clean worktree at the exact commit.
 
 | Check | Result |
 | --- | --- |
-| `python -s -m src.research.offline_checks --inventory` | PASS, 172 reviewed test entries |
+| `python -s -m src.research.offline_checks --inventory` | PASS, 168 reviewed test modules (recounted from the inventory at `4507b1d`) |
 | `python -s -m src.research.docs_index check` | PASS, 302 documents |
 | Focused suite (intelligence, memory, adaptive, hypothesis, adaptive dimensions, owner journey, shard driver) | PASS, 142 tests, 0 failures, 0 errors |
 | Guarded subset for the changed adaptive, owner and hypothesis modules | PASS, 40 tests, 0 forbidden operations |
@@ -116,8 +116,14 @@ in `4507b1d` and covered by the tests above. No third audit was run.
 
 ## Merge and CI
 
-Draft pull request #51 holds the branch. It is not merged into `main`. CI runs
-the full offline guard on Ubuntu and Windows, the public synthetic suite, and
-checkout immutability on every pull request. The report-only commit starts one
-more run but changes no checked file. The code commit `4507b1d` passed both
-workflows before that report commit.
+Both workflows passed on the original report commit `c88e009`. See
+[offline verification](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/48933480064)
+and [public checks](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/48933480063).
+
+The subsequent integration on PR #51 includes the
+[Forge Hall rehearsal](../../docs/workstation_v001.md). Additional regression cases
+cover a rebuilt date in the wrong field, a switch from adjusted to raw prices
+and a replication training window starting before the child sample. The counts
+above refer to the earlier code commit. See the checks on
+[PR #51](https://github.com/jarems421/ai-assisted-quantitative-research/pull/51)
+for the integrated version.

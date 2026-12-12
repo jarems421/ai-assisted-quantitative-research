@@ -386,12 +386,16 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
             else:
                 need(facts["range"]["end"] >= parent_facts["range"]["end"],
                      "ADAPTIVE_HORIZON_NEEDS_PARENT_SAMPLE: the child must contain the parent range")
-            D.validate_parent_continuity(binding["manifest"], parent_path)
             parent_whetstone = read_json(
                 (base / experiment["specs"]["whetstone"]).resolve())
             parent_target = (parent_whetstone.get("variables") or {}).get("target")
             need(receipt.get("target") == parent_target,
                  "ADAPTIVE_HORIZON_TARGET_FIELD: the receipt names a different target field")
+            builder = read_json(Path(binding["manifest"]))["builder"]
+            need(builder.get("target") == parent_target, "ADAPTIVE_HORIZON_TARGET_FIELD")
+            need(builder.get("realised") == parent_whetstone["variables"]["target_realised_at"],
+                 "ADAPTIVE_HORIZON_CLOCK: rebuild the field consumed by Whetstone")
+            D.validate_parent_continuity(binding["manifest"], parent_path)
             if after > before:
                 parent_folds = (parent_whetstone.get("validation") or {}).get("folds")
                 need(isinstance(parent_folds, list) and parent_folds,
@@ -427,7 +431,10 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                  "ADAPTIVE_REPLICATION_NEEDS_NEW_FOLDS: a replication needs new folds")
             need(folds != parent_folds,
                  "ADAPTIVE_REPLICATION_NEEDS_NEW_FOLDS: the parent folds are not new")
-            need(all(facts["range"]["start"] <= item["test_start"] <= item["test_end"]
+            need(all(isinstance(item.get("train_start"), str)
+                     and isinstance(item.get("train_end"), str)
+                     and facts["range"]["start"] <= item["train_start"] <= item["train_end"]
+                     < item["test_start"] <= item["test_end"]
                      <= facts["range"]["end"] for item in folds),
                  "ADAPTIVE_REPLICATION_FOLDS_OUTSIDE_SAMPLE")
             parent_meta = read_json(parent_manifest_path)

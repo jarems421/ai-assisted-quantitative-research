@@ -247,6 +247,26 @@ class AdaptiveDimensions(unittest.TestCase):
         self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
         self.assertIn("HOR-001", PR.load(self.root / "programme")["children"])
 
+    def test_horizon_binds_engine_clock_and_price(self):
+        summary = self._run()
+        source = self._dataset_slice(200)
+        for label, options, refusal in (
+                ("CLOCK", {"realised": "noise"}, "ADAPTIVE_HORIZON_CLOCK"),
+                ("PRICE", {"price": "price"}, "TARGET_PARENT_PRICE")):
+            with self.subTest(label=label):
+                _, child = D.build_forward_target(source, 2, self.root / label, **options)
+                facts = D.verify(child)
+                with self.assertRaisesRegex(Exception, refusal):
+                    AD.compile(
+                        self.root / "programme", summary["campaign_id"], "EXP-C",
+                        child_id="HOR-" + label, dimension="HORIZON",
+                        change={"dataset": str(child), "from": 1, "to": 2,
+                                "target_built": {"builder": D.FORWARD_TARGET_BUILDER,
+                                                 "horizon_periods": 2, "target": "target",
+                                                 "dataset_sha256": facts["sha256"]},
+                                "folds": self._horizon_folds()},
+                        justification="Retain the same price basis and target realisation clock.")
+
     def test_horizon_refuses_a_fake_target_receipt(self):
         summary = self._run()
         child_data = self._dataset_slice(200)
@@ -303,6 +323,19 @@ class AdaptiveDimensions(unittest.TestCase):
         self.assertEqual(compiled["card"]["failure_class"], "DIRECTION_CONTRADICTED")
         self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
         self.assertIn("REP-001", PR.load(self.root / "programme")["children"])
+
+    def test_replication_refuses_training_outside_sample(self):
+        summary = self._run_reversed()
+        child = self._replication_dataset()
+        folds = self._replication_folds(child)
+        folds[0]["train_start"] = "1990-01-01"
+        with self.assertRaisesRegex(Exception, "ADAPTIVE_REPLICATION_FOLDS_OUTSIDE_SAMPLE"):
+            AD.compile(
+                self.root / "programme", summary["campaign_id"], "EXP-A",
+                child_id="REP-EARLY", dimension="REPLICATION",
+                change={"dataset": str(child), "folds": folds},
+                justification="Training must stay inside the replication sample too.",
+                evidence={"independent_sample": True})
 
     def test_replication_refuses_without_new_folds(self):
         summary = self._run_reversed()
