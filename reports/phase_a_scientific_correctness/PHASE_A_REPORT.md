@@ -169,10 +169,13 @@ EWC uses one date per horizon. The exact usable counts are:
 The mandatory paired test is EWC even when the primary inference is HAC or a
 block bootstrap. A five-day HAC design on 250 test dates can have 78 primary
 periods but only 16 paired periods, so it is refused. Feasibility now reports
-both counts and the binding test. The fold-aware count also removes target
-maturity and embargo dates declared in the spec; overlapping folds are counted
-once. Shared cross-sectional baseline dates and field-level missingness remain
-an explicit optimistic assumption until a rendered panel is available.
+both counts and the binding test. The execution guard counts the exact
+test-date union of the confirmation folds that will run; it does not reuse the
+selection folds, whose range is disjoint. Every admitted inference must supply
+the 36-period primary floor, not only EWC. The count is an upper bound, because
+the engine drops rows without a present target. Shared cross-sectional baseline
+dates and field-level missingness remain an explicit optimistic assumption
+until a rendered panel is available.
 
 The minimum panel column assumes every date is available, every fold meets its
 training and test row minimum, and no target maturity or missingness loss
@@ -352,9 +355,14 @@ comparator. No production gate is relaxed before that evidence exists.
   test modules; `python -m src.research.docs_index check` passes with 316
   documents.
 - The full offline suite ran 2,583 tests in 3,421 s: 11 skipped, 0 failures
-  and 0 errors. The earlier run's one failure and three errors were the stale
-  demo expectation, a stale inventory, a SEC archive concurrency test that
-  passed alone, and the workstation positive-control fixture; all are fixed.
+  and 0 errors, before the execution-guard repair below. The earlier run's one
+  failure and three errors were the stale demo expectation, a stale inventory,
+  a SEC archive concurrency test that passed alone, and the workstation
+  positive-control fixture; all are fixed.
+- After the execution-guard repair, `test_feasibility_v1` passes 13 tests and
+  `test_lab_v1` passes 59. `campaign.check` on the incremental demo reports 70
+  actual confirmation test days and `READY`, not 0 and `STRUCTURALLY_INCAPABLE`.
+  CI runs the remaining shards on the corrective commit.
 - The seven repaired downstream modules also pass under the guarded runner
   (`offline_checks`): 81 planned, 81 run, no forbidden operation.
 - The CI `Offline verification` job failed for `f07d142` and `4e99f85` on both
@@ -447,13 +455,14 @@ No real campaign is authorised.
 |---|---|
 | A stale first release could be replaced by a fresh revision | Fixed. First-vintage identity is chosen per period before age filtering. The 25 March counterexample returns missing for `FIRST_AS_OF` and 115 for `LATEST_AS_OF`. |
 | Feasibility was checked at preflight but not execution | Fixed. `driver.run` recomputes the same design and calls `_design_refusal` before budget or any runner. An adversarial test supplies a plan hash under a mocked refusal. |
-| Paired EWC was omitted from feasibility when primary inference was HAC or bootstrap | Fixed. Feasibility reports primary and paired counts; the paired EWC floor is 24 periods. HAC on a 250-day, 5-day design is refused. Fold maturity and embargo reduce the actual test-day count. |
+| Paired EWC was omitted from feasibility when primary inference was HAC or bootstrap | Fixed. Feasibility reports primary and paired counts; the 36-period primary floor applies to every admitted inference and the paired EWC floor is 24 periods. HAC on a 250-day, 5-day design is refused. The execution guard counts the exact union of the generated confirmation test windows. |
 | RMSE-selected comparator was not distinguished from a calibrated ranking comparator | Reported, not hidden. `baseline_selection` states the evaluation-row RMSE basis, `calibrated_for_paired_ic: false`, the strongest ranking baseline and a simple-baseline viability reading. Phase B must test the four comparator policies; no production gate is relaxed. |
 | Programme error control used only the primary p-value | Fixed. `p_joint = max(p_primary, p_paired)` is used for the confirmation claim; a missing paired component fails closed. The alpha-spending threshold is unchanged. |
 | MDE, observed effect and confidence-supported effect were conflated | Fixed. Labels separate point-estimate, interval-supported and evidence-against readings. The confirmation driver uses an EWC, HAC or block interval matching the declared inference. Prospective power is a separate `power_status`. |
 | Historical feature-manifest reproducibility was not versioned | Fixed by `engine_version: 002` and `engine_contract`. A manifest without them returns `LEGACY_SEMANTICS_NOT_REPLAYED` after stored-byte verification; it is not silently re-rendered. |
 | Calibration harness used one positive control and one scale | Fixed. It now has separate null, predictive non-incremental, incremental positive, economically viable and predictively unprofitable controls. |
 | Acceptance criteria could pass an investigation with negligible realistic power | Fixed in the protocol. Investigation completion is separate from scientific readiness, and a minimum useful operating domain is required. |
+| Execution feasibility counted the selection spec's folds against the confirmation panel, whose dates are disjoint, so every non-synthetic plan was refused | Fixed. The guard generates the folds the confirmation will run, on the confirmation panel, and counts their exact test-date union. The 36-period primary floor applies to every admitted inference. A synthetic demo reports 70 days and `READY`; a non-synthetic 250-day, 2-day plan is executable, and a 30-day HAC plan is refused before execution. |
 | Downstream status, selection, adaptive, Battle and lifecycle fixtures still used the stopping demo, and status did not re-derive the corrected confirmation | Fixed. The affected suites now run `demo(..., incremental=True)`, the declared two-signal positive control. `campaign.status` re-derives the V005 dependence-aware interval and joint p-value, so a clean positive control is `VERIFIED`. The adaptive model-failure fixture now supplies a cross-sectional baseline; a constant baseline fails closed as insufficient periods, not as a model failure. |
 
 ## 16. Decisions requested at the checkpoint

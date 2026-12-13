@@ -1,8 +1,13 @@
 """Deterministic confirmation geometry and PBO family feasibility."""
 from __future__ import annotations
 
+import json
+from datetime import date, timedelta
+from pathlib import Path
+import tempfile
 import unittest
 
+from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import feasibility as F
 from src.research.temper_v1 import pbo as P
 
@@ -44,6 +49,19 @@ class ConfirmationGeometryTests(unittest.TestCase):
         value = F.assess_confirmation(250, 1, test_days=35)
         self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
 
+    def test_hac_and_block_bootstrap_need_the_primary_period_floor(self):
+        # The claim floor is 36 periods for every admitted inference. A HAC or
+        # block plan with 30 test days could otherwise run and be refused only
+        # after its stage runs were spent.
+        for method in ("HAC", "BLOCK_BOOTSTRAP"):
+            with self.subTest(method=method):
+                value = F.assess_confirmation(250, 1, inference=method, test_days=30)
+                self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
+                self.assertIn("USABLE_PERIODS:30<36", value["reason"])
+                self.assertEqual(
+                    F.assess_confirmation(250, 1, inference=method, test_days=36)["status"],
+                    "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED")
+
     def test_a_longer_panel_can_supply_36_spaced_periods(self):
         for horizon in (1, 5):
             days = F.minimum_panel_days(horizon)
@@ -64,6 +82,59 @@ class ConfirmationGeometryTests(unittest.TestCase):
         self.assertEqual(value["underfilled"], {"B": 4})
         self.assertEqual(value["survivor_dependency"],
                          "QUALIFICATION_REQUIRES_TEMPER_SURVIVORS")
+
+
+class ExecutionFeasibilityTests(unittest.TestCase):
+    """The execution guard counts the folds the confirmation will run."""
+
+    def _plan(self, root, panel_days, horizon, method):
+        start = date(2026, 1, 1)
+        panel = root / "panel.csv"
+        with panel.open("w", encoding="utf-8", newline="") as handle:
+            handle.write("date,entity,price\n")
+            for offset in range(panel_days):
+                handle.write(f"{(start + timedelta(days=offset)).isoformat()},E,1.0\n")
+        (root / "confirmation.json").write_text(json.dumps({
+            "schema": "LAB_CONFIRMATION_V003", "panel": "panel.csv",
+            "columns": {"date": "date"}}), encoding="utf-8")
+        (root / "whetstone.json").write_text(json.dumps({
+            "schema": "WHETSTONE_EVALUATION_SPEC_V002",
+            "variables": {"time": "date"},
+            "sample": {"min_train_rows": 1, "min_test_rows": 1},
+            "validation": {"embargo_periods": 2,
+                           "target_horizon_periods": horizon},
+            "metrics": {"ic_inference": {"method": method}}}), encoding="utf-8")
+        (root / "temper.json").write_text("{}\n", encoding="utf-8")
+        # Two declared experiments fill the minimum PBO family of two.
+        experiments = [{"id": f"EXP-{name}", "comparison_family": "F",
+                        "specs": {"whetstone": "whetstone.json",
+                                  "temper": "temper.json"}}
+                       for name in ("A", "B")]
+        return {"fixture": "OBSERVED", "experiments": experiments,
+                "rules": {"minimum_pbo_group": 2,
+                          "confirmation": {"enabled": True,
+                                           "_path": str(root / "confirmation.json")}}}
+
+    def test_a_250_day_two_day_confirmation_is_executable(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._plan(root, 250, 2, "EWC")
+            design = C._design_feasibility(manifest, root)
+            row = design["confirmation"]["experiments"][0]
+            self.assertEqual(row["actual_test_days"], 78)
+            self.assertNotEqual(row["status"], "STRUCTURALLY_INCAPABLE")
+            self.assertEqual(C._design_refusal(manifest, design), [])
+
+    def test_a_thirty_day_hac_confirmation_is_refused_before_execution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = self._plan(root, 30, 1, "HAC")
+            design = C._design_feasibility(manifest, root)
+            row = design["confirmation"]["experiments"][0]
+            self.assertEqual(row["status"], "STRUCTURALLY_INCAPABLE")
+            self.assertIn("USABLE_PERIODS", row["reason"])
+            self.assertEqual(C._design_refusal(manifest, design),
+                             ["CONFIRMATION_STRUCTURALLY_INCAPABLE"])
 
 
 class PboConventionTests(unittest.TestCase):

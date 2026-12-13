@@ -91,9 +91,10 @@ def assess_confirmation(panel_days, horizon, *, inference="EWC",
 
     The mandatory paired test is always EWC over horizon-spaced dates, even
     when the primary inference is HAC or a block bootstrap. Both tests must be
-    capable before the design can run. ``test_days`` can be the actual number of
-    mature test dates after declared folds, purging and embargo; the theoretical
-    geometry remains the fallback.
+    capable before the design can run. The 36-period primary floor applies to
+    every admitted inference: EWC counts spacing-adjusted periods, while HAC and
+    block bootstrap count test days. ``test_days`` is the exact union of the
+    generated confirmation test windows; the theoretical geometry is a fallback.
     """
     need(inference in {"EWC", "HAC", "BLOCK_BOOTSTRAP", "IID"},
          "FEASIBILITY_INFERENCE")
@@ -106,7 +107,7 @@ def assess_confirmation(panel_days, horizon, *, inference="EWC",
     required_days = minimum_panel_days(
         horizon, minimum_periods=minimum_periods, inference=inference,
         paired_minimum_periods=paired_minimum_periods)
-    primary_short = inference == "EWC" and usable < minimum_periods
+    primary_short = usable < minimum_periods
     paired_short = paired < paired_minimum_periods
     value = {
         "panel_days": panel_days, "test_days": days,

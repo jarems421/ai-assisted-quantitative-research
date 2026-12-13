@@ -613,20 +613,45 @@ def _design_feasibility(manifest, base):
         conf_path = Path(confirmation["_path"])
         conf_manifest = read_json(conf_path)
         panel_path = conf_path.parent / conf_manifest["panel"]
-        column = (conf_manifest.get("columns") or {}).get("date", "date")
-        with panel_path.open("r", encoding="utf-8", newline="") as handle:
-            dates = {row.get(column) for row in csv.DictReader(handle)
-                     if (row.get(column) or "").strip()}
+        default_column = (conf_manifest.get("columns") or {}).get("date", "date")
+        panel = {}
+
+        def panel_dates(column):
+            if column not in panel:
+                with panel_path.open("r", encoding="utf-8-sig", newline="") as handle:
+                    panel[column] = sorted({row.get(column) for row in csv.DictReader(handle)
+                                            if (row.get(column) or "").strip()})
+            return panel[column]
+
+        dates = panel_dates(default_column)
+        folds_cache = {}
         for experiment in manifest["experiments"]:
-            spec = read_json((Path(base) / experiment["specs"]["whetstone"]))
+            spec_path = Path(base) / experiment["specs"]["whetstone"]
+            spec = read_json(spec_path)
             horizon = spec["validation"].get("target_horizon_periods",
                                               spec["validation"].get("target_horizon_days", 1))
             method = (spec["metrics"].get("ic_inference") or {}).get("method", "IID")
-            actual = _declared_test_days(spec, dates, int(horizon))
+            time_column = (spec.get("variables") or {}).get("time") or default_column
+            declared = panel_dates(time_column)
+            # Count the exact test-date union of the folds the confirmation will
+            # run. They are generated on the confirmation panel. The selection
+            # spec's folds cover a disjoint range and cannot describe this panel.
+            if spec_path not in folds_cache:
+                try:
+                    folds_cache[spec_path] = (_confirmation_folds(spec, panel_path), None)
+                except (LabError, ValueError) as error:
+                    # A plan whose confirmation folds cannot be built is incapable.
+                    folds_cache[spec_path] = (None, str(error))
+            folds, fold_error = folds_cache[spec_path]
+            actual = 0 if folds is None else len(
+                {day for fold in folds for day in declared
+                 if fold["test_start"] <= day <= fold["test_end"]})
             row = F.assess_confirmation(len(dates), int(horizon), inference=method,
                                         test_days=actual)
             row["experiment_id"] = experiment["id"]
             row["actual_test_days"] = actual
+            if fold_error:
+                row["folds_error"] = fold_error
             rows.append(row)
             if row["status"] == "STRUCTURALLY_INCAPABLE":
                 incapable.append({"experiment_id": experiment["id"],
@@ -640,29 +665,6 @@ def _design_feasibility(manifest, base):
                               "experiments": rows, "incapable": incapable}
                              if confirmation.get("enabled") else None),
             "pbo": pbo, "authorises": []}
-
-
-def _declared_test_days(spec, dates, horizon):
-    """Count mature test dates declared by the folds, not just the geometry.
-
-    A fold loses its last ``horizon - 1`` decision dates to target maturity.
-    Embargo dates are removed again. Overlapping folds are counted once. The
-    result is still optimistic about cross-sectional baseline availability and
-    field-level missingness; those require a rendered panel.
-    """
-    folds = ((spec.get("validation") or {}).get("folds") or [])
-    if not folds:
-        return None
-    embargo = int((spec.get("validation") or {}).get("embargo_periods") or 0)
-    keep = set()
-    for fold in folds:
-        start, end = fold.get("test_start"), fold.get("test_end")
-        if not start or not end:
-            continue
-        window = sorted(day for day in dates if start <= day <= end)
-        mature = max(0, len(window) - int(horizon) + 1 - embargo)
-        keep.update(window[:mature])
-    return len(keep)
 
 
 def _design_refusal(manifest, design):
