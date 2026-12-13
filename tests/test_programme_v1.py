@@ -103,6 +103,26 @@ class ProgrammeTests(unittest.TestCase):
         with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_REUSED"):
             self.register(home, "R-2", "b" * 64, changed, dataset_sha)
 
+    def test_two_exact_panels_sharing_a_dataset_hash_are_measured(self):
+        home = self.home("exact-identity")
+        observed, dataset_sha = self.observation(home)
+        conf = json.loads((home / "confirmation" / "manifest.json").read_text(
+            encoding="utf-8"))
+        panel = home / "confirmation" / conf["panel"]
+        lines = panel.read_text(encoding="utf-8").splitlines()
+        changed = home / "confirmation" / "different-keys.csv"
+        changed.write_text("\n".join([lines[0]] + lines[1:-1]
+                                     + ["2099-01-01,OTHER"]) + "\n",
+                           encoding="utf-8")
+        other = PR.observation(changed, dataset_sha,
+                               {"date": "date", "entity": "entity"})
+        found = PR.overlap(observed, other)
+        self.assertEqual(found["basis"], "KEYS")
+        self.assertLess(found["containment_upper"], 1.0)
+        self.register(home, "R-1", "a" * 64, observed, dataset_sha)
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_UNRESOLVED_IDENTITY"):
+            PR.access_confirmation(home / "programme", "R-1", other)
+
     def test_disjoint_panel_is_not_an_overlap(self):
         home = self.home("disjoint")
         observed, dataset_sha = self.observation(home)

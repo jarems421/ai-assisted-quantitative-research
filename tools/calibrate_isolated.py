@@ -95,12 +95,22 @@ def plan(layer, world, partition, count, output, *, periods=78, gate_report=None
         "validation_report_sha256": validation_report_sha256,
         "authorises": [],
     }
+    value["gate_sha256"] = _study_key(value)
     value["plan_sha256"] = hashlib.sha256(_canonical(value).encode()).hexdigest()
     return value
 
 
-def _gate_ok(path, plan_hash):
-    """A gate report must reconcile exactly and name the same plan."""
+def _study_key(value):
+    """The gate identity: what is calibrated, not how many rows or where."""
+    body = {key: value.get(key) for key in
+            ("schema", "layer", "world", "arms", "periods",
+             "generator_version", "engine_version", "seed_rule",
+             "programme_alpha")}
+    return hashlib.sha256(_canonical(body).encode()).hexdigest()
+
+
+def _gate_ok(path, gate_sha):
+    """A gate report must reconcile exactly and name the same study."""
     path = Path(path)
     if not path.is_file():
         return False
@@ -109,13 +119,15 @@ def _gate_ok(path, plan_hash):
     if len(lines) < 2:
         return False
     head, tail = lines[0], lines[-1]
-    if head.get("kind") != "PLAN" or head.get("plan_sha256") != plan_hash:
+    if head.get("kind") != "PLAN" or head.get("gate_sha256") != gate_sha:
+        return False
+    if head.get("count", GATE_LIMIT + 1) > GATE_LIMIT:
         return False
     if tail.get("kind") != "RECONCILIATION":
         return False
-    if tail.get("expected") != tail.get("written", -1) + tail.get("fatal", -1):
+    if tail.get("expected") != head.get("count"):
         return False
-    if head.get("count", GATE_LIMIT + 1) > GATE_LIMIT:
+    if tail.get("expected") != tail.get("written", -1) + tail.get("fatal", -1):
         return False
     return all(tail.get(key) is not None for key in
                ("per_assignment_seconds", "setup_seconds", "peak_memory_bytes"))
@@ -167,6 +179,8 @@ def arm_spec(arm, truth, panel, dataset_sha):
                       if fold["test_start"] <= day <= fold["test_end"]})
     if test_dates < 78:
         raise ValueError(f"CONFIRMATION_TEST_DATES_TOO_FEW: {test_dates}")
+    if test_dates < 36:
+        raise ValueError(f"CONFIRMATION_PAIRED_DATES_TOO_FEW: {test_dates}")
     WHC.validate_spec(spec)
     return spec
 
@@ -288,6 +302,12 @@ def run(prepared, output, approve_jobs):
         raise ValueError(f"APPROVAL_REQUIRED: pass --approve-jobs {prepared['count']}")
     if output.exists():
         raise ValueError("OUTPUT_EXISTS: refuse to overwrite a calibration log")
+    if prepared["partition"] == "engineering" and prepared["count"] > 100:
+        raise ValueError("ENGINEERING_LIMIT: engineering diagnostics allow at most 100")
+    if prepared["count"] > GATE_LIMIT:
+        if not prepared.get("gate_report") or not _gate_ok(
+                prepared["gate_report"], prepared["gate_sha256"]):
+            raise ValueError("THROUGHPUT_GATE_REQUIRED")
     challenge_seeds = None
     if prepared["partition"] == "challenge":
         marker = output.parent / "CHALLENGE_OPENED.json"
@@ -304,12 +324,11 @@ def run(prepared, output, approve_jobs):
         if len(challenge_seeds) < prepared["count"]:
             raise ValueError("CHALLENGE_SEED_FILE_TOO_SHORT")
         marker.parent.mkdir(parents=True, exist_ok=True)
-        marker.write_text(json.dumps({"plan_sha256": prepared["plan_sha256"]}) + "\n",
-                          encoding="utf-8")
-    if prepared["count"] > GATE_LIMIT:
-        if not prepared.get("gate_report") or not _gate_ok(prepared["gate_report"],
-                                                           prepared["plan_sha256"]):
-            raise ValueError("THROUGHPUT_GATE_REQUIRED")
+        try:
+            with marker.open("x", encoding="utf-8", newline="\n") as handle:
+                handle.write(json.dumps({"plan_sha256": prepared["plan_sha256"]}) + "\n")
+        except FileExistsError as error:
+            raise ValueError("CHALLENGE_ALREADY_OPENED") from error
     output.parent.mkdir(parents=True, exist_ok=True)
     started = time.perf_counter()
     setup_seconds = None

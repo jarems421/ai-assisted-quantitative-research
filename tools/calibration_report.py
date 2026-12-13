@@ -48,21 +48,23 @@ def _rate(rows, key):
 def _estimates(rows):
     result = {}
     null = [row for row in rows if (row.get("truth") or {}).get("true_ic") == 0]
-    if null:
-        size, total = _rate([{"hit": row.get("primary_p") is not None
-                              and row["primary_p"] < ALPHA} for row in null], "hit")
+    stage_null = [{"hit": row["primary_p"] < ALPHA} for row in null
+                  if row.get("kind") != "METHOD" and row.get("primary_p") is not None]
+    if stage_null:
+        size, total = _rate(stage_null, "hit")
         result["size"] = {"estimate": size, "count": total,
                           "interval": _cp(round(size * total), total)}
-    paired = [{"hit": row.get("paired_p") is not None and row["paired_p"] < ALPHA}
-              for row in null]
-    if any(row["hit"] for row in paired) or paired:
+    paired = [{"hit": row["paired_p"] < ALPHA} for row in null
+              if row.get("kind") != "METHOD" and row.get("paired_p") is not None]
+    if paired:
         result["paired_size"] = _rate(paired, "hit")
-    joint = [{"hit": row.get("joint_p") is not None and row["joint_p"] < ALPHA}
-             for row in null]
-    if any(row["hit"] for row in joint) or joint:
+    joint = [{"hit": row["joint_p"] < ALPHA} for row in null
+             if row.get("kind") != "METHOD" and row.get("joint_p") is not None]
+    if joint:
         result["joint_size"] = _rate(joint, "hit")
-    power = [{"hit": row.get("primary_p") is not None and row["primary_p"] < ALPHA}
-             for row in rows if (row.get("truth") or {}).get("world") == "P2"]
+    power = [{"hit": row["primary_p"] < ALPHA} for row in rows
+             if (row.get("truth") or {}).get("world") == "P2"
+             and row.get("primary_p") is not None]
     if power:
         result["power"] = _rate(power, "hit")
     covered = []
@@ -83,7 +85,9 @@ def _estimates(rows):
     method = [{"hit": row.get("reject") is True} for row in rows
               if row.get("kind") == "METHOD"]
     if method:
-        result["size"] = _rate(method, "hit")
+        rate, total = _rate(method, "hit")
+        result["size"] = {"estimate": rate, "count": total,
+                          "interval": _cp(round(rate * total), total)}
     return result
 
 

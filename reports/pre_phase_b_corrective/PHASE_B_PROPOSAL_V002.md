@@ -2,10 +2,11 @@
 
 Status: **FROZEN AS A PROPOSAL. NOT AUTHORISED. NO RUN STARTED.**
 
-Date: 13 December 2026. Source: the review-follow-up commit that adds this file.
-This version supersedes `PHASE_B_PROPOSAL_V001.md`. V001 stays unchanged as
-history. V002 changes the executable shape, not the scientific restriction. It
-does not approve spend, data access, a provider call, a real campaign, a
+Date: 13 December 2026. Source: review-follow-up commit `75435e9` plus the
+audit fixups after it; `READINESS_ASSESSMENT.md` §6 records the exact tested
+SHA. This version supersedes `PHASE_B_PROPOSAL_V001.md`. V001 stays unchanged
+as history. V002 changes the executable shape, not the scientific restriction.
+It does not approve spend, data access, a provider call, a real campaign, a
 production default or a Phase B calibration run.
 
 ## 1. Why a second version exists
@@ -98,9 +99,13 @@ separate dict and never enters the panel file.
   Development stress only. It is the audited lag-two failure and may not be
   used as a challenge case.
 
-A generator that cannot show its intended dependence cannot validate a method.
-`diagnose()` reports realised rank dependence, entity dependence, IC lag-1 and
-lag-2 autocorrelation and shift invariance.
+Coverage is declared only for P1 and X1. N0 and N2 declare a null size target,
+not a coverage target. The independent refit compares the declared fold alpha
+and the slope sign, because the frozen engine exposes alpha only. A full
+coefficient receipt is a known limit, not a claim. A generator that cannot show
+its intended dependence cannot validate a method. `diagnose()` reports realised
+rank dependence, entity dependence, IC lag-1 and lag-2 autocorrelation and
+shift invariance.
 
 ## 5. Seeds and partitions
 
@@ -121,9 +126,10 @@ For the challenge partition the file line for an index replaces the seed that th
 world-specific rule would produce. The file was generated once from the same
 hash rule without a world component, and its hash freezes every challenge seed.
 A challenge run needs that exact file, a supplied validation-report hash and an
-unused output path. The runner writes a one-open marker beside the output. A
-second open is refused. The challenge count cannot exceed the seed-file length.
-No development, validation or challenge partition is run by this pass.
+unused output path. The runner writes a one-open marker beside the output only
+after the gate and seed-file checks pass, with an exclusive create. A second
+open is refused. The challenge count cannot exceed the seed-file length. No
+development, validation or challenge partition is run by this pass.
 
 ## 6. Counts
 
@@ -139,11 +145,14 @@ No development, validation or challenge partition is run by this pass.
 Each stage assignment writes three arm rows, so the stage layer has 55,800 rows.
 Each method assignment writes two arm rows. Zero reduced and zero full campaigns
 are requested. The first 1,000 assignments are a throughput and reconciliation
-gate. A dispatch above 1,000 refuses without a gate report from a completed
-smaller run of the same plan hash. The engineering stage measurement on this
-host is about 13.8 seconds per assignment for three arms, serial. Total runtime
-is estimated from the gate report, not promised here. The 72-hour, 8-worker
-ceiling is a maximum, not a target.
+gate. A dispatch above 1,000 refuses without a completed report for the same
+study key (`gate_sha256`: schema, layer, world, arms, periods and versions).
+The dispatched count and output path are excluded, so a 1,000-assignment gate
+can approve a larger run. The report must reconcile exactly. Engineering seeds
+are capped at 100 assignments per world. The engineering stage measurement on
+this host is about 10.7 seconds per assignment for three arms, serial. Total
+runtime is estimated from the gate report, not promised here. The 72-hour,
+8-worker ceiling is a maximum, not a target.
 
 ## 7. Decision rules
 

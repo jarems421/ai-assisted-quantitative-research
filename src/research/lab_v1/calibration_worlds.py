@@ -153,7 +153,7 @@ def world(name, seed, *, dates=250, entities=20):
                              "target_realised_at": _realised(day),
                              "x": float(rng.standard_normal()),
                              "target": float(rng.standard_normal())})
-        truth = {"world": name, "true_ic": 0.0, "coverage": True,
+        truth = {"world": name, "true_ic": 0.0, "coverage": False,
                  "features": ["x"], "latent_mechanism": "NONE"}
         return rows, truth
     if name == "N2":
@@ -171,7 +171,7 @@ def world(name, seed, *, dates=250, entities=20):
                                         + residual_x[number, index]),
                              "target": float(load_y[number] * factor_y[index]
                                              + residual_y[number, index])})
-        truth = {"world": name, "true_ic": 0.0, "coverage": True,
+        truth = {"world": name, "true_ic": 0.0, "coverage": False,
                  "features": ["x"], "latent_mechanism": "INDEPENDENT_FACTORS",
                  "rank_dependence": "PRESENT"}
         return rows, truth

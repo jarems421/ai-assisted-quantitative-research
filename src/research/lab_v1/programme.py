@@ -293,17 +293,8 @@ def overlap(left, right, *, horizon_days=1):
     """
     if type(horizon_days) is not int or not 1 <= horizon_days <= 2520:
         raise LabError("PROGRAMME_HORIZON")
-    if left.get("dataset_sha256") and left.get("dataset_sha256") == right.get("dataset_sha256"):
-        # A dataset hash identifies the source, not the exact panel. Two large
-        # sketch-only panels can share it and still differ. Only identical panel
-        # bytes, or exact keys, can certify containment in that case.
-        if left.get("panel_sha256") == right.get("panel_sha256"):
-            return _found(1.0, 1.0, "PANEL_SHA256")
-        if left.get("keys") is None or right.get("keys") is None:
-            return _found(0.0, 1.0, "DATASET_SHA256_UNCERTAIN")
-        return _found(1.0, 1.0, "DATASET_SHA256")
-    # Exact keys decide first. A date proof must never preempt identity when
-    # the two observations use different date forms.
+    # Exact keys decide first. A shared dataset hash identifies the source,
+    # not the panel, so it must never preempt a key comparison.
     a, b = left.get("keys"), right.get("keys")
     if a is not None and b is not None:
         first, second = set(a), set(b)
@@ -312,6 +303,13 @@ def overlap(left, right, *, horizon_days=1):
         common = len(first & second)
         value = common / min(len(first), len(second))
         return _found(value, value, "KEYS")
+    if left.get("dataset_sha256") and left.get("dataset_sha256") == right.get("dataset_sha256"):
+        # A dataset hash identifies the source, not the exact panel. Two large
+        # sketch-only panels can share it and still differ. Only identical panel
+        # bytes can certify containment when exact keys are absent.
+        if left.get("panel_sha256") == right.get("panel_sha256"):
+            return _found(1.0, 1.0, "PANEL_SHA256")
+        return _found(0.0, 1.0, "DATASET_SHA256_UNCERTAIN")
     # A non-overlapping date-only range proves zero containment without a sketch.
     # A timestamp and a date are not compared as strings: 2021-01-05T09:00 is
     # later in text order but not a different day.
@@ -529,7 +527,7 @@ def access_confirmation(root, run_id, observed, *, horizon_days=1):
     # one. Require identical panel bytes. This also catches two different large
     # panels that share a dataset hash, which the dataset shortcut cannot see.
     if bound.get("keys") is None or observed.get("keys") is None \
-            or not found.get("resolved"):
+            or found["containment_lower"] < 1.0:
         need(observed.get("panel_sha256") == bound.get("panel_sha256"),
              "PROGRAMME_CONFIRMATION_UNRESOLVED_IDENTITY")
     need(found["containment_lower"] >= OVERLAP, "PROGRAMME_CONFIRMATION_CHANGED")

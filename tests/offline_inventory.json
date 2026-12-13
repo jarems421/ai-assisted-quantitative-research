@@ -776,10 +776,14 @@
   "declared_tests": [
    "ArmTests.test_a_short_panel_is_refused_before_execution",
    "ArmTests.test_arms_share_predictions_and_differ_only_in_declared_fields",
+   "GateTests.test_a_completed_gate_report_matches_the_study",
    "GateTests.test_a_large_dispatch_needs_a_gate_report",
+   "GateTests.test_engineering_diagnostics_are_capped_at_one_hundred",
    "GateTests.test_the_wrong_approval_count_is_refused",
    "ReportTests.test_a_fatal_row_and_a_band_failure_are_both_visible",
+   "ReportTests.test_a_method_log_reports_size_without_false_paired_zeros",
    "RunTests.test_a_challenge_opens_once_only",
+   "RunTests.test_a_failed_gate_does_not_consume_the_challenge",
    "RunTests.test_a_fatal_assignment_keeps_its_rows",
    "RunTests.test_a_refit_mismatch_stops_the_run",
    "SeedTests.test_partitions_never_share_a_seed"
@@ -2890,6 +2894,7 @@
    "ProgrammeTests.test_sketch_upper_bound_is_sound",
    "ProgrammeTests.test_spending_counts_incomplete_runs_and_refuses_missing_receipts",
    "ProgrammeTests.test_truncated_programme_manifest_is_refused",
+   "ProgrammeTests.test_two_exact_panels_sharing_a_dataset_hash_are_measured",
    "ProgrammeTests.test_verified_resume_does_not_repeat_completed_work"
   ],
   "reason": "WP-01 programme registry and Phase Zero 4.2/4.3: a copied confirmation panel is the same panel, consumption survives a rejection, a released reservation admits one new attempt, and a simulated host failure resumes without repeating verified investigations. One synthetic demo campaign per class; no provider call, real market data or capital.",

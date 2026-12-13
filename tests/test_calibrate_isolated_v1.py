@@ -64,10 +64,31 @@ class SeedTests(unittest.TestCase):
 class GateTests(unittest.TestCase):
     def test_a_large_dispatch_needs_a_gate_report(self):
         with tempfile.TemporaryDirectory() as tmp:
-            prepared = CI.plan("method", "N0", "engineering", 1001,
+            prepared = CI.plan("method", "N0", "development", 1001,
                                Path(tmp) / "out.jsonl")
             with self.assertRaisesRegex(ValueError, "THROUGHPUT_GATE_REQUIRED"):
                 CI.run(prepared, Path(tmp) / "out.jsonl", 1001)
+
+    def test_engineering_diagnostics_are_capped_at_one_hundred(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            prepared = CI.plan("method", "N0", "engineering", 101,
+                               Path(tmp) / "out.jsonl")
+            with self.assertRaisesRegex(ValueError, "ENGINEERING_LIMIT"):
+                CI.run(prepared, Path(tmp) / "out.jsonl", 101)
+
+    def test_a_completed_gate_report_matches_the_study(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            small = CI.plan("method", "N0", "engineering", 2,
+                            Path(tmp) / "gate.jsonl")
+            CI.run(small, Path(tmp) / "gate.jsonl", 2)
+            large = CI.plan("method", "N0", "development", 1001,
+                            Path(tmp) / "large.jsonl")
+            self.assertTrue(CI._gate_ok(Path(tmp) / "gate.jsonl",
+                                        large["gate_sha256"]))
+            other = CI.plan("method", "D1", "development", 1001,
+                            Path(tmp) / "other.jsonl")
+            self.assertFalse(CI._gate_ok(Path(tmp) / "gate.jsonl",
+                                         other["gate_sha256"]))
 
     def test_the_wrong_approval_count_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -118,6 +139,21 @@ class RunTests(unittest.TestCase):
             self.assertEqual(lines[-1]["kind"], "RECONCILIATION")
             self.assertEqual(lines[-1]["expected"], 2)
 
+    def test_a_failed_gate_does_not_consume_the_challenge(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            seed_file = Path(tmp) / "challenge_seeds.txt"
+            seed_file.write_text("\n".join(f"{index:04x}" for index in range(1001)) + "\n",
+                                 encoding="utf-8")
+            frozen = hashlib.sha256(seed_file.read_bytes()).hexdigest()
+            prepared = CI.plan("method", "D1", "challenge", 1001,
+                               Path(tmp) / "out.jsonl",
+                               challenge_seed_file=seed_file,
+                               validation_report_sha256="a" * 64)
+            with mock.patch.object(CI, "CHALLENGE_SEED_SHA256", frozen):
+                with self.assertRaisesRegex(ValueError, "THROUGHPUT_GATE_REQUIRED"):
+                    CI.run(prepared, Path(tmp) / "out.jsonl", 1001)
+            self.assertFalse((Path(tmp) / "CHALLENGE_OPENED.json").exists())
+
     def test_a_challenge_opens_once_only(self):
         with tempfile.TemporaryDirectory() as tmp:
             seed_file = Path(tmp) / "challenge_seeds.txt"
@@ -138,6 +174,28 @@ class RunTests(unittest.TestCase):
 
 
 class ReportTests(unittest.TestCase):
+    def test_a_method_log_reports_size_without_false_paired_zeros(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "method.jsonl"
+            plan = CI.plan("method", "N0", "engineering", 5, path)
+            rows = [plan]
+            for index in range(5):
+                rows.append({"kind": "METHOD", "arm": "EWC",
+                             "assignment_id": f"N0-{index}", "world": "N0",
+                             "truth": {"world": "N0", "true_ic": 0.0,
+                                       "coverage": False},
+                             "reject": index == 0})
+            rows.append({"kind": "RECONCILIATION", "expected": 5,
+                         "written": 5, "fatal": 0})
+            path.write_text("\n".join(json.dumps(row) for row in rows) + "\n",
+                            encoding="utf-8")
+            arm = CR.report(path)["worlds"]["N0"]["EWC"]
+            self.assertEqual(arm["size"]["estimate"], 0.2)
+            self.assertEqual(arm["size"]["count"], 5)
+            self.assertNotIn("paired_size", arm)
+            self.assertNotIn("joint_size", arm)
+            self.assertEqual(arm["decision"], "DIAGNOSTIC_ONLY")
+
     def test_a_fatal_row_and_a_band_failure_are_both_visible(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "log.jsonl"

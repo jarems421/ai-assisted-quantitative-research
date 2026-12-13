@@ -297,9 +297,9 @@ target. Contaminated seeds 2026121300–1303: 0, 0, 0, 0 candidates.
   primary p 2.96e-10; paired p 0.293; mean IC 0.514; conditional truth 0.512
   inside the 95% interval [0.4906, 0.5384]. This is a mechanics check, not a
   calibration result.
-- Acceptance dispatch: 20 P1 engineering assignments, 60 rows, 0 fatal, 10.73 s
-  per assignment serial, peak 53.8 MB, plan hash
-  `66782fc35c4770c2aebc56210c115d157d545073aa9c90b7b50e9bd98ea99b82`, exact
+- Acceptance dispatch: 20 P1 engineering assignments, 60 rows, 0 fatal, 6.58 s
+  per assignment serial, plan hash
+  `e9500a54194779029eddb3de5bd46c4bf2e804bfec26b4bb59ac55a5c82dfd10`, exact
   reconciliation. All-assignment coverage: R0 0.85, C1 0.85, L1 0.95 over 20
   draws. The report labels every arm `DIAGNOSTIC_ONLY` because fewer than 4,000
   draws and C1/R0 coverage is below .93. That is the intended fail-closed
@@ -313,6 +313,32 @@ target. Contaminated seeds 2026121300–1303: 0, 0, 0, 0 candidates.
   under unvalidated dependence.
 - Tests: `test_calibration_worlds_v1`, `test_calibrate_isolated_v1`.
 
-Commit: the review-follow-up implementation commit, followed by a report-only
-record of its exact SHA and hosted results. No later report commit changes the
-tested code.
+### Audit fixups
+
+An independent audit of the follow-up found four worthwhile defects. All were
+reproduced before repair.
+
+- F2 identity: two exact panels with different keys and the same dataset hash
+  returned a resolved 1.0 from the dataset shortcut. Exact keys now decide
+  before the dataset hash, and confirmation access needs full exact-key
+  containment or identical panel bytes. A panel 7,999/8,000 contained is now
+  refused, while a byte-copy with the same keys still passes. Test:
+  `test_two_exact_panels_sharing_a_dataset_hash_are_measured`.
+- F1 gate: the gate compared the dispatched plan hash, which includes the
+  count and output path, so a 1,000-run gate could never approve a larger run.
+  It now compares `gate_sha256` over the study only and checks the gate count,
+  exact reconciliation and timing fields. Engineering runs are capped at 100.
+- F1 challenge: the one-open marker was written before the gate, so a failed
+  gate consumed the challenge. The marker is written after the checks with an
+exclusive create. Tests: `test_a_failed_gate_does_not_consume_the_challenge`,
+  `test_a_completed_gate_report_matches_the_study`.
+- F1 report: the method layer stored `size` as a tuple and crashed at the
+  planned draw count; absent paired and joint tests were reported as zero
+  failures. Both are repaired and the method log has its own test. Coverage is
+  now declared only for P1 and X1, as V002 states.
+- Remaining limit: the refit checks the declared fold alpha and the slope sign,
+  not a full coefficient vector, because the frozen engine exposes alpha only.
+
+Commit: the review-follow-up commits, followed by a report-only record of the
+exact final SHA and hosted results. No later report commit changes the tested
+code.
