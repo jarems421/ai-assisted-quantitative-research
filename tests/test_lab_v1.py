@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import contextlib
+import csv
 import io
 import json
 import math
@@ -907,19 +908,60 @@ class CampaignTests(unittest.TestCase):
 
     def test_calibration_plan_is_counted_before_dispatch(self):
         from tools import calibrate_campaign as CAL
-        prepared = CAL.plan(2, Path("unused.json"))
+        prepared = CAL.plan(2, Path("unused.json"), namespace="ENGINEERING")
         self.assertEqual(prepared["jobs"], 12)
         self.assertEqual(set(prepared["jobs_by_control"]), set(prepared["controls"]))
         self.assertEqual(prepared["execution"], "NOT_STARTED")
+        self.assertEqual(prepared["policy"], "FIXED")
+        self.assertEqual(prepared["seed_namespace"], "ENGINEERING")
         self.assertEqual(prepared["truth"]["contaminated_measurement"]["observable_proxy"],
-                         "INVALID")
+                         "INVALID_ALL_EXPERIMENTS")
         self.assertEqual(prepared["truth"]["null"]["cross_sectional_truth"], "NULL")
         self.assertEqual(set(prepared["excluded_from_claim"]),
                          {"economically_viable", "predictive_unprofitable"})
 
+    def test_gate_chain_cannot_join_two_experiments(self):
+        from tools import calibrate_campaign as CAL
+        rows = [
+            {"id": "A", "stages": {
+                "crucible": {"classification": C.STAGE_SUCCESS["crucible"]},
+                "whetstone": {"classification": "NO_INCREMENTAL_SKILL"}}},
+            {"id": "B", "stages": {
+                "crucible": {"classification": "NO_ASSOCIATION_DETECTED"},
+                "whetstone": {"classification": C.STAGE_SUCCESS["whetstone"]}}},
+        ]
+        gates = CAL._gates(rows, [], {})
+        self.assertTrue(gates["crucible"])
+        self.assertTrue(gates["whetstone"])
+        self.assertFalse(gates["chain"])
+        self.assertFalse(gates["any_stage_reached"]["candidate"])
+        self.assertEqual(gates["experiments"]["A"]["whetstone"], False)
+
+    @staticmethod
+    def _decision_inputs(root):
+        campaign = json.loads((root / "campaign.json").read_text(encoding="utf-8"))
+        inputs = set()
+        for experiment in campaign["experiments"]:
+            crucible = json.loads((root / experiment["specs"]["crucible"])
+                                  .read_text(encoding="utf-8"))
+            inputs.update(crucible["variables"]["predictors"])
+            whetstone = json.loads((root / experiment["specs"]["whetstone"])
+                                   .read_text(encoding="utf-8"))
+            inputs.update(whetstone["variables"]["features"])
+        return inputs
+
+    @staticmethod
+    def _correlation(left, right):
+        mean_left = sum(left) / len(left)
+        mean_right = sum(right) / len(right)
+        top = sum((a - mean_left) * (b - mean_right) for a, b in zip(left, right))
+        bottom = math.sqrt(sum((a - mean_left) ** 2 for a in left)
+                           * sum((b - mean_right) ** 2 for b in right))
+        return top / bottom if bottom else 0.0
+
     def test_calibration_assignment_keeps_each_experiment_and_a_fatal_failure(self):
         from tools import calibrate_campaign as CAL
-        record = CAL.trial(CAL._jobs(1)[0])
+        record = CAL.trial(CAL._jobs(1, namespace="ENGINEERING")[0])
         self.assertTrue(record["assigned"])
         self.assertTrue(record["completed"])
         self.assertTrue(record["experiments"])
@@ -931,16 +973,66 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(fatal["status"], "FATAL_ERROR")
         self.assertEqual(fatal["experiments"], [])
 
-    def test_contaminated_measurement_reaches_no_candidate(self):
+    def test_contaminated_generator_has_no_measured_decision_input(self):
         with tempfile.TemporaryDirectory() as tmp:
-            out = Path(tmp) / "contaminated"
-            demo(out, seed=2026121205, entities=16, signal_scale=0.1,
-                 incremental=True, contaminated=True)
-            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
-            self.assertEqual(summary["candidates"], [])
-            self.assertTrue(all(row["stop_reason"] == "NO_INCREMENTAL_SKILL"
-                                for row in summary["experiments"]))
-            self.assertIsNone(summary["confirmation"])
+            out = Path(tmp) / "EXP999"
+            demo(out, seed=2026121305, entities=16, signal_scale=0.1,
+                 incremental=True, contaminated=True, execute=False)
+            inputs = self._decision_inputs(out)
+            self.assertTrue(inputs)
+            self.assertTrue(all(name.startswith("proxy_invalid_") for name in inputs))
+            with (out / "raw.csv").open("r", encoding="utf-8", newline="") as handle:
+                rows = list(csv.DictReader(handle))
+            target = [float(row["target"]) for row in rows]
+            for name in sorted(inputs):
+                values = [float(row[name]) for row in rows]
+                self.assertLess(abs(self._correlation(values, target)), 0.05, name)
+
+    def test_contamination_removes_a_candidate_the_clean_twin_finds(self):
+        for seed in (2026121300, 2026121301):
+            with self.subTest(seed=seed), tempfile.TemporaryDirectory() as tmp:
+                clean = Path(tmp) / "clean"
+                dirty = Path(tmp) / "dirty"
+                settings = {"seed": seed, "entities": 40, "signal_scale": 0.5,
+                            "incremental": True, "incremental_weight": 0.2,
+                            "policy": "FIXED"}
+                demo(clean, **settings)
+                demo(dirty, **settings, contaminated=True)
+                clean_summary = json.loads((clean / "run" / "summary.json")
+                                           .read_text(encoding="utf-8"))
+                dirty_summary = json.loads((dirty / "run" / "summary.json")
+                                           .read_text(encoding="utf-8"))
+                self.assertTrue(clean_summary["candidates"])
+                self.assertEqual(dirty_summary["candidates"], [])
+                with (clean / "raw.csv").open("r", encoding="utf-8", newline="") as handle:
+                    clean_rows = list(csv.DictReader(handle))
+                with (dirty / "raw.csv").open("r", encoding="utf-8", newline="") as handle:
+                    dirty_rows = list(csv.DictReader(handle))
+                self.assertEqual(len(clean_rows), len(dirty_rows))
+                shared = [key for key in clean_rows[0] if key in dirty_rows[0]]
+                self.assertFalse(any(key.startswith("proxy_invalid_") for key in shared))
+                self.assertTrue(any(key.startswith("proxy_invalid_") for key in dirty_rows[0]))
+                for left, right in zip(clean_rows, dirty_rows):
+                    self.assertEqual({key: left[key] for key in shared},
+                                     {key: right[key] for key in shared})
+
+    def test_contaminated_manifest_names_no_latent_decision_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "EXP999"
+            demo(out, seed=2026121306, entities=16, signal_scale=0.1,
+                 incremental=True, contaminated=True, execute=False)
+            inputs = self._decision_inputs(out)
+            latent = {"signal", "signal_rev", "x1", "x1_b", "x1_weak", "noise"}
+            latent.update(f"f{index}" for index in range(10))
+            self.assertTrue(inputs.isdisjoint(latent))
+            campaign = json.loads((out / "campaign.json").read_text(encoding="utf-8"))
+            for experiment in campaign["experiments"]:
+                temper = json.loads((out / experiment["specs"]["temper"])
+                                    .read_text(encoding="utf-8"))
+                # Temper names the dataset column, but the backtest receives the
+                # handoff's prior-period model prediction, not the latent
+                # signal. It is not a model decision input.
+                self.assertEqual(temper["variables"]["signal"], "signal")
 
 
 if __name__ == "__main__":

@@ -11,8 +11,9 @@ The controls are deliberately separate worlds, not one scale sweep:
   Economic viability is excluded from the present proposal.
 * ``predictive_unprofitable`` keeps the incremental signal and raises costs.
   Economic viability is excluded from the present proposal.
-* ``contaminated_measurement`` keeps the target mechanism but replaces the
-  observable proxy with noise.
+* ``contaminated_measurement`` keeps the target mechanism but replaces every
+  observable decision input with an independent proxy that never enters the
+  target.
 
 No run starts without an explicit ``--approve-jobs`` equal to the computed
 count. ``--dry-run`` prints the same plan and spends nothing. A successful
@@ -26,18 +27,23 @@ from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-GENERATOR_VERSION = "LAB_DEMO_M1"
+GENERATOR_VERSION = "LAB_DEMO_M2"
 PLAN_SCHEMA = "CALIBRATION_PLAN_V001"
+POLICY = "FIXED"
+SEED_BASE = {"ENGINEERING": 2026121300, "DEVELOPMENT": 2026121200,
+             "VALIDATION": 2026121400, "CHALLENGE": 2026121500}
 
 CONTROLS = (
     ("null", {"signal_scale": 0.0, "incremental": False}),
     ("predictive_non_incremental", {"signal_scale": 0.1, "incremental": False}),
-    ("incremental_positive", {"signal_scale": 0.1, "incremental": True}),
+    ("incremental_positive", {"signal_scale": 0.5, "incremental": True,
+                             "entities": 40, "incremental_weight": 0.2}),
     ("economically_viable", {"signal_scale": 0.5, "incremental": True,
                              "cost_scale": 0.1}),
     ("predictive_unprofitable", {"signal_scale": 0.1, "incremental": True,
                                  "cost_scale": 100.0}),
-    ("contaminated_measurement", {"signal_scale": 0.1, "incremental": True,
+    ("contaminated_measurement", {"signal_scale": 0.5, "incremental": True,
+                                  "entities": 40, "incremental_weight": 0.2,
                                   "contaminated": True}),
 )
 
@@ -64,7 +70,8 @@ TRUTH = {
         "cross_sectional_truth": "POSITIVE", "comparator_advantage": "PRESENT",
         "executable_truth": "NOT_TESTED", "permitted_claim": "EXCLUDED_FROM_THIS_SCOPE"},
     "contaminated_measurement": {
-        "latent_mechanism": "SIGNAL_X1", "observable_proxy": "INVALID",
+        "latent_mechanism": "SIGNAL_X1_AND_NOISE",
+        "observable_proxy": "INVALID_ALL_EXPERIMENTS",
         "cross_sectional_truth": "POSITIVE", "comparator_advantage": "NOT_APPLICABLE",
         "executable_truth": "NOT_TESTED", "permitted_claim": "NO_MEASURED_ASSOCIATION"},
 }
@@ -72,20 +79,26 @@ TRUTH = {
 EXCLUDED_CONTROLS = ("economically_viable", "predictive_unprofitable")
 
 
-def _jobs(pairs):
-    """One assignment per seed and control. The assignment id is stable."""
-    return [(f"{2026121200 + index}:{name}", 2026121200 + index, name, config)
+def _jobs(pairs, *, namespace="DEVELOPMENT"):
+    """One assignment per seed and control. The assignment id is stable.
+
+    Engineering diagnostics draw only from the ENGINEERING namespace. The
+    other namespaces belong to the frozen proposal, not to harness tuning.
+    """
+    base = SEED_BASE[namespace]
+    return [(f"{base + index}:{name}", base + index, name, config)
             for index in range(pairs) for name, config in CONTROLS]
 
 
-def plan(pairs, output=None):
+def plan(pairs, output=None, *, namespace="DEVELOPMENT"):
     """The no-execution job count and budget review."""
-    jobs = _jobs(pairs)
+    jobs = _jobs(pairs, namespace=namespace)
     return {
         "schema": PLAN_SCHEMA, "generator_version": GENERATOR_VERSION,
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "pairs_per_control": pairs, "controls": [name for name, _ in CONTROLS],
         "jobs": len(jobs), "jobs_by_control": {name: pairs for name, _ in CONTROLS},
+        "policy": POLICY, "seed_namespace": namespace,
         "output": str(output) if output else None,
         "truth": TRUTH, "excluded_from_claim": list(EXCLUDED_CONTROLS),
         "execution": "NOT_STARTED", "authorises": [],
@@ -113,18 +126,32 @@ def _whetstone_record(record):
     }
 
 
+CHAIN = ("crucible", "whetstone", "candidate", "pbo", "sensitivity", "eligible",
+         "confirmed")
+
+
 def _gates(rows, candidates, confirmation):
+    """Per-experiment chain. Separate experiments cannot add up to one result."""
     from src.research.lab_v1 import campaign as C
-    gates = {stage: any(row["stages"].get(stage, {}).get("classification") ==
-                        C.STAGE_SUCCESS[stage] for row in rows)
-             for stage in ("crucible", "whetstone")}
-    gates.update(candidate=bool(candidates),
-                 pbo=any(c["pbo_pass"] for c in candidates),
-                 sensitivity=any(c["sensitivity_gate"] for c in candidates),
-                 eligible=any(c["eligible"] for c in candidates),
-                 confirmed=confirmation.get("status") in
-                 ("EXPLORATORY_CONFIRMED", "CONFIRMED"))
-    return gates
+    confirmed = confirmation.get("status") in ("EXPLORATORY_CONFIRMED", "CONFIRMED")
+    per = {}
+    for row in rows:
+        own = [c for c in candidates if c.get("experiment_id") == row["id"]]
+        gates = {stage: row["stages"].get(stage, {}).get("classification") ==
+                 C.STAGE_SUCCESS[stage] for stage in ("crucible", "whetstone")}
+        gates.update(candidate=bool(own),
+                     pbo=any(c["pbo_pass"] for c in own),
+                     sensitivity=any(c["sensitivity_gate"] for c in own),
+                     eligible=any(c["eligible"] for c in own),
+                     confirmed=bool(confirmed
+                                    and confirmation.get("experiment_id") == row["id"]))
+        per[row["id"]] = gates
+    any_stage = {stage: any(gates[stage] for gates in per.values())
+                 for stage in CHAIN}
+    return {**any_stage,
+            "chain": any(all(gates[stage] for stage in CHAIN)
+                         for gates in per.values()),
+            "any_stage_reached": any_stage, "experiments": per}
 
 
 def _experiment_record(row):
@@ -146,12 +173,14 @@ def trial(job):
     assignment_id, seed, control, config = job
     truth = TRUTH.get(control, {"permitted_claim": "UNKNOWN_CONTROL"})
     base = {"assignment_id": assignment_id, "seed": seed, "control": control,
-            "generator_version": GENERATOR_VERSION, "truth": truth,
-            "assigned": True, "attempted": True}
+            "generator_version": GENERATOR_VERSION, "policy": POLICY,
+            "truth": truth, "assigned": True, "attempted": True}
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "EXP999"
         try:
-            demo(root, seed=seed, entities=16, **config)
+            demo(root, seed=seed, entities=int(config.get("entities", 16)),
+                 policy=POLICY, **{key: value for key, value in config.items()
+                                  if key != "entities"})
             summary = json.loads((root / "run" / "summary.json").read_text())
         except Exception as exc:  # A fatal failure stays in the denominator.
             reason = f"{type(exc).__name__}: {str(exc)[:400]}"
@@ -232,10 +261,12 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--approve-jobs", type=int)
+    parser.add_argument("--namespace", default="ENGINEERING",
+                        choices=sorted(SEED_BASE))
     args = parser.parse_args()
     if not 1 <= args.pairs <= 10000:
         parser.error("pairs outside [1, 10000]")
-    prepared = plan(args.pairs, args.output)
+    prepared = plan(args.pairs, args.output, namespace=args.namespace)
     if args.dry_run:
         print(json.dumps({**prepared, "execution": "NOT_STARTED_DRY_RUN"}, indent=2))
         return
@@ -245,7 +276,7 @@ def main():
         parser.error("output exists; refuse to overwrite a previous calibration log")
     for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
         os.environ[name] = "1"
-    jobs = _jobs(args.pairs)
+    jobs = _jobs(args.pairs, namespace=args.namespace)
     counts = {name: {} for name, _ in CONTROLS}
     with args.output.open("x", encoding="utf-8") as log, \
             ProcessPoolExecutor(args.workers) as pool:

@@ -19,7 +19,6 @@ from . import memory as M
 from . import policy as P
 from . import scout as S
 
-
 def _json_arg(value):
     """Read a JSON argument or a file holding one."""
     raw = Path(value)
@@ -79,7 +78,7 @@ def _demo_experiments(count):
 
 def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1",
          execute=True, *, seed=20261209, signal_scale=1.0, entities=40, sparse=False,
-         incremental=False, cost_scale=1.0, contaminated=False):
+         incremental=False, incremental_weight=0.5, cost_scale=1.0, contaminated=False):
     """One synthetic campaign to its first scientific refusal or confirmation."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
@@ -87,6 +86,8 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
     need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
     need(policy in {"FIXED", "ADAPTIVE_UCB1"}, "DEMO_POLICY")
     need(isinstance(contaminated, bool), "DEMO_CONTAMINATED")
+    need(type(incremental_weight) in (int, float)
+         and 0 <= incremental_weight <= 1, "DEMO_INCREMENTAL_WEIGHT")
     if max_stage_runs is None:
         # Reserved runs for this plan, with headroom. A smaller declared budget
         # is refused by the campaign's own preflight, not by the demo.
@@ -101,6 +102,11 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         noise_feature = [rng.gauss(0, 1) for _ in range(days)]
         near = [0.6 * signals[day] + 0.4 * noise_feature[day] for day in range(days)]
         weak = [0.05 * signals[day] + 0.95 * noise_feature[day] for day in range(days)]
+        # An invalid proxy is drawn from its own stream, so every shared column
+        # stays byte-identical to the clean twin. It never enters the target.
+        invalid_names = ["a", "b", "c", *[f"x{index}" for index in range(max(0, experiments - 3))]]
+        invalid = {name: [random.Random(f"{seed}:invalid:{entity}:{name}").gauss(0, 1)
+                          for _ in range(days)] for name in invalid_names}
         pattern = [0.7, 0.5, 0.35, 0.25, 0.15, 0.08, 0.03]
         strengths = [pattern[index % len(pattern)] for index in range(max(0, experiments - 3))]
         extras = []
@@ -113,33 +119,41 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         # depend on the signal at D.
         returns = [rng.gauss(0, 0.008)]
         returns += [0.008 * signal_scale * (signals[day - 1]
-                                            + (0.5 * noise_feature[day - 1] if incremental else 0.0))
+                                            + (incremental_weight * noise_feature[day - 1]
+                                               if incremental else 0.0))
                     + rng.gauss(0, 0.008) for day in range(1, days)]
         # The last label matures beyond the price panel. Keep the main stream stable.
         returns.append(0.008 * signal_scale * (signals[-1]
-                                               + (0.5 * noise_feature[-1] if incremental else 0.0)) +
+                                               + (incremental_weight * noise_feature[-1]
+                                                  if incremental else 0.0)) +
                        random.Random(f"{seed}:tail:{entity}").gauss(0, 0.008))
         for day in range(days):
             target = returns[day + 1]
             realised = (start + timedelta(days=day + 2)).isoformat()
             terminal = (-0.05 if (entity == 0 and day == days - 1) else None)
             stored.append((price, signals[day], target, noise_feature[day], near[day], weak[day],
-                           tuple(feature[day] for feature, _ in extras), realised, terminal))
+                           tuple(feature[day] for feature, _ in extras),
+                           tuple(invalid[name][day] for name in invalid_names), realised, terminal))
             price = max(price * (1 + returns[day]), 1.0)
         paths[entity] = stored
     header = ("date,entity,price,signal,signal_rev,target,x1,x1_b,x1_weak,noise,outcome,"
               "available_at,target_realised_at,price_adjusted,terminal_return")
     header += "".join(f",f{index}" for index in range(max(0, experiments - 3)))
+    if contaminated:
+        header += "".join(f",proxy_invalid_{name}" for name in invalid_names)
     rows = [header]
     for entity in range(entities):
         for day in range(days):
             when = (start + timedelta(days=day)).isoformat()
-            price, signal, future, noise, near, weak, extra, realised, terminal = paths[entity][day]
+            price, signal, future, noise, near, weak, extra, proxies, realised, terminal = \
+                paths[entity][day]
             row = (f"{when},E{entity:02d},{price:.8f},{signal:.10f},{-signal:.10f},"
                    f"{future:.10f},{signal:.10f},{near:.10f},{weak:.10f},{noise:.10f},"
                    f"{future:.10f},{when},{realised},{price:.8f},"
                    f"{'' if terminal is None else f'{terminal:.8f}'}")
             row += "".join(f",{value:.10f}" for value in extra)
+            if contaminated:
+                row += "".join(f",{value:.10f}" for value in proxies)
             rows.append(row)
     raw = root / "raw.csv"
     raw.write_text("\n".join(rows) + "\n", encoding="utf-8")
@@ -221,13 +235,20 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         whetstone_b["variables"]["features"] = ["x1_b", "noise"]
         whetstone_b["metrics"]["baselines"] = ["TRAIN_MEAN", "PERSISTENCE",
                                                  "ONE_FEATURE_SORT", "EQUAL_WEIGHT_COMPOSITE"]
-    if contaminated:
-        # The target still depends on x1, but the observable proxy is noise.
-        # This is an invalid-measurement arm, not a test of the mechanism.
-        whetstone_a["variables"]["features"] = ["noise"]
     whetstone_c = whetstone("WHT-LAB-C", "OLS", {}, "TRAIN_MEAN")
     whetstone_c["variables"]["features"] = ["x1_weak"]
     whetstone_c["question"] = "Does a weak synthetic feature predict the next-date target out of sample?"
+    if contaminated:
+        # The target still depends on x1, but every declared decision input is
+        # an independent invalid proxy. Crucible and both model experiments
+        # must see no measured association. The proxies never enter the target.
+        crucible["variables"]["predictors"] = ["proxy_invalid_a", "proxy_invalid_b",
+                                               "proxy_invalid_c"]
+        crucible["variables"]["primary"] = "proxy_invalid_a"
+        crucible["inference"]["family"] = list(crucible["variables"]["predictors"])
+        for spec, name in ((whetstone_a, "a"), (whetstone_b, "b"), (whetstone_c, "c")):
+            spec["variables"]["features"] = [f"proxy_invalid_{name}"]
+            spec["metrics"]["baselines"] = ["TRAIN_MEAN", "PERSISTENCE"]
 
     def temper(name, signal, ident):
         return {"schema": "TEMPER_BACKTEST_SPEC_V001", "backtest_id": ident, "fixture": "SYNTHETIC",
@@ -260,9 +281,10 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
     files["temper_c"]["portfolio"] = {**files["temper_c"]["portfolio"], "quantile": 0.3}
     if experiments > 3:
         for index in range(experiments - 3):
+            features = ([f"proxy_invalid_x{index}"] if contaminated else [f"f{index}"])
             spec = {**whetstone_a, "evaluation_id": f"WHT-LAB-X{index}",
                     "model": {"primary": "RIDGE", "params": {"alpha": 1.0}},
-                    "variables": {**whetstone_a["variables"], "features": [f"f{index}"]},
+                    "variables": {**whetstone_a["variables"], "features": features},
                     "question": f"Variant {index + 1}: does synthetic feature f{index} predict the next-day target?"}
             files[f"whetstone_x{index}"] = spec
     for name, value in files.items():
