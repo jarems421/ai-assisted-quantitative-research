@@ -14,7 +14,7 @@ scientific readiness. Passing tests do not authorise market research.
 | 01 Scientific states end to end | COMPLETE for the recorded vocabulary | One status vocabulary through ledger, contract, programme, status and memory; round-trip tests |
 | 02 Truth before gates | COMPLETE for the harness design | Six controls, truth matrix, per-assignment record, dry-run and job gate; no main calibration |
 | 03 Clocks, folds, capacity | COMPLETE for the exposed geometry | Paired EWC floor 36; 23/24/35/36 and 78/26 tests |
-| 04 Fitting and comparator | COMPLETE for the repaired paths | `per_fold` used verbatim; ambiguity refused; `FIXED` comparator; default preserved |
+| 04 Fitting and comparator | COMPLETE for the repaired paths | `per_fold` used verbatim; ambiguity refused; selection-only vector cannot enter confirmation; V003 rerun refused by name; `FIXED` comparator; default preserved |
 | 05 Statistical claim scope | PARTIAL | Block p resolution; AR(2) failure locked; EWC restricted; margin test absent |
 | 06 Future-conditioned data | DEFERRED | Required before real or confirmatory data; synthetic study disclaims it |
 | 07 Shares, trading, wealth | DEFERRED | No economic or executable-return claim |
@@ -31,7 +31,7 @@ enforceable restriction is stated.
 
 | Evidence required | Decision for this proposal |
 |---|---|
-| Common states, truth, denominator and reproducible inputs | **PASS for the isolated synthetic scope.** One claim vocabulary round-trips; six truth-labelled controls; every assignment has one record; failures stay in the denominator. |
+| Common states, truth, denominator and reproducible inputs | **PASS for the isolated synthetic scope.** One claim vocabulary round-trips through evidence and Jev; six truth-labelled controls; every assignment has one record with per-experiment entries; a fatal exception stays in the denominator. |
 | Relevant date, sample, estimator, comparator, accounting and exposure properties | **PARTIAL.** Feasibility geometry, paired floor, per-fold receipt and comparator policy are repaired. Real-date, executable-return, accounting and exact exposure properties are not. They block reduced, full and real studies. |
 | Reduced/full fidelity for any surrogate claim | **EXCLUDED.** No surrogate claim is made. Step 10 is not built. |
 | Valid method domains and known failure worlds | **PASS for identification, not certification.** AR(2) 0.85 is a known invalid world; EWC is diagnostic under unvalidated dependence. No formal EWC claim is permitted. |

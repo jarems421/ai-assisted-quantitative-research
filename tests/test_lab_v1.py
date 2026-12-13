@@ -917,6 +917,20 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(set(prepared["excluded_from_claim"]),
                          {"economically_viable", "predictive_unprofitable"})
 
+    def test_calibration_assignment_keeps_each_experiment_and_a_fatal_failure(self):
+        from tools import calibrate_campaign as CAL
+        record = CAL.trial(CAL._jobs(1)[0])
+        self.assertTrue(record["assigned"])
+        self.assertTrue(record["completed"])
+        self.assertTrue(record["experiments"])
+        self.assertTrue(all(item["experiment_id"] and "stages" in item
+                            for item in record["experiments"]))
+        fatal = CAL.trial(("bad:null", 2026121200, "null", {"not_a_parameter": 1}))
+        self.assertTrue(fatal["assigned"])
+        self.assertFalse(fatal["completed"])
+        self.assertEqual(fatal["status"], "FATAL_ERROR")
+        self.assertEqual(fatal["experiments"], [])
+
     def test_contaminated_measurement_reaches_no_candidate(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "contaminated"

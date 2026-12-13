@@ -812,10 +812,15 @@ def _prior(manifest, memory, experiment):
     return value
 
 
-def _confirmation_spec(source, panel, record, range_end):
+def _confirmation_spec(source, panel, record, range_end, *, retunes=False):
     spec = read_json(source)
     spec["validation"] = {**spec["validation"], "folds": _confirmation_folds(spec, panel)}
     model = record["model"]
+    # A declared per-fold vector belongs to the selection fold schedule. The
+    # confirmation schedule is different, and no frozen rule maps one vector
+    # to the other. Refuse rather than silently fit the global parameters.
+    if model.get("parameter_basis") == "DECLARED_PER_FOLD" and not retunes:
+        need(False, "CONFIRMATION_PER_FOLD_UNSUPPORTED")
     spec["model"] = {"primary": model["name"], "params": dict(model.get("params", {}))}
     # The selection spec caps every fold at one decision time. That cap is
     # earlier than the confirmation panel by construction, so it would filter
@@ -863,7 +868,7 @@ def _confirmation_folds(spec, panel):
             continue
         # A V002 confirmation needs at least 36 IC periods at the calibrated
         # floor. Six four-date test windows gave only 24. Eight-date windows
-        # give enough disjoint periods without touching the selection range.
+        # give 48 or more disjoint periods without touching the selection range.
         width = 8 if v2 else 4
         # Keep the final V002 window live through the end of the panel.
         # Otherwise the confirmation book expires before the freeze.

@@ -172,6 +172,11 @@ class AdvisoryAndMonitoringTests(unittest.TestCase):
         explicit = FB.jev_record(strategy, self._feedback(),
                                  confirmation_status="CONFIRMED")
         self.assertEqual(explicit["design"]["confirmation"], "CONFIRMED")
+        for status in ("SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
+                       "EVIDENCE_AGAINST_DECLARED_MAGNITUDE", "MAGNITUDE_UNCERTAIN"):
+            self.assertEqual(FB.jev_record(strategy, self._feedback(),
+                                           confirmation_status=status)["design"]["confirmation"],
+                             status)
         with self.assertRaisesRegex(C.BattleError, "JEV_CONFIRMATION_STATUS"):
             FB.jev_record(strategy, self._feedback(), confirmation_status="MAYBE")
 

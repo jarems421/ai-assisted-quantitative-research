@@ -251,6 +251,12 @@ def _key_in_signature(key, signature, bits=16384):
     return True
 
 
+def _date_only(value):
+    return (isinstance(value, str) and len(value) == 10
+            and value[4] == "-" and value[7] == "-"
+            and value.replace("-", "").isdigit())
+
+
 def overlap(left, right):
     """Containment of the smaller panel in the larger. Name and order do not matter.
 
@@ -259,13 +265,17 @@ def overlap(left, right):
     two large panels are disjoint.
     """
     if left.get("dataset_sha256") and left.get("dataset_sha256") == right.get("dataset_sha256"):
+        # A dataset hash identifies the source, not the exact panel. Two large
+        # sketch-only panels can share it and still differ. Only identical panel
+        # bytes, or exact keys, can certify containment in that case.
+        if left.get("panel_sha256") == right.get("panel_sha256"):
+            return {"containment": 1.0, "basis": "PANEL_SHA256", "resolved": True}
+        if left.get("keys") is None or right.get("keys") is None:
+            return {"containment": 1.0, "basis": "DATASET_SHA256_UNCERTAIN",
+                    "resolved": False}
         return {"containment": 1.0, "basis": "DATASET_SHA256", "resolved": True}
-    # A non-overlapping date range proves zero containment without any sketch.
-    left_start, left_end = left.get("start"), left.get("end")
-    right_start, right_end = right.get("start"), right.get("end")
-    if left_start and left_end and right_start and right_end \
-            and (left_end < right_start or right_end < left_start):
-        return {"containment": 0.0, "basis": "DISJOINT_DATE_RANGE", "resolved": True}
+    # Exact keys decide first. A date proof must never preempt identity when
+    # the two observations use different date forms.
     a, b = left.get("keys"), right.get("keys")
     if a is not None and b is not None:
         first, second = set(a), set(b)
@@ -274,6 +284,15 @@ def overlap(left, right):
         common = len(first & second)
         return {"containment": common / min(len(first), len(second)),
                 "basis": "KEYS", "resolved": True}
+    # A non-overlapping date-only range proves zero containment without a sketch.
+    # A timestamp and a date are not compared as strings: 2021-01-05T09:00 is
+    # later in text order but not a different day.
+    left_start, left_end = left.get("start"), left.get("end")
+    right_start, right_end = right.get("start"), right.get("end")
+    dates = (left_start, left_end, right_start, right_end)
+    if all(_date_only(value) for value in dates) \
+            and (left_end < right_start or right_end < left_start):
+        return {"containment": 0.0, "basis": "DISJOINT_DATE_RANGE", "resolved": True}
     if a is not None and right.get("signature"):
         missing = [key for key in a if not _key_in_signature(key, right["signature"])]
         if missing:
@@ -464,6 +483,13 @@ def access_confirmation(root, run_id, observed):
     need(observed.get("dataset_sha256") == bound.get("dataset_sha256"),
          "PROGRAMME_CONFIRMATION_CHANGED")
     found = overlap(bound, observed)
+    # A sketch-only observation cannot prove that the panel is the registered
+    # one. Require identical panel bytes. This also catches two different large
+    # panels that share a dataset hash, which the dataset shortcut cannot see.
+    if bound.get("keys") is None or observed.get("keys") is None \
+            or not found.get("resolved"):
+        need(observed.get("panel_sha256") == bound.get("panel_sha256"),
+             "PROGRAMME_CONFIRMATION_UNRESOLVED_IDENTITY")
     need(found["containment"] >= OVERLAP, "PROGRAMME_CONFIRMATION_CHANGED")
     if exposure["state"] == "ACCESSED":
         return exposure
@@ -473,9 +499,8 @@ def access_confirmation(root, run_id, observed):
 
 
 def record_confirmation(root, run_id, status, basis=None):
-    # WP-04 adds the exploratory pass and the underpowered outcome. They are
-    # distinct outcomes: an exploratory pass is not a confirmatory result, and
-    # an underpowered test is not a rejection. Old rows stay valid.
+    # The outcome accepts every claim status plus execution outcomes. A
+    # scientific inconclusive state is not a failure. Old rows stay valid.
     from . import claims as CL
     need(status in set(CL.STATUSES) | {"INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"},
          "PROGRAMME_CONFIRMATION_STATUS")

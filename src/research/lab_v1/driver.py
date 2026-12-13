@@ -236,7 +236,8 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     conf_panel = Path(rule["_path"]).parent / conf_manifest["panel"]
     spec = C._confirmation_spec(
         (manifest_path.parent / experiment["specs"]["whetstone"]).resolve(),
-        conf_panel, record.get("whetstone", {}), conf_manifest["range"]["end"])
+        conf_panel, record.get("whetstone", {}), conf_manifest["range"]["end"],
+        retunes=experiment.get("tuning") is not None)
     whetstone_work = work / "whetstone"
     whetstone_work.mkdir(parents=True, exist_ok=True)
     runs_used = 0

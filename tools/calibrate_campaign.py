@@ -72,10 +72,15 @@ TRUTH = {
 EXCLUDED_CONTROLS = ("economically_viable", "predictive_unprofitable")
 
 
+def _jobs(pairs):
+    """One assignment per seed and control. The assignment id is stable."""
+    return [(f"{2026121200 + index}:{name}", 2026121200 + index, name, config)
+            for index in range(pairs) for name, config in CONTROLS]
+
+
 def plan(pairs, output=None):
     """The no-execution job count and budget review."""
-    jobs = [(2026121200 + index, name, config)
-            for index in range(pairs) for name, config in CONTROLS]
+    jobs = _jobs(pairs)
     return {
         "schema": PLAN_SCHEMA, "generator_version": GENERATOR_VERSION,
         "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -108,14 +113,54 @@ def _whetstone_record(record):
     }
 
 
+def _gates(rows, candidates, confirmation):
+    from src.research.lab_v1 import campaign as C
+    gates = {stage: any(row["stages"].get(stage, {}).get("classification") ==
+                        C.STAGE_SUCCESS[stage] for row in rows)
+             for stage in ("crucible", "whetstone")}
+    gates.update(candidate=bool(candidates),
+                 pbo=any(c["pbo_pass"] for c in candidates),
+                 sensitivity=any(c["sensitivity_gate"] for c in candidates),
+                 eligible=any(c["eligible"] for c in candidates),
+                 confirmed=confirmation.get("status") in
+                 ("EXPLORATORY_CONFIRMED", "CONFIRMED"))
+    return gates
+
+
+def _experiment_record(row):
+    stages = {name: {key: (stage or {}).get(key)
+                     for key in ("status", "classification", "reason")}
+              for name, stage in (row.get("stages") or {}).items()}
+    return {"experiment_id": row.get("id"),
+            "parent": row.get("parent_experiment_id") or row.get("parent") or row.get("parent_id"),
+            "status": row.get("status"), "stop_reason": row.get("stop_reason"),
+            "stages": stages,
+            "temper_variants": [{key: (stage or {}).get(key)
+                                 for key in ("status", "classification", "reason")}
+                                for stage in row.get("temper_variants", [])],
+            "whetstone": _whetstone_record(row) if row.get("whetstone") else None}
+
+
 def trial(job):
     from src.research.lab_v1.__main__ import demo
-    from src.research.lab_v1 import campaign as C
-    seed, control, config = job
+    assignment_id, seed, control, config = job
+    truth = TRUTH.get(control, {"permitted_claim": "UNKNOWN_CONTROL"})
+    base = {"assignment_id": assignment_id, "seed": seed, "control": control,
+            "generator_version": GENERATOR_VERSION, "truth": truth,
+            "assigned": True, "attempted": True}
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "EXP999"
-        demo(root, seed=seed, entities=16, **config)
-        summary = json.loads((root / "run" / "summary.json").read_text())
+        try:
+            demo(root, seed=seed, entities=16, **config)
+            summary = json.loads((root / "run" / "summary.json").read_text())
+        except Exception as exc:  # A fatal failure stays in the denominator.
+            reason = f"{type(exc).__name__}: {str(exc)[:400]}"
+            return {**base, "completed": False, "status": "FATAL_ERROR",
+                    "error_class": type(exc).__name__, "error_reason": str(exc)[:500],
+                    "errors": [reason], "experiments": [],
+                    "gates": _gates([], [], {}), "whetstone": None,
+                    "confirmation": {"status": "NOT_RUN", "reason": "FATAL_ERROR"},
+                    "missing_output_reason": "FATAL_ERROR"}
         rows = summary["experiments"]
         candidates = summary["candidates"]
         confirmation = summary.get("confirmation") or {}
@@ -131,21 +176,11 @@ def trial(job):
                       if c["final_evaluation"]["status"] != "COMPLETE")
         if confirmation.get("status") == "ERROR":
             errors.append(confirmation)
-        # Preserve unsuccessful attempts in the denominator and expose failures.
-        gates = {stage: any(row["stages"].get(stage, {}).get("classification") ==
-                            C.STAGE_SUCCESS[stage] for row in rows)
-                 for stage in ("crucible", "whetstone")}
-        gates.update(candidate=bool(candidates),
-                     pbo=any(c["pbo_pass"] for c in candidates),
-                     sensitivity=any(c["sensitivity_gate"] for c in candidates),
-                     eligible=any(c["eligible"] for c in candidates),
-                     confirmed=confirmation.get("status") in
-                     ("EXPLORATORY_CONFIRMED", "CONFIRMED"))
-        return {"errors": [str(e)[:500] for e in errors], "seed": seed,
-                "control": control, "gates": gates,
-                "generator_version": GENERATOR_VERSION,
-                "truth": TRUTH[control],
-                "assigned": True, "attempted": True,
+        experiments = [_experiment_record(row) for row in rows]
+        return {**base, "completed": True,
+                "status": "COMPLETE" if not errors else "PARTIAL",
+                "errors": [str(e)[:500] for e in errors],
+                "experiments": experiments, "gates": _gates(rows, candidates, confirmation),
                 "whetstone": _whetstone_record(rows[0]) if rows else None,
                 "confirmation": {"status": confirmation.get("status"),
                                  "reason": confirmation.get("reason"),
@@ -210,8 +245,7 @@ def main():
         parser.error("output exists; refuse to overwrite a previous calibration log")
     for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
         os.environ[name] = "1"
-    jobs = [(2026121200 + i, name, config)
-            for i in range(args.pairs) for name, config in CONTROLS]
+    jobs = _jobs(args.pairs)
     counts = {name: {} for name, _ in CONTROLS}
     with args.output.open("x", encoding="utf-8") as log, \
             ProcessPoolExecutor(args.workers) as pool:

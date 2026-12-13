@@ -1131,6 +1131,7 @@
   "baseline_ci": false,
   "declared_tests": [
    "EvidenceTests.test_all_proposals_and_reasons_are_retained",
+   "EvidenceTests.test_an_inconclusive_scientific_status_is_not_an_operational_failure",
    "EvidenceTests.test_capture_reconciles_all_stages_and_keeps_missing_delivery",
    "EvidenceTests.test_original_and_final_cards_are_separate",
    "EvidenceTests.test_stage_one_ideas_are_kept_before_screening",
@@ -2234,6 +2235,7 @@
   "declared_tests": [
    "CampaignTests.test_a_refused_plan_cannot_execute_with_its_plan_hash",
    "CampaignTests.test_budget_reservation_separates_the_counts",
+   "CampaignTests.test_calibration_assignment_keeps_each_experiment_and_a_fatal_failure",
    "CampaignTests.test_calibration_plan_is_counted_before_dispatch",
    "CampaignTests.test_campaign_pbo_screen_is_not_any_pass",
    "CampaignTests.test_campaign_requires_declared_inference_and_hold_mode",
@@ -2833,9 +2835,11 @@
   "declared_tests": [
    "ProgrammeTests.test_a_large_panel_cannot_certify_containment",
    "ProgrammeTests.test_abandoned_attempt_remains_visible",
+   "ProgrammeTests.test_access_refuses_an_unresolved_different_large_panel",
    "ProgrammeTests.test_confirmation_copy_is_the_same_panel",
    "ProgrammeTests.test_consumption_survives_a_rejection",
    "ProgrammeTests.test_disjoint_panel_is_not_an_overlap",
+   "ProgrammeTests.test_exact_keys_decide_before_a_date_shortcut",
    "ProgrammeTests.test_journal_is_hash_chained",
    "ProgrammeTests.test_large_panels_are_adjudicated_exactly_or_fail_closed",
    "ProgrammeTests.test_plan_reuse_is_refused",
@@ -3785,6 +3789,7 @@
    "WhetstoneV2Tests.test_a_per_fold_parameter_vector_is_used_verbatim",
    "WhetstoneV2Tests.test_baseline_selection_is_reported_as_uncalibrated_for_paired_ic",
    "WhetstoneV2Tests.test_baselines_include_persistence_and_report_a_best",
+   "WhetstoneV2Tests.test_confirmation_refuses_a_selection_only_per_fold_vector",
    "WhetstoneV2Tests.test_constant_prediction_cannot_produce_a_spread",
    "WhetstoneV2Tests.test_cross_sectional_rank_removes_a_common_date_scale",
    "WhetstoneV2Tests.test_ewc_persistence_and_short_series_are_unresolved",
@@ -3798,6 +3803,7 @@
    "WhetstoneV2Tests.test_paired_gate_is_required",
    "WhetstoneV2Tests.test_per_fold_and_internal_tuning_are_ambiguous",
    "WhetstoneV2Tests.test_rank_baselines_have_return_units_and_remove_day_effects",
+   "WhetstoneV2Tests.test_rerun_of_a_different_engine_version_is_refused_by_name",
    "WhetstoneV2Tests.test_row_available_after_its_decision_is_refused",
    "WhetstoneV2Tests.test_row_clock_keeps_every_enforced_test_date",
    "WhetstoneV2Tests.test_scaler_is_fitted_on_training_rows_only",

@@ -81,13 +81,16 @@ scope. Findings 13–14 and 41 (W6) stay conditional future work.
   observable proxy with noise.
 - `TRUTH` is declared outside the engine. Unknown, excluded, not applicable and
   not tested are separate states.
-- Each assignment records seed, generator version, truth, gate reachability,
-  chosen comparator, IC periods, p-values, interval, confirmation status and the
-  reason for a missing output. Errors stay in the denominator.
+- Each assignment returns one record. It contains the seed, generator version,
+  truth, gate reachability, confirmation status and a list with one entry per
+  experiment: identity, parent, stage classifications, stop reason and Whetstone
+  metrics. A raised exception returns a `FATAL_ERROR` row with the same
+  assignment identity. It does not disappear from the denominator.
 - `--dry-run` prints the job count and truth table without dispatch. A real run
   needs `--approve-jobs` equal to the computed count and a new output path.
 - The demo accepts `contaminated=True` without changing its default bytes.
 - Tests: `test_lab_v1.test_calibration_plan_is_counted_before_dispatch`,
+  `test_calibration_assignment_keeps_each_experiment_and_a_fatal_failure`,
   `test_contaminated_measurement_reaches_no_candidate`.
 - A heterogeneous panel generator test now checks positive cross-sectional rank
   dependence, exact invariance to a common date shift, and a null association
@@ -108,13 +111,19 @@ scope. Findings 13–14 and 41 (W6) stay conditional future work.
 
 - The engine version is `WHETSTONE_V004`. A V003 run with a `per_fold` vector
   silently used the global parameters, so the same input bytes had a different
-  scientific meaning. Old results and plans remain readable under their own
-  version; new runs declare V004.
+  scientific meaning. Old results and plans remain byte-checkable under their
+  own version. A rerun under V004 is refused with `ENGINE_VERSION_CHANGED`; it
+  is never reported as a generic reproduction mismatch.
 - `engine_v2._fold_parameters` uses a declared `per_fold` vector verbatim. It
   records the parameter basis, realised parameters and training cutoff. Internal
   tuning runs only when no vector is supplied.
 - A spec that declares both `per_fold` and `tuning` is refused with
   `MODEL_SELECTION_AMBIGUOUS`.
+- Confirmation refuses a selection-stage `per_fold` vector with
+  `CONFIRMATION_PER_FOLD_UNSUPPORTED`. The confirmation fold schedule is
+  different, and no frozen rule maps one vector to the other. A selection run
+  that uses the declared tuning procedure still retunes confirmation and records
+  that vector for the confirmation folds.
 - `metrics.baseline_selection: FIXED` with `primary_baseline` selects a
   deployable comparator before evaluation. The same-test RMSE winner is still
   reported as an audit reference. The legacy default is unchanged and remains
@@ -123,6 +132,8 @@ scope. Findings 13–14 and 41 (W6) stay conditional future work.
   supported claim.
 - Tests: `test_whetstone_v2.test_a_per_fold_parameter_vector_is_used_verbatim`,
   `test_per_fold_and_internal_tuning_are_ambiguous`,
+  `test_confirmation_refuses_a_selection_only_per_fold_vector`,
+  `test_rerun_of_a_different_engine_version_is_refused_by_name`,
   `test_a_declared_comparator_is_fixed_before_evaluation`,
   `test_a_fixed_comparator_must_be_in_the_declared_suite`.
 - The incremental demo still reaches `EXPLORATORY_CONFIRMED`; its confirmation
@@ -169,13 +180,13 @@ Local verification on the corrective tree:
 
 | Check | Result |
 |---|---|
-| `test_claim_grade_v1`, `test_feasibility_v1`, `test_inference_v2`, `test_whetstone_v2` | 74 tests, OK, 13 s |
-| `test_features_population_v1`, `test_pit_provenance_v2`, `test_temper_v2`, `test_programme_v1`, `test_selection_v3` | 96 tests, OK, 48 s |
-| `test_status_rederivation_v1`, `test_integration_acceptance_v1`, `test_lab_v1`, `test_contracts_v003`, `test_memory_record_v2` | 106 tests, OK, 226 s |
+| `test_claim_grade_v1`, `test_feasibility_v1`, `test_inference_v2`, `test_whetstone_v2` | 76 tests, OK, 15 s |
+| `test_features_population_v1`, `test_pit_provenance_v2`, `test_temper_v2`, `test_programme_v1`, `test_selection_v3` | 98 tests, OK, 59 s |
+| `test_status_rederivation_v1`, `test_integration_acceptance_v1`, `test_lab_v1`, `test_contracts_v003`, `test_memory_record_v2`, `test_evidence_v1`, `test_battle_integrity_v3` | 124 tests, OK, 246 s |
 | `test_offline_checks.GuardTests` | 7 tests, OK |
 | `python -m src.research.offline_checks --inventory` | pass, 176 reviewed modules |
 | `git diff --check` | clean |
-| `python -m src.research.public_checks` | see the exact-SHA section below |
+| `python -m src.research.public_checks` | 545 tests, OK (2 skips), 768 s, on the tree before the audit follow-up |
 | `tools/guarded_shards.py --jobs 4` | delegated to the exact-SHA hosted workflow; local focused and guard runs above |
 
 The full offline suite was not repeated locally in this pass. The hosted

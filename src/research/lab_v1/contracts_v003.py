@@ -85,14 +85,12 @@ _register(Schema(
     required={"schema": STR, "exposure_id": STR, "run_id": STR, "dataset_sha256": STR,
               "observation": DICT, "state": STR, "outcome": STR, "created_at": STR},
     enums={"state": {"RESERVED", "ACCESSED", "RELEASED"},
-           # WP-04 adds two compatible outcome values. They do not change the
-           # meaning of an existing row; a reader that knows only the old values
-           # still validates every old record.
+           # Every claim status is accepted; an old row keeps its meaning.
            "outcome": {"PENDING", "CONFIRMED", "EXPLORATORY_CONFIRMED",
                        "SUPPORTED_BELOW_DECLARED_EFFECT",
                        "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
                        "EVIDENCE_AGAINST_DECLARED_MAGNITUDE", "MAGNITUDE_UNCERTAIN",
-                       "REJECTED", "UNDERPOWERED",
+                       "REJECTED", "UNDERPOWERED", "NOT_COMPUTED",
                        "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"}},
     purpose="One confirmation panel bound to one run. ACCESSED is permanent."))
 

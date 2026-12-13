@@ -41,7 +41,7 @@ All integrity constraints are common. Only the named policy changes.
 | Arm | Policy | Comparator | Permitted reading |
 |---|---|---|---|
 | R0 reference | Current production defaults, including legacy same-test RMSE comparator. | Selected on evaluation rows; labelled uncalibrated. | Audit reference. A positive paired p is not a calibrated incremental claim. |
-| C1 corrected | `baseline_selection: FIXED`, `primary_baseline: PERSISTENCE`; declared `per_fold` used verbatim; V005 labels; 36-period paired floor. | Frozen before evaluation. | Candidate for a calibrated incremental claim inside the admitted domain. |
+| C1 corrected | `baseline_selection: FIXED`, `primary_baseline: PERSISTENCE`; one frozen ridge alpha; V005 labels; 36-period paired floor. | Frozen before evaluation. | Candidate for a calibrated incremental claim inside the admitted domain. |
 | L1 lean challenger | HAC(1) primary with the paired EWC test retained. | Same as C1. | Explicitly unvalidated method comparator. It cannot supply a certified truth label. |
 
 R0 and C1 use the same predictions, dates, folds and thresholds. L1 changes only
@@ -109,8 +109,10 @@ generator that cannot show the intended dependence cannot validate the method.
 - Folds: four declared time folds, train purge by realised target, no test reuse.
 - Periods: at least 36 paired dates per confirmation assignment.
 - Comparator: `PERSISTENCE` for C1 and L1. R0 keeps the same-test RMSE rule.
-- Model: ridge with declared fixed parameters, or a declared `per_fold` vector.
-  Internal tuning is a separate arm and is not mixed with `per_fold`.
+- Model: ridge with one frozen alpha. A selection-stage `per_fold` vector is a
+  diagnostic only: the confirmation schedule differs, and a vector cannot reach
+  confirmation without a declared, frozen mapping rule. Internal tuning is a
+  separate arm and is not mixed with `per_fold`.
 - Inference: EWC primary for R0/C1, HAC(1) for L1, paired EWC in every arm.
 - Seeds: paired arms share the same innovations and folds.
 - Data: temporary EXP999 synthetic files. No real panel is read.

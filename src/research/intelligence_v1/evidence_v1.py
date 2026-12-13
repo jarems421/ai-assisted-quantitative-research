@@ -716,7 +716,12 @@ def capture(*, cohort_id, out, objective=None, assigned_slots=None, configuratio
             if status in {"CONFIRMED", "EXPLORATORY_CONFIRMED"}:
                 disposition = "advanced"
             elif status in {"SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED",
-                           "UNDERPOWERED", "NOT_RUN"}:
+                           "UNDERPOWERED", "NOT_RUN",
+                           # Interval readings are scientific results, not
+                           # operational failures. They are non-promoting.
+                           "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
+                           "EVIDENCE_AGAINST_DECLARED_MAGNITUDE",
+                           "MAGNITUDE_UNCERTAIN"}:
                 disposition = "stopped_on_evidence"
             else:
                 disposition = "blocked_or_failed"

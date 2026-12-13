@@ -403,6 +403,30 @@ class WhetstoneV2Tests(unittest.TestCase):
         self.assertEqual(R.verify(path, rerun=True)["status"], "REPRODUCED")
         self.assertEqual(result["authorises"], [])
 
+    def test_rerun_of_a_different_engine_version_is_refused_by_name(self):
+        from src.research.spec import digest
+        R.plan(self.spec_path, self.root / "old", "SYNTHETIC_FIXTURE")
+        _, path = R.run_plan(self.root / "old" / "plan.json", self.root / "old")
+        value = json.loads(path.read_text(encoding="utf-8"))
+        value["software"]["engine_version"] = "WHETSTONE_V003"
+        value.pop("result_sha256")
+        body = {key: item for key, item in value.items()
+                if key not in {"result_sha256", "derived_at_utc"}}
+        value["result_sha256"] = digest(body)
+        path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+        with self.assertRaisesRegex(C.WhetstoneError, "ENGINE_VERSION_CHANGED"):
+            R.verify(path, rerun=True)
+
+    def test_confirmation_refuses_a_selection_only_per_fold_vector(self):
+        from src.research.lab_v1 import LabError
+        from src.research.lab_v1 import campaign as CAMP
+        record = {"model": {"name": "RIDGE", "params": {"alpha": 1.0},
+                            "parameter_basis": "DECLARED_PER_FOLD",
+                            "params_by_fold": [{"alpha": 1.0}] * 4}}
+        with self.assertRaisesRegex(LabError, "CONFIRMATION_PER_FOLD_UNSUPPORTED"):
+            CAMP._confirmation_spec(self.spec_path, self.root / "data.csv", record,
+                                    self.days[-1].isoformat())
+
 
 class CampaignPolicyTests(unittest.TestCase):
     def test_a_v002_baseline_suite_is_accepted(self):

@@ -36,7 +36,7 @@ class EvidenceTests(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
 
-    def _fixture(self):
+    def _fixture(self, confirmation_status="EXPLORATORY_CONFIRMED"):
         _write(self.root / "batch" / "batch.json", {
             "schema": "SCOUT_BATCH_V001",
             "ideas": [{"id": "I-1", "title": "Retained idea"},
@@ -89,7 +89,7 @@ class EvidenceTests(unittest.TestCase):
                json.dumps({"record": {"experiment_id": "E1", "stage": "TEMPER",
                                       "status": "PASS", "outcome": "PASS",
                                       "failure_class": None}}))
-        _write(campaign / "confirmation.json", {"status": "EXPLORATORY_CONFIRMED"})
+        _write(campaign / "confirmation.json", {"status": confirmation_status})
         programme = _write(self.root / "programme.json", {
             "runs": {"C-001": {"status": "COMPLETE"}},
             "confirmations": {"C-001": "EXPLORATORY_CONFIRMED"},
@@ -103,8 +103,8 @@ class EvidenceTests(unittest.TestCase):
                                       "reason": "MODEL_CHILD"}) + "\n")
         return session, execution, campaign, programme, memory, adaptive
 
-    def _capture(self):
-        paths = self._fixture()
+    def _capture(self, confirmation_status="EXPLORATORY_CONFIRMED"):
+        paths = self._fixture(confirmation_status)
         out = self.root / "cohort.json"
         value = E.capture(
             cohort_id="COHORT-001", out=out, assigned_slots=[
@@ -147,6 +147,12 @@ class EvidenceTests(unittest.TestCase):
         self.assertEqual(comparison["failed_batches"], 1)
         self.assertEqual(comparison["pending_batches"], 1)
         self.assertEqual(value["rates"]["comparison_batch_delivery"]["value"], 0.333333)
+
+    def test_an_inconclusive_scientific_status_is_not_an_operational_failure(self):
+        _, value, _ = self._capture("MAGNITUDE_UNCERTAIN")
+        stage = value["stages"]["CONFIRMATION"]
+        self.assertEqual(stage["stopped_on_evidence"], 1)
+        self.assertEqual(stage["blocked_or_failed"], 0)
 
     def test_all_proposals_and_reasons_are_retained(self):
         _, value, _ = self._capture()

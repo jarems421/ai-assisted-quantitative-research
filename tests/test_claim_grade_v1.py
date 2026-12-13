@@ -187,6 +187,13 @@ class ConfirmationVocabularyTests(unittest.TestCase):
                     path = Path(tmp) / f"confirmation-{index}.json"
                     L.write_confirmation(path, value)
                     CT.validate("LAB_CONFIRMATION_V003", value)
+                    CT.validate("CONFIRMATION_EXPOSURE_V001", {
+                        "schema": "CONFIRMATION_EXPOSURE_V001",
+                        "exposure_id": f"X-{index}", "run_id": "R-1",
+                        "dataset_sha256": "d" * 64,
+                        "observation": {"dataset_sha256": "d" * 64},
+                        "state": "ACCESSED", "outcome": status,
+                        "created_at": "2026-12-13T00:00:00+00:00"})
 
     def test_an_unknown_status_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:

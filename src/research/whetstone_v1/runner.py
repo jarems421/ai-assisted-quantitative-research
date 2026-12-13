@@ -198,6 +198,12 @@ def verify(result_path, *, rerun=False, plan_path=None):
     if not rerun:
         return {"status": "VERIFIED", "result_sha256": result["result_sha256"], "rerun": False,
                 "classification": result["classification"], "authorises": []}
+    # V004 changed the meaning of a per-fold vector and the recorded comparator
+    # basis. A V003 result is byte-checkable, but a rerun under V004 would not be
+    # the declared analysis. Refuse the rerun by name instead of reporting a
+    # reproduction mismatch.
+    stored_engine = (result.get("software") or {}).get("engine_version")
+    C.need(stored_engine == _software()["engine_version"], "ENGINE_VERSION_CHANGED")
     plan_path = Path(plan_path) if plan_path else result_path.parent / "plan.json"
     frozen = read_json(plan_path)
     C.validate_plan(frozen)

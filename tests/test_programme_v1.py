@@ -158,6 +158,30 @@ class ProgrammeTests(unittest.TestCase):
         self.assertFalse(found["resolved"])
         self.assertEqual(found["basis"], "SIGNATURE_CANDIDATE_CONTAINS_EXACT")
 
+    def test_access_refuses_an_unresolved_different_large_panel(self):
+        home = self.home("large-access")
+        dataset_sha = json.loads((home / "campaign.json").read_text(
+            encoding="utf-8"))["dataset"]["sha256"]
+        left = self._large_panel(home, "access-a", days=250, entities=201,
+                                 prefix="A", sha=dataset_sha)
+        right = self._large_panel(home, "access-b", days=250, entities=201,
+                                  prefix="B", sha=dataset_sha)
+        self.assertFalse(PR.overlap(left, right)["resolved"])
+        self.register(home, "R-1", "a" * 64, left, dataset_sha)
+        with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_UNRESOLVED_IDENTITY"):
+            PR.access_confirmation(home / "programme", "R-1", right)
+        PR.access_confirmation(home / "programme", "R-1", left)
+
+    def test_exact_keys_decide_before_a_date_shortcut(self):
+        key = "2021-01-05|E1"
+        left = {"keys": [key], "start": "2021-01-05", "end": "2021-01-05"}
+        right = {"keys": [key], "start": "2021-01-05T09:00:00",
+                 "end": "2021-01-05T17:00:00"}
+        found = PR.overlap(left, right)
+        self.assertEqual(found["containment"], 1.0)
+        self.assertEqual(found["basis"], "KEYS")
+        self.assertTrue(found["resolved"])
+
     def test_consumption_survives_a_rejection(self):
         home = self.home("rejected")
         observed, dataset_sha = self.observation(home)

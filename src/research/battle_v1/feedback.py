@@ -244,7 +244,10 @@ def jev_record(strategy, feedback, assessment=None, *, pending=0, confirmation_s
     else:
         need(confirmation_status in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
                                      "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED",
-                                     "UNDERPOWERED", "UNVERIFIED", "NONE"},
+                                     "UNDERPOWERED", "UNVERIFIED", "NONE",
+                                     "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
+                                     "EVIDENCE_AGAINST_DECLARED_MAGNITUDE",
+                                     "MAGNITUDE_UNCERTAIN"},
              "JEV_CONFIRMATION_STATUS")
         confirmation = confirmation_status
     return {
