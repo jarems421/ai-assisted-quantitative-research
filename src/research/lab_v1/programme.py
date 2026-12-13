@@ -23,7 +23,7 @@ import hashlib
 import json
 import os
 import time
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from src.research.artifact_v1 import read_json
@@ -257,58 +257,93 @@ def _date_only(value):
             and value.replace("-", "").isdigit())
 
 
-def overlap(left, right):
+def _found(lower, upper, basis, **extra):
+    """One containment record with a sound interval and a resolved flag."""
+    value = {"containment": upper, "containment_lower": lower,
+             "containment_upper": upper, "basis": basis,
+             "resolved": lower == upper}
+    value.update(extra)
+    return value
+
+
+def _gap_days(left, right):
+    """Calendar days between two date-only ranges, or None when they touch."""
+    if left["end"] < right["start"]:
+        return (date.fromisoformat(right["start"])
+                - date.fromisoformat(left["end"])).days
+    if right["end"] < left["start"]:
+        return (date.fromisoformat(left["start"])
+                - date.fromisoformat(right["end"])).days
+    return None
+
+
+def overlap(left, right, *, horizon_days=1):
     """Containment of the smaller panel in the larger. Name and order do not matter.
 
-    ``resolved`` is false when the stored identity cannot adjudicate the pair.
-    Callers must treat an unresolved pair as blocked. A sketch never proves that
-    two large panels are disjoint.
+    The result carries ``containment_lower`` and ``containment_upper``. Only a
+    resolved pair has equal bounds. A sketch has no false negatives, so an
+    exact panel checked against a sketch gives a sound upper bound and a zero
+    lower bound: passing keys can be false positives. A sketch never proves
+    that two large panels are disjoint, and one excluded key never proves that
+    a contained panel is new.
+
+    A date-range proof needs a calendar gap of at least ``horizon_days``. A
+    shorter gap can still share a matured target window. Calendar days are
+    conservative against market days.
     """
+    if type(horizon_days) is not int or not 1 <= horizon_days <= 2520:
+        raise LabError("PROGRAMME_HORIZON")
     if left.get("dataset_sha256") and left.get("dataset_sha256") == right.get("dataset_sha256"):
         # A dataset hash identifies the source, not the exact panel. Two large
         # sketch-only panels can share it and still differ. Only identical panel
         # bytes, or exact keys, can certify containment in that case.
         if left.get("panel_sha256") == right.get("panel_sha256"):
-            return {"containment": 1.0, "basis": "PANEL_SHA256", "resolved": True}
+            return _found(1.0, 1.0, "PANEL_SHA256")
         if left.get("keys") is None or right.get("keys") is None:
-            return {"containment": 1.0, "basis": "DATASET_SHA256_UNCERTAIN",
-                    "resolved": False}
-        return {"containment": 1.0, "basis": "DATASET_SHA256", "resolved": True}
+            return _found(0.0, 1.0, "DATASET_SHA256_UNCERTAIN")
+        return _found(1.0, 1.0, "DATASET_SHA256")
     # Exact keys decide first. A date proof must never preempt identity when
     # the two observations use different date forms.
     a, b = left.get("keys"), right.get("keys")
     if a is not None and b is not None:
         first, second = set(a), set(b)
         if not first or not second:
-            return {"containment": 0.0, "basis": "EMPTY", "resolved": True}
+            return _found(0.0, 0.0, "EMPTY")
         common = len(first & second)
-        return {"containment": common / min(len(first), len(second)),
-                "basis": "KEYS", "resolved": True}
+        value = common / min(len(first), len(second))
+        return _found(value, value, "KEYS")
     # A non-overlapping date-only range proves zero containment without a sketch.
     # A timestamp and a date are not compared as strings: 2021-01-05T09:00 is
     # later in text order but not a different day.
     left_start, left_end = left.get("start"), left.get("end")
     right_start, right_end = right.get("start"), right.get("end")
     dates = (left_start, left_end, right_start, right_end)
-    if all(_date_only(value) for value in dates) \
-            and (left_end < right_start or right_end < left_start):
-        return {"containment": 0.0, "basis": "DISJOINT_DATE_RANGE", "resolved": True}
+    if all(_date_only(value) for value in dates):
+        gap = _gap_days(left, right)
+        if gap is not None and gap >= horizon_days:
+            return _found(0.0, 0.0, "DISJOINT_DATE_RANGE")
     if a is not None and right.get("signature"):
-        missing = [key for key in a if not _key_in_signature(key, right["signature"])]
-        if missing:
-            return {"containment": 0.0, "basis": "SIGNATURE_EXCLUDES_EXACT",
-                    "resolved": True, "missing_keys": len(missing)}
-        return {"containment": 1.0, "basis": "SIGNATURE_CANDIDATE_CONTAINS_EXACT",
-                "resolved": False}
+        missing = sum(1 for key in a if not _key_in_signature(key, right["signature"]))
+        upper = (len(a) - missing) / len(a)
+        return _found(0.0, upper, "SIGNATURE_UPPER_BOUND", missing_keys=missing)
     if b is not None and left.get("signature"):
-        return overlap(right, left)
+        return overlap(right, left, horizon_days=horizon_days)
     if left.get("signature") and right.get("signature"):
-        return {"containment": 1.0, "basis": "SIGNATURE_UNCERTAIN", "resolved": False}
+        return _found(0.0, 1.0, "SIGNATURE_UNCERTAIN")
     # No exact identity is available. Fail closed rather than claim separation.
     same_span = (left.get("start") == right.get("start") and left.get("end") == right.get("end")
                  and left.get("entities") == right.get("entities"))
-    return {"containment": 1.0, "basis": "UNMEASURED",
-            "resolved": False, "same_span": same_span}
+    return _found(0.0, 1.0, "UNMEASURED", same_span=same_span)
+
+
+def may_reuse(found, threshold=OVERLAP):
+    """True only when the upper bound is below the reuse threshold."""
+    return found["containment_upper"] < threshold
+
+
+def proven_disjoint(found):
+    """True only when the upper bound is zero."""
+    return found["containment_upper"] == 0.0
 
 
 def _state(root):
@@ -388,20 +423,22 @@ def load(root):
     return _state(root)
 
 
-def _blocking_overlap(state, run_id, observed):
+def _blocking_overlap(state, run_id, observed, horizon_days=1):
     for exposure in state["exposures"].values():
         if exposure["run_id"] == run_id or exposure["state"] == "RELEASED":
             continue
-        found = overlap(exposure["observation"], observed)
-        if found["containment"] >= OVERLAP:
+        found = overlap(exposure["observation"], observed,
+                        horizon_days=horizon_days)
+        if not may_reuse(found):
             return exposure, found
     return None, None
 
 
 def register_run(root, *, run_id, campaign_id, plan_sha256, output_root, manifest_path,
                  confirmation_dataset_sha256=None, confirmation_observation=None,
-                 trials=0, deflation_basis=None, adaptive=False, parent_run_id=None,
-                 inherited_trials=0, resume_of=None):
+                 confirmation_horizon_days=1, trials=0, deflation_basis=None,
+                 adaptive=False, parent_run_id=None, inherited_trials=0,
+                 resume_of=None):
     """Bind one attempt to the programme before it writes its first artifact."""
     root = Path(root)
     K.identifier(run_id, "RUN_ID")
@@ -410,6 +447,8 @@ def register_run(root, *, run_id, campaign_id, plan_sha256, output_root, manifes
     need(type(trials) is int and 0 <= trials <= 1000000, "PROGRAMME_TRIALS")
     need(type(inherited_trials) is int and 0 <= inherited_trials <= 1000000,
          "PROGRAMME_INHERITED_TRIALS")
+    need(type(confirmation_horizon_days) is int
+         and 1 <= confirmation_horizon_days <= 2520, "PROGRAMME_HORIZON")
     need(Path(output_root).is_absolute(), "PROGRAMME_OUTPUT_ROOT")
     need(Path(manifest_path).is_absolute(), "PROGRAMME_MANIFEST_PATH")
     if confirmation_observation is not None:
@@ -424,15 +463,18 @@ def register_run(root, *, run_id, campaign_id, plan_sha256, output_root, manifes
         if run["plan_sha256"] == plan_sha256 and run["run_id"] != resume_of:
             raise LabError(f"PROGRAMME_PLAN_REUSED: {run['run_id']}")
     if confirmation_observation is not None:
-        exposure, found = _blocking_overlap(state, run_id, confirmation_observation)
+        exposure, found = _blocking_overlap(state, run_id, confirmation_observation,
+                                            confirmation_horizon_days)
         if exposure is not None:
             raise LabError(
                 f"PROGRAMME_CONFIRMATION_REUSED: run {exposure['run_id']} state "
-                f"{exposure['state']} overlap {found['containment']:.3f} ({found['basis']})")
+                f"{exposure['state']} overlap_upper {found['containment_upper']:.3f} "
+                f"({found['basis']})")
     body = {"run_id": run_id, "campaign_id": campaign_id, "plan_sha256": plan_sha256,
             "output_root": str(Path(output_root).resolve()),
             "manifest_path": str(Path(manifest_path).resolve()),
             "confirmation_dataset_sha256": confirmation_dataset_sha256,
+            "confirmation_horizon_days": confirmation_horizon_days,
             "observation": confirmation_observation, "trials": trials,
             "deflation_basis": deflation_basis, "adaptive": bool(adaptive),
             "parent_run_id": parent_run_id, "inherited_trials": inherited_trials,
@@ -470,7 +512,7 @@ def abandon(root, run_id, reason):
     return load(root)["runs"][run_id]
 
 
-def access_confirmation(root, run_id, observed):
+def access_confirmation(root, run_id, observed, *, horizon_days=1):
     """Consume the panel at the first read of an outcome. Permanent."""
     state = load(root)
     run = state["runs"].get(run_id)
@@ -482,7 +524,7 @@ def access_confirmation(root, run_id, observed):
     bound = exposure["observation"]
     need(observed.get("dataset_sha256") == bound.get("dataset_sha256"),
          "PROGRAMME_CONFIRMATION_CHANGED")
-    found = overlap(bound, observed)
+    found = overlap(bound, observed, horizon_days=horizon_days)
     # A sketch-only observation cannot prove that the panel is the registered
     # one. Require identical panel bytes. This also catches two different large
     # panels that share a dataset hash, which the dataset shortcut cannot see.
@@ -490,7 +532,7 @@ def access_confirmation(root, run_id, observed):
             or not found.get("resolved"):
         need(observed.get("panel_sha256") == bound.get("panel_sha256"),
              "PROGRAMME_CONFIRMATION_UNRESOLVED_IDENTITY")
-    need(found["containment"] >= OVERLAP, "PROGRAMME_CONFIRMATION_CHANGED")
+    need(found["containment_lower"] >= OVERLAP, "PROGRAMME_CONFIRMATION_CHANGED")
     if exposure["state"] == "ACCESSED":
         return exposure
     append(root, "CONFIRMATION_ACCESSED", {"exposure_id": exposure["exposure_id"],

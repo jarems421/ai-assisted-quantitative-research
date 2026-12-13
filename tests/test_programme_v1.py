@@ -1,6 +1,8 @@
 """WP-01 and Phase Zero 4.2/4.3: programme, exposure and verified resume."""
 from __future__ import annotations
 
+import ast
+import hashlib
 import json
 import shutil
 import tempfile
@@ -155,8 +157,10 @@ class ProgrammeTests(unittest.TestCase):
         small = PR.observation(path, "e" * 64, {"date": "date", "entity": "entity"})
         found = PR.overlap(small, large)
         self.assertEqual(found["containment"], 1.0)
+        self.assertEqual(found["containment_upper"], 1.0)
+        self.assertEqual(found["containment_lower"], 0.0)
         self.assertFalse(found["resolved"])
-        self.assertEqual(found["basis"], "SIGNATURE_CANDIDATE_CONTAINS_EXACT")
+        self.assertEqual(found["basis"], "SIGNATURE_UPPER_BOUND")
 
     def test_access_refuses_an_unresolved_different_large_panel(self):
         home = self.home("large-access")
@@ -171,6 +175,140 @@ class ProgrammeTests(unittest.TestCase):
         with self.assertRaisesRegex(LabError, "PROGRAMME_CONFIRMATION_UNRESOLVED_IDENTITY"):
             PR.access_confirmation(home / "programme", "R-1", right)
         PR.access_confirmation(home / "programme", "R-1", left)
+
+    @staticmethod
+    def _present(signature):
+        """A fast membership check against a hex Bloom signature."""
+        raw, bits = bytes.fromhex(signature), 16384
+
+        def found(key):
+            value = int(hashlib.sha256(key.encode()).hexdigest()[:16], 16)
+            return all(raw[((value >> shift) % bits) // 8]
+                       & (1 << (((value >> shift) % bits) % 8))
+                       for shift in (0, 7, 13))
+        return found
+
+    def test_one_excluded_key_cannot_clear_a_contained_panel(self):
+        keys = [f"panel-key-{index:05d}" for index in range(50001)]
+        signature = PR._signature(keys)
+        present = self._present(signature)
+        excluded = next(f"new-key-{index}" for index in range(1000000)
+                        if not present(f"new-key-{index}"))
+        extra = [excluded] + [f"other-key-{index}" for index in range(4999)]
+        exact = {"keys": keys[:45000] + extra, "start": "2021-01-01",
+                 "end": "2021-12-31"}
+        sketch = {"keys": None, "signature": signature, "start": "2021-01-01",
+                  "end": "2021-12-31"}
+        found = PR.overlap(exact, sketch)
+        self.assertGreaterEqual(found["missing_keys"], 1)
+        self.assertGreaterEqual(found["containment_upper"], PR.OVERLAP)
+        self.assertFalse(PR.proven_disjoint(found))
+        self.assertFalse(PR.may_reuse(found))
+
+    def test_sketch_upper_bound_is_sound(self):
+        import random
+        for index in range(200):
+            rng = random.Random(index)
+            sketch_keys = [f"s{index}-{number}" for number in range(3000)]
+            signature = PR._signature(sketch_keys)
+            size = rng.randint(200, 3000)
+            inside = rng.randint(0, size)
+            sample = rng.sample(sketch_keys, inside)
+            sample += [f"o{index}-{number}" for number in range(size - inside)]
+            rng.shuffle(sample)
+            exact = {"keys": sample, "start": "2021-01-01", "end": "2021-12-31"}
+            sketch = {"keys": None, "signature": signature,
+                      "start": "2021-01-01", "end": "2021-12-31"}
+            found = PR.overlap(exact, sketch)
+            true = inside / size
+            self.assertLessEqual(true, found["containment_upper"] + 1e-12)
+
+    def test_all_excluded_keys_prove_disjoint(self):
+        sketch_keys = [f"sk-{index}" for index in range(2000)]
+        signature = PR._signature(sketch_keys)
+        present = self._present(signature)
+        absent, candidate = [], 0
+        while len(absent) < 50:
+            key = f"absent-{candidate}"
+            if not present(key):
+                absent.append(key)
+            candidate += 1
+        exact = {"keys": absent, "start": "2021-01-01", "end": "2021-12-31"}
+        sketch = {"keys": None, "signature": signature,
+                  "start": "2021-01-01", "end": "2021-12-31"}
+        found = PR.overlap(exact, sketch)
+        self.assertEqual(found["containment_upper"], 0.0)
+        self.assertEqual(found["containment_lower"], 0.0)
+        self.assertTrue(found["resolved"])
+        self.assertTrue(PR.proven_disjoint(found))
+
+    def test_reuse_boundary_is_the_sound_upper_bound(self):
+        sketch_keys = [f"bound-{index}" for index in range(20000)]
+        signature = PR._signature(sketch_keys)
+        present = self._present(signature)
+        absent, candidate = [], 0
+        while len(absent) < 1100:
+            key = f"outside-{candidate}"
+            if not present(key):
+                absent.append(key)
+            candidate += 1
+
+        def found_for(count):
+            keys = sketch_keys[:10000 - count] + absent[:count]
+            exact = {"keys": keys, "start": "2021-01-01", "end": "2021-12-31"}
+            sketch = {"keys": None, "signature": signature,
+                      "start": "2021-01-01", "end": "2021-12-31"}
+            return PR.overlap(exact, sketch)
+
+        below = found_for(1100)
+        self.assertAlmostEqual(below["containment_upper"], 0.89, places=12)
+        self.assertTrue(PR.may_reuse(below))
+        above = found_for(900)
+        self.assertAlmostEqual(above["containment_upper"], 0.91, places=12)
+        self.assertFalse(PR.may_reuse(above))
+
+    def test_ninety_percent_contained_panels_are_never_cleared(self):
+        import random
+        sketch_keys = [f"probe-{index}" for index in range(20000)]
+        signature = PR._signature(sketch_keys)
+        present = self._present(signature)
+        absent, candidate = [], 0
+        while len(absent) < 1000:
+            key = f"extra-probe-{candidate}"
+            if not present(key):
+                absent.append(key)
+            candidate += 1
+        sketch = {"keys": None, "signature": signature,
+                  "start": "2021-01-01", "end": "2021-12-31"}
+        cleared = 0
+        for index in range(200):
+            rng = random.Random(index)
+            keys = rng.sample(sketch_keys, 9000) + list(absent)
+            exact = {"keys": keys, "start": "2021-01-01", "end": "2021-12-31"}
+            found = PR.overlap(exact, sketch)
+            cleared += int(PR.may_reuse(found))
+        self.assertEqual(cleared, 0)
+
+    def test_date_gap_shorter_than_the_horizon_does_not_prove_separation(self):
+        left = {"start": "2021-01-01", "end": "2021-01-10"}
+        right = {"start": "2021-01-12", "end": "2021-01-20"}
+        short = PR.overlap(left, right, horizon_days=5)
+        self.assertEqual(short["containment_upper"], 1.0)
+        self.assertFalse(short["resolved"])
+        long_enough = PR.overlap(left, right, horizon_days=1)
+        self.assertEqual(long_enough["containment_upper"], 0.0)
+        self.assertTrue(long_enough["resolved"])
+
+    def test_no_code_reads_the_containment_alias(self):
+        root = Path(__file__).resolve().parents[1]
+        bad = []
+        for path in list((root / "src").rglob("*.py")) + list((root / "tools").rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for node in ast.walk(tree):
+                if (isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant)
+                        and node.slice.value == "containment"):
+                    bad.append(f"{path.relative_to(root)}:{node.lineno}")
+        self.assertEqual(bad, [], "read containment_lower or containment_upper instead")
 
     def test_exact_keys_decide_before_a_date_shortcut(self):
         key = "2021-01-05|E1"

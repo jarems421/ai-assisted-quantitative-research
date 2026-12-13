@@ -227,9 +227,13 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
         from . import programme as PR
         bound = manifest.get("_confirmation_observation")
         C.need(bound is not None, "PROGRAMME_CONFIRMATION_UNBOUND")
+        spec = read_json((manifest_path.parent / experiment["specs"]["whetstone"]).resolve())
+        horizon = int((spec.get("validation") or {}).get(
+            "target_horizon_periods", spec.get("validation", {}).get("target_horizon_days", 1)))
         # The panel is consumed here, before the first outcome is read, and the
         # consumption is permanent whatever this attempt returns.
-        PR.access_confirmation(programme_root, manifest["campaign_id"], bound)
+        PR.access_confirmation(programme_root, manifest["campaign_id"], bound,
+                               horizon_days=horizon)
     work = out / "confirmation" / experiment["id"]
     work.mkdir(parents=True, exist_ok=True)
     conf_manifest = read_json(rule["_path"])
@@ -420,12 +424,16 @@ def run(manifest_path, out, owner, confirm):
     if programme_root is not None:
         from . import programme as PR
         bound = manifest.get("rules", {}).get("confirmation") or {}
+        horizons = [row.get("horizon") for row in
+                    ((design.get("confirmation") or {}).get("experiments") or [])]
+        horizon = max([value for value in horizons if isinstance(value, int)] or [1])
         PR.register_run(
             programme_root, run_id=manifest["campaign_id"],
             campaign_id=manifest["campaign_id"], plan_sha256=plan_sha,
             output_root=str(out.resolve()), manifest_path=str(manifest_path.resolve()),
             confirmation_dataset_sha256=bound.get("_sha256"),
             confirmation_observation=manifest.get("_confirmation_observation"),
+            confirmation_horizon_days=horizon,
             trials=reservation["stage_runs"],
             adaptive=manifest.get("adaptive") is not None,
             parent_run_id=(manifest.get("adaptive") or {}).get("parent_run_id"),

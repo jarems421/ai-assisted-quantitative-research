@@ -465,7 +465,10 @@ def prepare_specs(parent_manifest_path, experiment_id, *, child_id, dimension, c
                                         parent_meta.get("columns") or {})
             child_obs = PR.observation(child_panel, binding["sha256"],
                                        child_meta.get("columns") or {})
-            need(PR.overlap(parent_obs, child_obs)["containment"] == 0.0,
+            horizon = int(parent_whetstone["validation"].get(
+                "target_horizon_periods", 1))
+            need(PR.proven_disjoint(PR.overlap(parent_obs, child_obs,
+                                               horizon_days=horizon)),
                  "ADAPTIVE_REPLICATION_OVERLAPS_PARENT: a renamed or sliced parent is not independent")
     folder = root / "adaptive" / child_id
     need(not folder.exists(), "ADAPTIVE_CHILD_EXISTS: child specs already exist")
@@ -555,11 +558,18 @@ def _assemble(*, view, run, base, parent_manifest_path, specs, binding, child_id
         panel = Path(binding["manifest"]).parent / child_manifest["panel"]
         observed = PR.observation(panel, binding["sha256"],
                                   child_manifest.get("columns") or {})
+        parent_experiment = next((row for row in parent_manifest["experiments"]
+                                  if row["id"] == experiment_id), None)
+        parent_spec = (read_json((base / parent_experiment["specs"]["whetstone"]).resolve())
+                       if parent_experiment else {})
+        horizon = int((parent_spec.get("validation") or {}).get(
+            "target_horizon_periods", 1))
         for exposure in state["exposures"].values():
             if exposure.get("state") == "RELEASED":
                 continue
-            found = PR.overlap(observed, exposure.get("observation") or {})
-            need(found["containment"] == 0.0,
+            found = PR.overlap(observed, exposure.get("observation") or {},
+                               horizon_days=horizon)
+            need(PR.proven_disjoint(found),
                  "ADAPTIVE_CONFIRMATION_OVERLAP: the child dataset shares protected observations")
     proposal = A.propose(
         view["parent"], view["diagnosis"], [variant],

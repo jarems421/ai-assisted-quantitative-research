@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from datetime import date, timedelta
 from pathlib import Path
+from unittest import mock
 
 from src.research.lab_v1 import adaptive as AD
 from src.research.lab_v1 import campaign as C
@@ -338,6 +339,52 @@ class AdaptiveDimensions(unittest.TestCase):
                 change={"dataset": str(child), "folds": folds},
                 justification="Training must stay inside the replication sample too.",
                 evidence={"independent_sample": True})
+
+    def test_replication_refuses_a_bound_only_parent_overlap(self):
+        summary = self._run_reversed()
+        child_data = self._replication_dataset()
+        bound = {"containment": 0.95, "containment_lower": 0.90,
+                 "containment_upper": 0.95, "resolved": False,
+                 "basis": "SIGNATURE_UPPER_BOUND"}
+        with mock.patch.object(PR, "overlap", return_value=bound):
+            with self.assertRaisesRegex(Exception, "ADAPTIVE_REPLICATION_OVERLAPS_PARENT"):
+                AD.compile(
+                    self.root / "programme", summary["campaign_id"], "EXP-A",
+                    child_id="REP-BOUND", dimension="REPLICATION",
+                    change={"dataset": str(child_data),
+                            "folds": self._replication_folds(child_data)},
+                    justification="A bound-only overlap is not proven separation.",
+                    evidence={"independent_sample": True})
+
+    def test_confirmation_refuses_a_bound_only_child_overlap(self):
+        summary = self._run_reversed()
+        child_data = self._replication_dataset()
+        facts = D.verify(child_data)
+        meta = json.loads(child_data.read_text(encoding="utf-8"))
+        panel = child_data.parent / meta["panel"]
+        observation = PR.observation(panel, facts["sha256"],
+                                     meta.get("columns") or {})
+        PR.register_run(
+            self.root / "programme", run_id="PROTECTED-RUN",
+            campaign_id=summary["campaign_id"], plan_sha256="c" * 64,
+            output_root=str((self.root / "protected-run").resolve()),
+            manifest_path=str((self.root / "campaign.json").resolve()),
+            confirmation_dataset_sha256=facts["sha256"],
+            confirmation_observation=observation, confirmation_horizon_days=1)
+        clear = {"containment": 0.0, "containment_lower": 0.0,
+                 "containment_upper": 0.0, "resolved": True, "basis": "KEYS"}
+        bound = {"containment": 0.95, "containment_lower": 0.90,
+                 "containment_upper": 0.95, "resolved": False,
+                 "basis": "SIGNATURE_UPPER_BOUND"}
+        with mock.patch.object(PR, "overlap", side_effect=[clear, bound]):
+            with self.assertRaisesRegex(Exception, "ADAPTIVE_CONFIRMATION_OVERLAP"):
+                AD.compile(
+                    self.root / "programme", summary["campaign_id"], "EXP-A",
+                    child_id="REP-CONF", dimension="REPLICATION",
+                    change={"dataset": str(child_data),
+                            "folds": self._replication_folds(child_data)},
+                    justification="A bound-only overlap is not proven separation.",
+                    evidence={"independent_sample": True})
 
     def test_replication_refuses_without_new_folds(self):
         summary = self._run_reversed()
