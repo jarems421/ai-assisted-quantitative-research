@@ -113,7 +113,7 @@ class HandoffConsumerTests(unittest.TestCase):
 
     def test_the_consumer_never_changes_an_experiment(self):
         result = self.scout()
-        demo(self.root / "lab")
+        demo(self.root / "lab", incremental=True)
         lab = self.root / "lab"
         manifest = json.loads((lab / "selection" / "manifest.json").read_text(encoding="utf-8"))
         built = CONS.build(self.root / "scout" / "session.json", self.root / "campaign",
@@ -148,7 +148,7 @@ class FullLifecycleTests(unittest.TestCase):
         self.root = Path(self.temp.name)
 
     def test_scout_handoff_runs_a_real_campaign_and_feeds_jev_and_memory(self):
-        demo(self.root / "lab")
+        demo(self.root / "lab", incremental=True)
         lab = self.root / "lab"
         lab_specs = lab / "specs"
         dataset = json.loads((lab / "selection" / "manifest.json").read_text(encoding="utf-8"))
@@ -254,7 +254,7 @@ class FullLifecycleTests(unittest.TestCase):
         self.assertIsNone(result["memory"]["brief_sha256"])
 
     def test_a_second_campaign_from_the_same_handoff_is_refused(self):
-        demo(self.root / "lab")
+        demo(self.root / "lab", incremental=True)
         lab = self.root / "lab"
         dataset = json.loads((lab / "selection" / "manifest.json").read_text(encoding="utf-8"))
         session = O.objective(

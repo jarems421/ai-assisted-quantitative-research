@@ -15,17 +15,34 @@ class ConfirmationGeometryTests(unittest.TestCase):
 
     def test_usable_periods_fall_with_the_horizon(self):
         self.assertEqual(F.usable_ic_periods(250, 1), 78)
+        self.assertEqual(F.usable_ic_periods(250, 2), 39)
         self.assertEqual(F.usable_ic_periods(250, 5), 16)
         self.assertEqual(F.usable_ic_periods(250, 20), 4)
         self.assertEqual(F.usable_ic_periods(250, 40), 2)
+        self.assertEqual(F.minimum_panel_days(2), 201)
 
-    def test_the_250_day_panel_is_structurally_incapable_above_one_day(self):
+    def test_the_250_day_panel_is_capable_through_two_days_only(self):
         self.assertEqual(F.assess_confirmation(250, 1)["status"],
+                         "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED")
+        self.assertEqual(F.assess_confirmation(250, 2)["status"],
                          "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED")
         for horizon in (5, 20, 40):
             value = F.assess_confirmation(250, horizon)
             self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
             self.assertGreater(value["shortfall_periods"], 0)
+
+    def test_paired_ewc_is_mandatory_when_primary_inference_is_hac(self):
+        value = F.assess_confirmation(250, 5, inference="HAC")
+        self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
+        self.assertEqual(value["usable_ic_periods"], 78)
+        self.assertEqual(value["paired_usable_ic_periods"], 16)
+        self.assertIn("PAIRED_EWC_PERIODS", value["reason"])
+
+    def test_actual_test_days_can_make_a_geometrically_capable_design_incapable(self):
+        value = F.assess_confirmation(250, 1, test_days=40)
+        self.assertEqual(value["status"], "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED")
+        value = F.assess_confirmation(250, 1, test_days=35)
+        self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
 
     def test_a_longer_panel_can_supply_36_spaced_periods(self):
         for horizon in (1, 5):

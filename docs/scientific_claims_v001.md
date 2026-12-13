@@ -18,7 +18,10 @@ A result may move up one rung only with the evidence named on that rung.
 
 The Whetstone native label `INCREMENTAL_SKILL_SUPPORTED` follows two tests: the
 primary positive-IC test and the paired model-minus-baseline test. A primary
-pass alone is predictive information, not incremental skill. Temper's
+pass alone is predictive information, not incremental skill. The confirmation
+programme gate uses `p_joint = max(p_primary, p_paired)` for that joint claim;
+a missing paired test fails closed. This intersection-union rule is conservative
+and does not change the alpha-spending threshold. Temper's
 `POSITIVE_NET_PERFORMANCE_AFTER_COSTS` label is not admitted as economic
 viability while the PIT target starts one market period before the executable
 entry (`reports/phase_a_scientific_correctness/PHASE_A_REPORT.md`, section 4).
@@ -33,13 +36,34 @@ relabelled after a result.
 0.8 at the declared minimum detectable effect (MDE), at least 36 usable IC
 periods and a one-use confirmation panel. It produces one of:
 
-- `CONFIRMED` when the test passes and the estimate reaches the declared MDE.
+- `CONFIRMED` only when the lower bound of the dependence-aware 95% interval is
+  at or above the declared MDE (a historical caller with no interval retains
+  the point-estimate rule, and the basis is recorded).
+- `SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE` when the point estimate reaches
+  the MDE but its interval does not establish the magnitude.
 - `SUPPORTED_BELOW_DECLARED_EFFECT` when the test passes but the estimate is
   smaller than the MDE.
+- `EVIDENCE_AGAINST_DECLARED_MAGNITUDE` when the interval upper bound is below
+  the MDE.
+- `MAGNITUDE_UNCERTAIN` when the interval crosses the MDE.
 - `REJECTED` when the test fails.
 - `UNDERPOWERED` only when the design is inadequate. A small observed effect
-  is not an underpowered design.
-- `NOT_COMPUTED` when no usable estimate exists.
+  is not an underpowered design; prospective power is reported separately.
+- `NOT_COMPUTED` or `UNRESOLVED` when no usable estimate exists.
+
+`mde_assessment` labels are `CONFIDENCE_SUPPORTED_ABOVE_DECLARED_EFFECT`,
+`POINT_ESTIMATE_REACHES_DECLARED_EFFECT`, `EVIDENCE_AGAINST_DECLARED_EFFECT`,
+`MAGNITUDE_UNCERTAIN`, `POINT_ESTIMATE_BELOW_DECLARED_EFFECT` and `UNRESOLVED`.
+The declared MDE is a minimum detectable effect, not a minimum economically
+meaningful effect. The two must not be treated as the same quantity.
+
+The comparator for the paired test is currently selected by out-of-sample RMSE
+on the evaluation rows. Its p-value is therefore not adjusted for comparator
+selection and is not a calibrated incremental-skill p-value. A simple ranking
+baseline can carry predictive information even when the complex model adds no
+incremental value; the Whetstone result reports these as separate readings.
+Feature panels now declare `engine_version`; historical panels without it are
+reported as `LEGACY_SEMANTICS_NOT_REPLAYED`, not silently rebuilt.
 
 ## Errors and families
 

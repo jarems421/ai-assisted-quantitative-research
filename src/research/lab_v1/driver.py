@@ -305,14 +305,20 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
     metrics = (whetstone_result.get("analysis") or {}).get("metrics") or {}
     observed = metrics.get("mean_rank_ic")
     periods = metrics.get("ic_periods")
+    effect_ci, effect_ci_basis = CL.effect_ci(whetstone_result)
     status = CL.confirmation_status(grade, whetstone_ok and temper_ok,
-                                    observed, declared_mde, periods)
-    effect_reading = CL.mde_assessment(observed, declared_mde,
-                                       metrics.get("ic_ci_95")) if declared_mde else None
-    raw_p = CL.p_value(whetstone_result)
+                                    observed, declared_mde, periods, effect_ci)
+    effect_reading = CL.mde_assessment(observed, declared_mde, effect_ci,
+                                       power=rules.get("power")) if declared_mde else None
+    primary_p = CL.p_value(whetstone_result)
+    paired_p = CL.paired_p_value(whetstone_result)
+    raw_p = CL.joint_p_value(whetstone_result)
     control = rules.get("error_control") or {}
     index, _ = _prior_attempts(manifest)
     error_control = CL.sequential_control(raw_p, index, control.get("q", CL.DEFAULT_Q))
+    joint_test = {"p_predictive": primary_p, "p_incremental": paired_p,
+                  "p_joint": raw_p, "combination": "INTERSECTION_UNION_MAX",
+                  "fail_closed_on_missing": True}
     if status in CL.SUCCESS_STATUSES and error_control["programme_gate"] != "PASS":
         status = "REJECTED"
     deflation = (temper_result.get("analysis", {}).get("metrics", {})
@@ -334,11 +340,11 @@ def _confirmation(manifest, candidate, experiment, record, ledger, out, manifest
         "selection_accounting_sha256": selection["record_sha256"],
         "dsr": deflation.get("dsr"), "gate": 0.95,
         "mde": declared_mde if declared_mde is not None else _inference_mde(whetstone_result),
-        "mde_interpretation": effect_reading,
+        "mde_interpretation": effect_reading, "effect_ci_basis": effect_ci_basis,
         "target_alignment": ("ALIGNED" if metrics.get("target_basis")
                              == "EXECUTABLE_NEXT_SESSION_CLOSE"
                              else "PREDICTIVE_TARGET_NOT_EXECUTABLE_RETURN"),
-        "error_control": error_control,
+        "error_control": error_control, "joint_test": joint_test,
         "one_use": True,
         "temper_deflation_basis": deflation.get("deflation_basis"),
         "candidate_configuration_id": candidate["configuration_id"], "status": status,
@@ -397,6 +403,11 @@ def run(manifest_path, out, owner, confirm):
     manifest_path, out = Path(manifest_path), Path(out)
     manifest = C._validate(read_json(manifest_path), manifest_path.parent)
     manifest["_base"] = str(manifest_path.parent)
+    # Execution repeats the preflight refusal. A caller cannot bypass it by
+    # supplying the plan hash of a structurally refused plan.
+    design = C._design_feasibility(manifest, manifest_path.parent)
+    blocked = C._design_refusal(manifest, design)
+    need(not blocked, "DESIGN_INFEASIBLE:" + ",".join(blocked))
     # The whole plan is priced before the first runner call. An insufficient
     # budget is refused here, never discovered halfway through a campaign.
     reservation, budget = C._require_budget(manifest)

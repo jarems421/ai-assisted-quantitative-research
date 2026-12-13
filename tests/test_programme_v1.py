@@ -32,7 +32,7 @@ class ProgrammeTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.demo = Path(cls.tmp.name) / "demo"
-        demo(cls.demo, experiments=3)
+        demo(cls.demo, experiments=3, incremental=True)
 
     @classmethod
     def tearDownClass(cls):

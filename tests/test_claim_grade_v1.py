@@ -101,13 +101,41 @@ class EffectTests(unittest.TestCase):
 
     def test_mde_assessment_separates_effect_size_from_design_power(self):
         below = CL.mde_assessment(0.01, 0.03, [0.001, 0.02])
-        self.assertEqual(below["status"], "BELOW_DECLARED_EFFECT_WITH_PRECISION")
+        self.assertEqual(below["status"], "EVIDENCE_AGAINST_DECLARED_EFFECT")
         against = CL.mde_assessment(0.001, 0.03, [-0.02, 0.01])
         self.assertEqual(against["status"], "EVIDENCE_AGAINST_DECLARED_EFFECT")
         above = CL.mde_assessment(0.04, 0.03, [0.01, 0.07])
-        self.assertEqual(above["status"], "REACHES_DECLARED_EFFECT")
+        self.assertEqual(above["status"], "POINT_ESTIMATE_REACHES_DECLARED_EFFECT")
+        supported = CL.mde_assessment(0.04, 0.03, [0.035, 0.07])
+        self.assertEqual(supported["status"], "CONFIDENCE_SUPPORTED_ABOVE_DECLARED_EFFECT")
         imprecise = CL.mde_assessment(0.01, 0.03, [-0.02, 0.04])
-        self.assertEqual(imprecise["status"], "BELOW_DECLARED_EFFECT_INCONCLUSIVE")
+        self.assertEqual(imprecise["status"], "MAGNITUDE_UNCERTAIN")
+        underpowered = CL.mde_assessment(0.04, 0.03, [0.01, 0.07], power=0.7)
+        self.assertEqual(underpowered["power_status"], "UNDERPOWERED_DESIGN")
+        self.assertEqual(underpowered["effect_threshold_kind"],
+                         "DECLARED_MINIMUM_DETECTABLE_EFFECT")
+
+    def test_confidence_interval_controls_the_confirmatory_magnitude_claim(self):
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.031, 0.03, 60,
+                                               [0.006, 0.056]),
+                         "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE")
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.031, 0.03, 60,
+                                               [0.035, 0.056]), "CONFIRMED")
+        self.assertEqual(CL.confirmation_status("CONFIRMATORY", True, 0.031, 0.03, 60,
+                                               [0.001, 0.02]),
+                         "EVIDENCE_AGAINST_DECLARED_MAGNITUDE")
+
+    def test_joint_p_value_requires_both_components(self):
+        result = {"analysis": {"metrics": {
+            "ic_inference": "EWC", "ic_p_value_ewc": 0.000001,
+            "paired_ic_difference_p": 0.049,
+            "paired_ic_difference_resolution": "RESOLVED"}}}
+        self.assertAlmostEqual(CL.joint_p_value(result), 0.049)
+        self.assertAlmostEqual(CL.p_value(result), 0.000001)
+        self.assertAlmostEqual(CL.paired_p_value(result), 0.049)
+        result["analysis"]["metrics"]["paired_ic_difference_resolution"] = \
+            "UNRESOLVED_INSUFFICIENT_PERIODS"
+        self.assertIsNone(CL.joint_p_value(result))
 
     def test_power_uses_the_programme_threshold(self):
         self.assertAlmostEqual(CL.programme_threshold(0.10, 5), 0.10 / 30, places=12)

@@ -37,7 +37,7 @@ class VerifiedSourceTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.tmp.name)
-        demo(cls.root / "demo")
+        demo(cls.root / "demo", incremental=True)
         cls.run_root = cls.root / "demo" / "run"
 
     @classmethod

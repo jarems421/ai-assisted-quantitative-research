@@ -622,18 +622,58 @@ def _design_feasibility(manifest, base):
             horizon = spec["validation"].get("target_horizon_periods",
                                               spec["validation"].get("target_horizon_days", 1))
             method = (spec["metrics"].get("ic_inference") or {}).get("method", "IID")
-            row = F.assess_confirmation(len(dates), int(horizon), inference=method)
+            actual = _declared_test_days(spec, dates, int(horizon))
+            row = F.assess_confirmation(len(dates), int(horizon), inference=method,
+                                        test_days=actual)
             row["experiment_id"] = experiment["id"]
+            row["actual_test_days"] = actual
             rows.append(row)
             if row["status"] == "STRUCTURALLY_INCAPABLE":
                 incapable.append({"experiment_id": experiment["id"],
                                   "horizon": horizon, "usable_periods":
                                   row["usable_ic_periods"],
+                                  "paired_usable_periods":
+                                  row["paired_usable_ic_periods"],
+                                  "reason": row["reason"],
                                   "minimum_panel_days": row["minimum_panel_days"]})
     return {"confirmation": ({"panel_days": len(dates) if rows else None,
                               "experiments": rows, "incapable": incapable}
                              if confirmation.get("enabled") else None),
             "pbo": pbo, "authorises": []}
+
+
+def _declared_test_days(spec, dates, horizon):
+    """Count mature test dates declared by the folds, not just the geometry.
+
+    A fold loses its last ``horizon - 1`` decision dates to target maturity.
+    Embargo dates are removed again. Overlapping folds are counted once. The
+    result is still optimistic about cross-sectional baseline availability and
+    field-level missingness; those require a rendered panel.
+    """
+    folds = ((spec.get("validation") or {}).get("folds") or [])
+    if not folds:
+        return None
+    embargo = int((spec.get("validation") or {}).get("embargo_periods") or 0)
+    keep = set()
+    for fold in folds:
+        start, end = fold.get("test_start"), fold.get("test_end")
+        if not start or not end:
+            continue
+        window = sorted(day for day in dates if start <= day <= end)
+        mature = max(0, len(window) - int(horizon) + 1 - embargo)
+        keep.update(window[:mature])
+    return len(keep)
+
+
+def _design_refusal(manifest, design):
+    """The one execution and preflight refusal rule."""
+    reasons = []
+    if manifest["fixture"] != "SYNTHETIC" and (design.get("confirmation") or {}).get("incapable"):
+        reasons.append("CONFIRMATION_STRUCTURALLY_INCAPABLE")
+    if (_requires_full_pbo_family(manifest)
+            and not design["pbo"]["all_families_structurally_capable"]):
+        reasons.append("PBO_GROUP_UNDERFILLED")
+    return reasons
 
 
 def check(manifest_path):
@@ -644,15 +684,9 @@ def check(manifest_path):
     reservation, verdict = budget_reservation(manifest)
     design = _design_feasibility(manifest, manifest_path.parent)
     status = "READY" if verdict["status"] == "FEASIBLE" else "REFUSED"
-    reasons = []
-    confirmation = design.get("confirmation") or {}
-    if (manifest["fixture"] != "SYNTHETIC" and confirmation.get("incapable")):
+    reasons = _design_refusal(manifest, design)
+    if reasons:
         status = "REFUSED"
-        reasons.append("CONFIRMATION_STRUCTURALLY_INCAPABLE")
-    if (manifest["fixture"] != "SYNTHETIC"
-            and not design["pbo"]["all_families_structurally_capable"]):
-        status = "REFUSED"
-        reasons.append("PBO_GROUP_UNDERFILLED")
     return {"status": status, "reason": reasons or None,
             "campaign_id": manifest["campaign_id"],
             "plan_sha256": digest(value), "dataset_sha256": value["dataset"]["sha256"],
@@ -1650,13 +1684,20 @@ def status(out):
                     grade, passed, metrics.get("mean_rank_ic"), declared_mde,
                     metrics.get("ic_periods"))
             else:
+                effect_ci, _ = CL.effect_ci(whetstone)
                 expected = CL.confirmation_status(
                     grade, passed, metrics.get("mean_rank_ic"), declared_mde,
-                    metrics.get("ic_periods"))
+                    metrics.get("ic_periods"), effect_ci)
             if plan["rules"].get("gate_version") in {"LAB_GATES_V004", "LAB_GATES_V005"}:
                 control = confirmation["error_control"]
                 q = ((plan["rules"].get("claim") or {}).get("error_control") or {}).get("q", CL.DEFAULT_Q)
-                need(control == CL.sequential_control(CL.p_value(whetstone), plan["rules"]["attempt_index"], q),
+                # V004 was recorded with the primary p-value. V005 consumes the
+                # joint predictive-plus-incremental p-value; a missing paired
+                # component fails closed exactly as it did at recording time.
+                p_value = (CL.p_value(whetstone)
+                           if plan["rules"].get("gate_version") == "LAB_GATES_V004"
+                           else CL.joint_p_value(whetstone))
+                need(control == CL.sequential_control(p_value, plan["rules"]["attempt_index"], q),
                      "CONFIRMATION_CONTROL_CHANGED")
                 if expected in CL.SUCCESS_STATUSES and control["programme_gate"] != "PASS":
                     expected = "REJECTED"

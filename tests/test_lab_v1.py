@@ -491,6 +491,25 @@ class CampaignTests(unittest.TestCase):
                 records = M.load(out / "run")
                 self.assertTrue(any(row["classification"] == label for row in records))
 
+    def test_a_refused_plan_cannot_execute_with_its_plan_hash(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "demo"
+            planned = demo(out, execute=False)
+            with mock.patch.object(C, "_design_refusal",
+                                   return_value=["CONFIRMATION_STRUCTURALLY_INCAPABLE"]):
+                with self.assertRaisesRegex(LabError, "DESIGN_INFEASIBLE"):
+                    C.run(out / "campaign.json", out / "run", "TEST", planned["plan"])
+
+    def test_design_refusal_covers_confirmation_and_pbo(self):
+        manifest = {"fixture": "RETROSPECTIVE", "resume": None, "adaptive": None}
+        design = {"confirmation": {"incapable": [{"experiment_id": "A"}]},
+                  "pbo": {"all_families_structurally_capable": False}}
+        self.assertEqual(C._design_refusal(manifest, design),
+                         ["CONFIRMATION_STRUCTURALLY_INCAPABLE", "PBO_GROUP_UNDERFILLED"])
+        design["pbo"]["all_families_structurally_capable"] = True
+        self.assertEqual(C._design_refusal({**manifest, "resume": {"run_id": "R"}}, design),
+                         ["CONFIRMATION_STRUCTURALLY_INCAPABLE"])
+
     def test_demo_end_to_end_stops_without_incremental_skill(self):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "demo"

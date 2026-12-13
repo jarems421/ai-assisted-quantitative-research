@@ -3,7 +3,7 @@
 Status: **PROPOSED, NOT FROZEN.** This is the Phase B design for independent
 scientific review. No calibration run is authorised by this document.
 
-Baseline: `main` at `b6b05ed`. Phase A evidence:
+Baseline: `main` at `f07d142`, plus the bounded Phase A corrective pass. Phase A evidence:
 `reports/phase_a_scientific_correctness/PHASE_A_REPORT.md`.
 
 ## Aims (ADEMP)
@@ -87,31 +87,51 @@ tolerances, not proofs of exact control.
 
 | Capability | Proposed requirement |
 |---|---|
-| Temporal integrity | Zero known material violations in deterministic, adversarial and property tests |
-| Vintage selection | Exact declared period, vintage, availability and provenance in every reference case |
-| Accounting | Agreement with an independent reference within declared tolerances |
-| Test size at 5% | One-sided 95% upper bound below 6% in each mandatory world |
-| Programme tail | Simulated rejection rate within the declared bound at the actual threshold, or the domain is restricted |
-| Interval coverage | At least 92% for a nominal 95% interval in mandatory worlds |
-| Strong positive control | At least 80% detection, with a lower confidence bound above 70% |
-| Realistic signals | Power and MDE reported for every supported domain |
-| Failure diagnosis | Invalid, unresolved, unsupported and operational outcomes are separated |
-| Reproducibility | Frozen inputs reproduce byte for byte, with every difference explained |
+| Temporal integrity | Zero known material violations in deterministic, adversarial, property and independently constructed execution-clock tests |
+| Vintage selection | Exact declared period, vintage, availability and provenance in every reference case, including a stale first release whose fresh revision must not become the first release |
+| Accounting | Agreement with an independent reference within tolerances frozen before evaluation |
+| Test size at 5% | One-sided 95% upper bound below 6% in each mandatory world, with Monte Carlo uncertainty reported |
+| Programme tail | Simulated rejection rate within the declared bound at the exact supported thresholds; distinguish empirical evidence from a mathematical guarantee |
+| Interval coverage | At least 92% for a nominal 95% interval in mandatory worlds, with uncertainty bounds; report exploratory and confirmatory coverage separately |
+| Strong positive control | At least 80% detection, with a lower confidence bound above 70%, for a planted economically viable effect defined before the run |
+| Realistic signals | Report power and MDE for a prespecified minimum useful operating domain. Investigation completion is not scientific readiness |
+| Failure diagnosis | Invalid, unresolved, unsupported and operational outcomes are separated in a labelled truth table; report misclassification |
+| Reproducibility | Frozen inputs reproduce canonical scientific bytes; timestamps and environment bindings are listed separately |
 
 Both error control and power are required. A gate that rejects everything has
-perfect size and no value.
+perfect size and no value. A system with negligible power for every
+economically plausible signal can complete the investigation, but it is not
+scientifically ready for that operating domain. The minimum useful operating
+domain must state the smallest effect that would matter economically, given the
+strategy, costs and resource envelope, and whether the system can detect it.
 
-## Computational ceilings (proposal)
+## Computational ceilings and staged allocation (proposal)
 
-| Work | Ceiling |
-|---|---|
-| Isolated gate simulations | 250,000 replications |
-| Reduced pipeline campaigns | 2,000 |
-| Full instrumented campaigns | 200 |
-| Wall clock | 72 hours on 8 declared workers |
+| Stage | Isolated simulations | Reduced campaigns | Full campaigns |
+|---|---:|---:|---:|
+| Initial screening | 40,000 | 300 | 10 |
+| Targeted interactions | 85,000 | 700 | 40 |
+| Independent validation | 75,000 | 600 | 70 |
+| Held-back challenge | 50,000 | 400 | 80 |
+| Total ceiling | 250,000 | 2,000 | 200 |
 
-A ceiling can change only by a written decision before the affected run. Report
-actual use and unexplained variance.
+Wall clock ceiling: 72 hours on 8 declared workers. These are maximums, not
+mandatory sample sizes; final allocation follows precision calculations for the
+specific endpoints. A ceiling can change only by a written decision before the
+affected run. Report actual use and unexplained variance.
+
+Even 200 independent null full campaigns with zero false promotions leave a
+two-sided 95% upper bound near 1.83%. Full campaigns establish integration
+correctness, representative behaviour, attrition, reproducibility and
+consistency with reduced simulations. Precision for scenario-specific rates
+must come mainly from isolated or reduced simulations, after fidelity checks.
+
+## Reference controls
+
+The calibration harness must keep these separate: genuine statistical null;
+predictive signal with no complex-model advantage; genuine incremental
+predictor; economically viable incremental predictor; statistically predictable
+but economically unprofitable predictor; invalid or contaminated measurement.
 
 ## Progression and stop rules
 

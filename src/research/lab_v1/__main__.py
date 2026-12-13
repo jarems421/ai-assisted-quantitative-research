@@ -79,10 +79,11 @@ def _demo_experiments(count):
 
 def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1",
          execute=True, *, seed=20261209, signal_scale=1.0, entities=40, sparse=False,
-         incremental=False):
+         incremental=False, cost_scale=1.0):
     """One synthetic campaign to its first scientific refusal or confirmation."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
+    need(type(cost_scale) in (int, float) and cost_scale > 0, "DEMO_COST_SCALE")
     need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
     need(policy in {"FIXED", "ADAPTIVE_UCB1"}, "DEMO_POLICY")
     if max_stage_runs is None:
@@ -235,7 +236,9 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
                 "sample": {"start": None, "end": None, "min_entities": 10, "min_dates": 20},
                 "portfolio": {"side": "LONG_SHORT", "quantile": 0.2, "gross": 1.0, "rebalance_days": 1,
                               "weighting": "EQUAL", "volatility_lookback": None, "hold_mode": "DRIFT"},
-                "costs": {"commission_bps": 0.5, "slippage_bps": 0.5, "short_borrow_bps_per_year": 50.0},
+                "costs": {"commission_bps": 0.5 * cost_scale,
+                          "slippage_bps": 0.5 * cost_scale,
+                          "short_borrow_bps_per_year": 50.0 * cost_scale},
                 "evaluation": {"annualization": 252, "risk_free_rate": 0.0, "trials": 1},
                 "point_in_time": {"mode": "RETROSPECTIVE", "available_at": None},
                 "notes": base_notes}

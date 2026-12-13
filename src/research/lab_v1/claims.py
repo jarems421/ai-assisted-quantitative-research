@@ -31,6 +31,8 @@ from . import LabError, need
 
 GRADES = ("EXPLORATORY", "CONFIRMATORY")
 STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED", "SUPPORTED_BELOW_DECLARED_EFFECT",
+            "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
+            "EVIDENCE_AGAINST_DECLARED_MAGNITUDE", "MAGNITUDE_UNCERTAIN",
             "REJECTED", "UNDERPOWERED", "NOT_COMPUTED")
 SUCCESS_STATUSES = ("CONFIRMED", "EXPLORATORY_CONFIRMED")
 PACKET_SCHEMAS = ("LEVEL_A_READINESS_V001", "LEVEL_A_STUDY_PACKET_V001")
@@ -202,13 +204,14 @@ def plan_block(rules):
     return block
 
 
-def confirmation_status(grade, stage_pass, observed, mde_value, periods):
+def confirmation_status(grade, stage_pass, observed, mde_value, periods, ci=None):
     """The one status a confirmation may carry under the declared grade.
 
     A small observed effect never becomes ``UNDERPOWERED``. The design facts
     decide power; the observed estimate decides only whether the confirmed
-    claim reaches the declared effect. A passing test below that effect is
-    ``SUPPORTED_BELOW_DECLARED_EFFECT``: it supports a positive effect, not the
+    claim reaches the declared effect. When a dependence-aware interval is
+    supplied, only a lower bound at or above the threshold earns ``CONFIRMED``.
+    A point estimate alone is explicitly not confidence support for the
     declared magnitude.
     """
     need(grade in GRADES, "CLAIM_GRADE")
@@ -222,6 +225,21 @@ def confirmation_status(grade, stage_pass, observed, mde_value, periods):
          "CLAIM_GRADE_UNSUPPORTED:PERIODS")
     if observed is None or not isinstance(observed, (int, float)) or not math.isfinite(observed):
         return "NOT_COMPUTED"
+    reading = mde_assessment(observed, mde_value, ci)
+    if reading["ci_95"] is None:
+        # Historical callers without an interval retain the point-estimate
+        # rule; a new campaign passes a dependence-aware interval.
+        if abs(float(observed)) < float(mde_value):
+            return "SUPPORTED_BELOW_DECLARED_EFFECT"
+        return "CONFIRMED"
+    if reading["status"] == "CONFIDENCE_SUPPORTED_ABOVE_DECLARED_EFFECT":
+        return "CONFIRMED"
+    if reading["status"] == "EVIDENCE_AGAINST_DECLARED_EFFECT":
+        return "EVIDENCE_AGAINST_DECLARED_MAGNITUDE"
+    if reading["status"] == "POINT_ESTIMATE_REACHES_DECLARED_EFFECT":
+        return "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE"
+    if reading["status"] == "MAGNITUDE_UNCERTAIN":
+        return "MAGNITUDE_UNCERTAIN"
     if abs(float(observed)) < float(mde_value):
         return "SUPPORTED_BELOW_DECLARED_EFFECT"
     return "CONFIRMED"
@@ -251,31 +269,56 @@ def confirmation_status_v004(grade, stage_pass, observed, mde_value, periods):
     return "CONFIRMED" if abs(float(observed)) >= float(mde_value) else "UNDERPOWERED"
 
 
-def mde_assessment(observed, mde_value, ci=None):
-    """Describe the effect evidence without calling a small estimate underpowered."""
+def mde_assessment(observed, mde_value, ci=None, *, power=None,
+                   minimum_power=MIN_POWER):
+    """Separate prospective power, point estimate and interval evidence.
+
+    ``mde_value`` is the declared minimum detectable effect, not a minimum
+    economically meaningful effect. A point estimate above it is not evidence
+    that the underlying effect exceeds it. Only a lower confidence bound above
+    the threshold supports that magnitude; an upper bound below it is evidence
+    against that magnitude. Prospective power is reported separately and never
+    inferred from the observed effect.
+    """
     need(type(mde_value) in (int, float) and math.isfinite(float(mde_value))
          and float(mde_value) > 0, "CLAIM_MDE")
+    design_power = None
+    power_status = "POWER_NOT_COMPUTED"
+    if power is not None:
+        need(type(power) in (int, float) and math.isfinite(float(power))
+             and 0 <= float(power) <= 1, "CLAIM_POWER")
+        design_power = float(power)
+        power_status = ("UNDERPOWERED_DESIGN" if design_power < float(minimum_power)
+                        else "PROSPECTIVELY_POWERED")
     if observed is None or type(observed) not in (int, float) or not math.isfinite(float(observed)):
-        return {"status": "NOT_COMPUTED", "observed": None, "mde": float(mde_value),
-                "ci_95": ci, "authorises": []}
+        return {"status": "UNRESOLVED", "observed": None, "mde": float(mde_value),
+                "ci_95": ci, "design_power": design_power,
+                "power_status": power_status,
+                "effect_threshold_kind": "DECLARED_MINIMUM_DETECTABLE_EFFECT",
+                "authorises": []}
     estimate, mde = float(observed), float(mde_value)
     low = high = None
     if isinstance(ci, (list, tuple)) and len(ci) == 2 \
             and all(type(x) in (int, float) and math.isfinite(float(x)) for x in ci):
         low, high = sorted((float(ci[0]), float(ci[1])))
-    if abs(estimate) >= mde:
-        status = "REACHES_DECLARED_EFFECT"
-    elif high is not None and high < mde and low is not None and low < 0:
+    if low is not None and low >= mde:
+        status = "CONFIDENCE_SUPPORTED_ABOVE_DECLARED_EFFECT"
+    elif high is not None and high < mde:
         status = "EVIDENCE_AGAINST_DECLARED_EFFECT"
-    elif high is not None and high < mde and low is not None:
-        status = "BELOW_DECLARED_EFFECT_WITH_PRECISION"
-    elif low is not None and low >= mde:
-        status = "REACHES_DECLARED_EFFECT"
+    elif abs(estimate) >= mde:
+        status = "POINT_ESTIMATE_REACHES_DECLARED_EFFECT"
+    elif high is not None or low is not None:
+        status = "MAGNITUDE_UNCERTAIN"
+    elif abs(estimate) < mde:
+        status = "POINT_ESTIMATE_BELOW_DECLARED_EFFECT"
     else:
-        status = "BELOW_DECLARED_EFFECT_INCONCLUSIVE"
+        status = "UNRESOLVED"
     return {"status": status, "observed": estimate, "mde": mde,
             "ci_95": [low, high] if low is not None else None,
-            "signed_estimate": estimate >= 0, "authorises": []}
+            "signed_estimate": estimate >= 0, "design_power": design_power,
+            "power_status": power_status,
+            "effect_threshold_kind": "DECLARED_MINIMUM_DETECTABLE_EFFECT",
+            "authorises": []}
 
 
 def programme_threshold(q, index):
@@ -384,6 +427,49 @@ def p_value(result):
     return None
 
 
+def paired_p_value(result):
+    """Read the paired incremental-skill p-value, fail closed if unresolved."""
+    metrics = ((result or {}).get("analysis") or {}).get("metrics") or {}
+    resolution = metrics.get("paired_ic_difference_resolution")
+    if isinstance(resolution, str) and resolution.startswith("UNRESOLVED"):
+        return None
+    value = metrics.get("paired_ic_difference_p")
+    if type(value) in (int, float) and math.isfinite(float(value)) \
+            and 0 <= float(value) <= 1:
+        return float(value)
+    return None
+
+
+def joint_p_value(result):
+    """Intersection-union p-value for predictive and incremental skill.
+
+    The confirmation claim succeeds only when both one-sided tests succeed.
+    ``max(p_primary, p_paired)`` is valid for that intersection when both
+    components are valid and test the same direction. A missing component
+    fails closed. The programme alpha-spending threshold is unchanged.
+    """
+    primary = p_value(result)
+    paired = paired_p_value(result)
+    if primary is None or paired is None:
+        return None
+    return max(primary, paired)
+
+
+def effect_ci(result):
+    """Return the interval compatible with the declared inference method."""
+    metrics = ((result or {}).get("analysis") or {}).get("metrics") or {}
+    method = metrics.get("ic_inference")
+    if method == "EWC" and isinstance(metrics.get("ic_ci_95_ewc"), (list, tuple)):
+        return list(metrics["ic_ci_95_ewc"]), "EWC_T_INTERVAL"
+    if method == "BLOCK_BOOTSTRAP" and isinstance(metrics.get("ic_ci_95_block"), (list, tuple)):
+        return list(metrics["ic_ci_95_block"]), "BLOCK_BOOTSTRAP"
+    if method == "HAC" and isinstance(metrics.get("ic_ci_95_hac"), (list, tuple)):
+        return list(metrics["ic_ci_95_hac"]), "HAC_T_INTERVAL"
+    if isinstance(metrics.get("ic_ci_95"), (list, tuple)):
+        return list(metrics["ic_ci_95"]), "IID_BOOTSTRAP_FALLBACK"
+    return None, "NOT_COMPUTED"
+
+
 def observed_effect(result):
     metrics = ((result or {}).get("analysis") or {}).get("metrics") or {}
     for key in ("mean_rank_ic", "rank_ic"):
@@ -403,5 +489,5 @@ __all__ = ["GRADES", "STATUSES", "SUCCESS_STATUSES", "MIN_POWER", "MIN_PERIODS",
            "mde", "power", "declaration", "plan_block", "bind_packet",
            "confirmation_status", "confirmation_status_v004", "mde_assessment",
            "programme_threshold", "power_at_programme_threshold", "check_status",
-           "bh_adjust", "programme_control", "p_value", "observed_effect",
-           "ic_periods"]
+           "bh_adjust", "programme_control", "p_value", "paired_p_value",
+           "joint_p_value", "effect_ci", "observed_effect", "ic_periods"]

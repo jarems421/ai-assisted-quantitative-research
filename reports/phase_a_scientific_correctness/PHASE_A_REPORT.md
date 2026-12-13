@@ -7,6 +7,14 @@ All synthetic fixtures are temporary.
 This report is the Phase A exit checkpoint. It asks for independent review
 before Phase B spends calibration compute.
 
+A bounded corrective pass followed the independent checkpoint. It fixed the
+stale-first-release defect, made confirmation feasibility mandatory at
+execution, made the paired EWC test part of every feasibility calculation,
+reported the uncalibrated comparator explicitly, added the joint programme
+p-value, separated effect and design labels, versioned the feature engine, and
+split the calibration harness controls. Sections below record the corrected
+state, not the pre-review state.
+
 ## 1. What was inspected
 
 - `src/research/lab_v1/features.py`, `pit.py`, `handoff.py`, `dataset.py`,
@@ -44,11 +52,15 @@ A source that declares an `observation_column` is selected period-first:
 
 1. Keep rows published at or before the decision cutoff and observed at or
    before the decision date.
-2. Apply the declared age limit to the economic observation in observation
-   mode, or to the publication in publication mode.
-3. Select the latest eligible economic period.
-4. For `FIRST_AS_OF`, take the earliest retained publication of that period.
-   For `LATEST_AS_OF`, take the latest publication of that period.
+2. For each economic period, establish its declared vintage first: the earliest
+   retained publication for `FIRST_AS_OF`, or the latest publication for
+   `LATEST_AS_OF`. This step is independent of publication age.
+3. Apply the declared age limit to the selected vintage: the economic
+   observation in observation mode, or the publication in publication mode.
+   For `FIRST_AS_OF`, the selected vintage is the first publication. If it is
+   stale, the period is stale; a later revision never becomes the first release.
+4. Select the latest eligible economic period from the periods that pass steps
+   2 and 3.
 5. Keep the selected publication in `feature__at` and the selected period in
    `feature__period`.
 
@@ -56,8 +68,10 @@ A late revision of January cannot displace February. Before February's first
 release, January remains the latest eligible period.
 
 `FIRST_AS_OF` is refused at spec validation unless the source declares both a
-period column and `history_complete_from`. Before that date, a first-release
-request is missing, not filled with a retained record. The label is
+period column and `history_complete_from`. A first publication before that
+date is missing, not filled with a retained record. A period that ends before
+the declared history date can still have a valid first publication after it.
+The label is
 `EARLIEST_RETAINED_PUBLICATION_WITH_DECLARED_COMPLETE_HISTORY`; the builder does
 not certify that the retained record is the genuine first release. A missing
 original value with only a later revision is indistinguishable from a genuine
@@ -74,9 +88,11 @@ periods. Those designs are refused or out of domain, not inferred.
 | Case | Expected | Result |
 |---|---|---|
 | January 100/105, February 110/115; decision 25 March | `FIRST_AS_OF` 110, `LATEST_AS_OF` 115 | Pass |
+| February 110 on 10 March, 115 on 20 March; decision 25 March, 10-day publication age | `FIRST_AS_OF` missing; `LATEST_AS_OF` 115 | Pass |
 | Late January revision on 22 March | February 110, not January 108 | Pass |
 | Decision 5 March, before February's first release | January 100 | Pass |
-| First release before declared complete history | Missing | Pass |
+| First publication before declared complete history | Missing | Pass |
+| Period before history, first publication after history | Valid first release | Pass |
 | Conflicting vintages at one timestamp | Refused | Pass |
 | Delayed publication after the decision | Missing | Pass |
 | Field missing, other fields present | Field-level gap only | Pass |
@@ -88,10 +104,13 @@ and observation modes, quarterly periods and ALFRED-style multiple vintages.
 Tests: `tests/test_features_population_v1.py`. The old test that locked in the
 stale `FIRST_AS_OF` value was replaced.
 
-The builder version is now 002. A feature panel built before this pass with
-observation mode or `FIRST_AS_OF` does not re-derive byte for byte under the
-new rule; `verify` refuses it instead of silently reinterpreting it. Rebuild
-such a panel under the new spec rather than editing the old bytes.
+The builder version is now 002 and every new manifest declares
+`engine_version: 002` and `engine_contract:
+PERIOD_FIRST_VINTAGE_AND_COMPLETE_HISTORY_V002`. A historical manifest without
+those fields returns `LEGACY_SEMANTICS_NOT_REPLAYED` after its stored panel hash
+is checked. It is not re-rendered under the new rule. This is an explicit
+legacy-compatibility limit, not a silent scientific contract change. Rebuild a
+legacy panel under the new spec rather than editing its bytes.
 
 ## 4. A2: target and execution alignment
 
@@ -139,29 +158,38 @@ end. For a complete 250-day panel this gives 78 test dates.
 
 EWC uses one date per horizon. The exact usable counts are:
 
-| Horizon | Test dates | Usable EWC periods | 36-period floor | Minimum panel days |
-|---:|---:|---:|---|---:|
-| 1 | 78 | 78 | Pass | 74 |
-| 5 | 78 | 16 | Fail | 901 |
-| 20 | 78 | 4 | Fail | 4,401 |
-| 40 | 78 | 2 | Fail | 9,067 |
+| Horizon | Test dates | Usable EWC periods | 36-period primary floor | 24-period paired floor | Minimum panel days |
+|---:|---:|---:|---|---|---:|
+| 1 | 78 | 78 | Pass | Pass | 74 |
+| 2 | 78 | 39 | Pass | Pass | 201 |
+| 5 | 78 | 16 | Fail | Fail | 901 |
+| 20 | 78 | 4 | Fail | Fail | 4,401 |
+| 40 | 78 | 2 | Fail | Fail | 9,067 |
+
+The mandatory paired test is EWC even when the primary inference is HAC or a
+block bootstrap. A five-day HAC design on 250 test dates can have 78 primary
+periods but only 16 paired periods, so it is refused. Feasibility now reports
+both counts and the binding test. The fold-aware count also removes target
+maturity and embargo dates declared in the spec; overlapping folds are counted
+once. Shared cross-sectional baseline dates and field-level missingness remain
+an explicit optimistic assumption until a rendered panel is available.
 
 The minimum panel column assumes every date is available, every fold meets its
 training and test row minimum, and no target maturity or missingness loss
 occurs. Real panels need more. The preflight is a complete-panel upper bound:
 missing dates, `min_train_rows`, `min_test_rows` and purge can only reduce the
-actual folds, so a READY result does not guarantee that execution will find two
-folds. It refuses only structural incapacity. Prospective power is unresolved
-unless an effect and dispersion are declared; the preflight does not guess
-them, and it cannot use the programme alpha before an attempt index exists. `tools/feasibility_check.py` prints the exact
-geometry. `campaign.check` computes it from the declared confirmation panel and
-refuses a non-synthetic plan with a structurally incapable experiment.
+actual folds. Execution now calls the same feasibility and refusal rule before
+the first runner; a refused plan hash cannot execute. Prospective power is
+unresolved unless an effect and dispersion are declared. `tools/feasibility_check.py`
+prints the exact geometry.
 
 ### Consequence for the pilot
 
-The documented 250-day pilot can support a 1-day horizon. It cannot support 5,
-20 or 40-day horizons, regardless of signal strength. This is a design fact, not
-a result.
+The documented 250-day pilot can support 1-day and, with little margin, 2-day
+horizons. It cannot support 5, 20 or 40-day horizons, regardless of signal
+strength. This is a design fact, not a result. The 2-day design leaves 39 usable
+periods against a 36-period floor; any missingness or unusable fold removes the
+margin.
 
 ## 6. A4: PBO comparison-family survival
 
@@ -217,9 +245,13 @@ predictive information, incremental predictive skill, economic viability,
 investment value and programme success. Each has its own estimand, null, unit,
 gate and non-claims.
 
-The current programme budget consumes a Whetstone predictive p-value. It does
-not control an economic-viability or investment-value family. A predictive
-p-value cannot certify incremental skill, net return or abnormal return.
+The confirmation claim requires both predictive information and incremental
+skill. The programme budget now consumes the intersection-union p-value
+`p_joint = max(p_primary, p_paired)` over registered attempts. A missing paired
+component fails closed. This is conservative for the joint claim and preserves
+the existing alpha-spending threshold; it does not control an economic-viability
+or investment-value family. A predictive p-value cannot certify net return or
+abnormal return.
 
 ## 9. A7: MDE and power semantics
 
@@ -227,15 +259,32 @@ p-value cannot certify incremental skill, net return or abnormal return.
 
 - `mde` and `power`: prospective design quantities, with the actual alpha as an
   argument.
-- `mde_assessment`: the observed estimate against the declared MDE, with its
-  confidence interval.
+- `mde_assessment`: the observed estimate, the declared minimum detectable
+  effect, the dependence-aware interval and the prospective power status.
 - `confirmation_status`: the claim label.
 
-A small observed effect is no longer `UNDERPOWERED`. A confirmatory pass below
-the MDE is `SUPPORTED_BELOW_DECLARED_EFFECT`. `UNDERPOWERED` now means an
-inadequate design. The historical rule is preserved as
-`confirmation_status_v004` and is used only to re-derive a frozen V004
-confirmation. New plans use `LAB_GATES_V005`.
+Labels now distinguish a point estimate that reaches the threshold from
+confidence support for that magnitude. A confirmatory claim is `CONFIRMED` only
+when the lower bound of the interval is at or above the declared MDE. A point
+estimate above the threshold with an interval that crosses it is
+`SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE`; an upper bound below the threshold
+is `EVIDENCE_AGAINST_DECLARED_MAGNITUDE`; a crossing interval is
+`MAGNITUDE_UNCERTAIN`. `mde_assessment` returns the matching
+`CONFIDENCE_SUPPORTED_ABOVE_DECLARED_EFFECT`,
+`POINT_ESTIMATE_REACHES_DECLARED_EFFECT`, `EVIDENCE_AGAINST_DECLARED_EFFECT`,
+`MAGNITUDE_UNCERTAIN` or `UNRESOLVED` label plus a separate
+`power_status` of `UNDERPOWERED_DESIGN`, `PROSPECTIVELY_POWERED` or
+`POWER_NOT_COMPUTED`.
+
+The declared MDE is a minimum detectable effect, not a minimum economically
+meaningful effect. The report and claim vocabulary do not equate them. The
+confirmation driver now uses the interval compatible with the declared
+inference: an EWC t interval, a HAC t interval or a block-bootstrap interval,
+with the IID bootstrap only as an explicitly labelled fallback.
+
+A small observed effect is no longer `UNDERPOWERED`. The historical rule is
+preserved as `confirmation_status_v004` and is used only to re-derive a frozen
+V004 confirmation. New plans use `LAB_GATES_V005`.
 
 `power_at_programme_threshold` computes power at `q / (i(i+1))`, not at 5%. A
 design powered at 5% can be badly underpowered at the fifth registered attempt.
@@ -263,18 +312,22 @@ real scaffold already declares `ONE_FEATURE_SORT` and
 synthetic calibration must add the real suite before it can claim representative
 incremental-skill behaviour.
 
-Unresolved statistical point: the comparator is the baseline with the smallest
-out-of-sample RMSE, chosen on the same evaluation rows that form the paired test.
-That selection makes the model's task harder, but the paired p-value is not
-adjusted for comparator selection. It is not a calibrated incremental-skill
-p-value until Phase C measures this selection effect or a predeclared comparator
-is used.
+The comparator is still the baseline with the smallest out-of-sample RMSE,
+chosen on the same evaluation rows that form the paired test. Every result now
+reports `baseline_selection` with `selection_basis: OUT_OF_SAMPLE_RMSE`,
+`selection_scope: EVALUATION_ROWS`, `calibrated_for_paired_ic: false` and the
+warning that the p-value is not adjusted for comparator selection. The result
+also reports the strongest ranking baseline and whether a simple baseline has
+positive rank IC. The claim readings are separate: predictive information,
+incremental model value and simple-baseline viability. No policy yet promotes a
+simple baseline when added complexity adds no evidence; that remains an
+architecture experiment, not a silent relabel.
 
 Unresolved: the paired test has not been calibrated at programme thresholds or
-under heavy dependence. That is Phase C work. No policy yet lets a validated
-`ONE_FEATURE_SORT` or `EQUAL_WEIGHT_COMPOSITE` become the candidate when added
-complexity adds no evidence. That is a Phase E architecture question; it is not
-changed here.
+under heavy dependence, and comparator selection is not yet calibrated. Phase B
+must compare a predeclared ranking baseline, a training-only-selected baseline,
+superiority against every required comparable baseline, and the current RMSE
+comparator. No production gate is relaxed before that evidence exists.
 
 ## 11. A9: regression checks
 
@@ -283,25 +336,37 @@ changed here.
 - 122 targeted tests pass across features, claims, selection/confirmation,
   Whetstone V002, PIT datasets and PIT signals.
 - 8 feasibility and PBO-convention tests pass.
-- 57 Lab tests pass. The legacy single-signal synthetic demo now stops at
+- 59 Lab tests pass. The legacy single-signal synthetic demo now stops at
   Whetstone with `UNRESOLVED_INSUFFICIENT_PERIODS` because its paired baseline
   has no cross-sectional IC. That is the corrected gate's expected result, not
   a regression. A separate `incremental=True` synthetic positive control with
   two cross-sectional signals reaches exploratory confirmation, PBO pass and a
-  frozen Battle forecast.
-- 20 Whetstone V002 tests pass, including the paired-baseline fail-closed case.
+  frozen Battle forecast. The confirmation now records joint predictive and
+  paired p-values.
+- 20 Whetstone V002 tests pass, including the paired-baseline fail-closed case
+  and the uncalibrated-comparator report.
 - 49 campaign, continuity, evidence, integration and operational tests pass.
-- The final focused run of features, claims, feasibility and PIT alignment is
-  84 tests, all passing.
+- The final focused run of features, claims, feasibility and Whetstone is 82
+  tests, all passing. A separate 59-test Lab run passes.
 - `python -m src.research.offline_checks --inventory` passes with 176 reviewed
   test modules; `python -m src.research.docs_index check` passes with 316
   documents.
-- The full offline suite ran 2,571 tests in 2,754 s: 11 skipped, 1 failure and
-  3 errors. The failure was the old demo expectation, replaced above. The three
-  errors were a stale inventory (fixed), a SEC archive concurrency test that
-  passed alone, and the workstation positive-control fixture (fixed). Each
-  affected test passes alone after the fix. A clean full rerun is left to CI;
-  it was not repeated after the final fixture edits.
+- The full offline suite ran 2,583 tests in 3,421 s: 11 skipped, 0 failures
+  and 0 errors. The earlier run's one failure and three errors were the stale
+  demo expectation, a stale inventory, a SEC archive concurrency test that
+  passed alone, and the workstation positive-control fixture; all are fixed.
+- The seven repaired downstream modules also pass under the guarded runner
+  (`offline_checks`): 81 planned, 81 run, no forbidden operation.
+- The CI `Offline verification` job failed for `f07d142` and `4e99f85` on both
+  Ubuntu and Windows: 6 failures and 9 errors over seven downstream modules.
+  The cause was fixtures that still used the stopping demo, plus `status` not
+  re-deriving the corrected V005 confirmation. These are the same repairs
+  recorded in section 15. `Public synthetic checks` passed at both commits.
+- Local guarded-run limitation: on this Windows host the unmodified guarded
+  runner refuses a read of the user-site package metadata
+  (`glcontext-3.1.0.dist-info`) because that path is outside `sys.prefix`.
+  Run it with `PYTHONNOUSERSITE=1`; the guarded run above then passes. This is
+  a host environment difference, not a code defect.
 
 Not checked in this pass: live providers, real market data, Forge Hall live
 workflow, and a full calibration run. Synthetic acceptance is not market
@@ -315,7 +380,7 @@ evidence.
 | Vintage selection | Verified within the declared period-plus-history contract |
 | Temporal alignment | Known material mismatch; predictive claims only |
 | Accounting | Implemented, not independently reconciled in this pass |
-| Confirmation geometry | Verified; 250-day panel limited to a 1-day horizon |
+| Confirmation geometry | Verified; 250-day panel capable at 1-day and 2-day horizons, with a small 2-day margin; every mandatory test is included |
 | PBO family design | Diagnostic only; survivor-dependent |
 | PBO uncertainty | Dependent; no independent-panel estimate yet |
 | Programme error control | Mathematical spending rule implemented; tail unverified |
@@ -330,15 +395,20 @@ constraints:
 
 1. Each family must declare at least five comparable strategies. That is
    necessary but not sufficient, because qualification needs survivors.
-2. A 250-day confirmation panel supports only a 1-day horizon.
+2. A 250-day confirmation panel supports 1-day and, with little margin, 2-day
+   horizons. It does not support 5-day or longer horizons.
 3. The PBO and DSR path needs enough surviving, comparable return histories.
 
 A defensible revised pilot is therefore one of:
 
 - **Narrow pilot:** ten 1-day-horizon experiments, 5+5 declared families, a
-  250-day confirmation panel. Preflight checks the declared family size only.
-  If fewer than five survive at runtime, that family is unassessable and its
-  candidates cannot become eligible. It is never pooled with another family.
+  250-day confirmation panel. Preflight checks the declared family size and
+  every mandatory confirmation test. If fewer than five survive at runtime,
+  that family is unassessable and its candidates cannot become eligible. It is
+  never pooled with another family.
+- **Two-day sensitivity:** a 2-day horizon is theoretically feasible on the same
+  panel, with 39 usable periods against the 36-period floor. It is not the
+  primary pilot because any missingness removes the margin.
 - **Longer-horizon pilot:** a 5-day horizon only with at least 901 complete
   confirmation dates, plus missingness and training reserve. This is about 3.6
   years of trading dates.
@@ -363,14 +433,39 @@ Proposed ceilings for review:
 | Full instrumented campaigns | 200 |
 | Wall clock | 72 hours on 8 workers |
 
-These are planning values. They are not approved by this report.
+These are planning values and staged maximums, not approved spend. The staged
+allocation is 40,000/300/10 for screening, 85,000/700/40 for interactions,
+75,000/600/70 for independent validation and 50,000/400/80 for held-back
+challenge. Even 200 null full campaigns leave a two-sided 95% upper bound near
+1.83% when none is false; full campaigns establish integration and attrition
+behaviour, while precision comes mainly from isolated and reduced simulations.
+No real campaign is authorised.
 
-## 15. Decisions requested at the checkpoint
+## 15. Corrective pass disposition
 
-1. Approve or reject `SUPPORTED_BELOW_DECLARED_EFFECT` and the V005 MDE rule.
+| Review finding | Disposition |
+|---|---|
+| A stale first release could be replaced by a fresh revision | Fixed. First-vintage identity is chosen per period before age filtering. The 25 March counterexample returns missing for `FIRST_AS_OF` and 115 for `LATEST_AS_OF`. |
+| Feasibility was checked at preflight but not execution | Fixed. `driver.run` recomputes the same design and calls `_design_refusal` before budget or any runner. An adversarial test supplies a plan hash under a mocked refusal. |
+| Paired EWC was omitted from feasibility when primary inference was HAC or bootstrap | Fixed. Feasibility reports primary and paired counts; the paired EWC floor is 24 periods. HAC on a 250-day, 5-day design is refused. Fold maturity and embargo reduce the actual test-day count. |
+| RMSE-selected comparator was not distinguished from a calibrated ranking comparator | Reported, not hidden. `baseline_selection` states the evaluation-row RMSE basis, `calibrated_for_paired_ic: false`, the strongest ranking baseline and a simple-baseline viability reading. Phase B must test the four comparator policies; no production gate is relaxed. |
+| Programme error control used only the primary p-value | Fixed. `p_joint = max(p_primary, p_paired)` is used for the confirmation claim; a missing paired component fails closed. The alpha-spending threshold is unchanged. |
+| MDE, observed effect and confidence-supported effect were conflated | Fixed. Labels separate point-estimate, interval-supported and evidence-against readings. The confirmation driver uses an EWC, HAC or block interval matching the declared inference. Prospective power is a separate `power_status`. |
+| Historical feature-manifest reproducibility was not versioned | Fixed by `engine_version: 002` and `engine_contract`. A manifest without them returns `LEGACY_SEMANTICS_NOT_REPLAYED` after stored-byte verification; it is not silently re-rendered. |
+| Calibration harness used one positive control and one scale | Fixed. It now has separate null, predictive non-incremental, incremental positive, economically viable and predictively unprofitable controls. |
+| Acceptance criteria could pass an investigation with negligible realistic power | Fixed in the protocol. Investigation completion is separate from scientific readiness, and a minimum useful operating domain is required. |
+| Downstream status, selection, adaptive, Battle and lifecycle fixtures still used the stopping demo, and status did not re-derive the corrected confirmation | Fixed. The affected suites now run `demo(..., incremental=True)`, the declared two-signal positive control. `campaign.status` re-derives the V005 dependence-aware interval and joint p-value, so a clean positive control is `VERIFIED`. The adaptive model-failure fixture now supplies a cross-sectional baseline; a constant baseline fails closed as insufficient periods, not as a model failure. |
+
+## 16. Decisions requested at the checkpoint
+
+1. Approve or reject the corrected V005 MDE rule: interval-supported labels,
+   separate prospective power, and `SUPPORTED_BELOW_DECLARED_EFFECT` as a
+   non-promoting result.
 2. Approve the predictive-only restriction until an executable target exists.
-3. Approve the pilot shape: narrow 1-day, longer 5-day, or no pilot yet.
-4. Approve the Phase B acceptance criteria and compute ceilings.
+3. Confirm the one-day wide-universe pilot as provisional, with two-day
+   feasibility sensitivity and no real execution.
+4. Approve the amended Phase B acceptance criteria, staged allocation and
+   compute ceilings.
 5. Approve or reject the PBO investigation plan, including independent oracle
    histories and a possible diagnostic-only role.
 6. Name the data route or confirm that real-data work stays externally blocked.

@@ -575,6 +575,11 @@ def evaluate(spec, dataset):
     if hac_t is not None:
         metrics.update({"ic_t_stat_hac": hac_t, "ic_p_value_hac": hac_p,
                         "ic_hac_lags": inference["lags"]})
+        if mean_ic is not None and hac_t != 0:
+            se = abs(mean_ic / hac_t)
+            critical = float(student_t.ppf(0.975, max(1, len(ics) - 1)))
+            metrics["ic_ci_95_hac"] = [mean_ic - critical * se,
+                                        mean_ic + critical * se]
     if block_ci is not None:
         metrics.update({"ic_ci_95_block": block_ci, "ic_p_value_block": block_p,
                         "ic_block_length": inference["block_length"],
@@ -589,10 +594,40 @@ def evaluate(spec, dataset):
             "ic_ewc_resolution": ewc_result["resolution"],
             "ic_ewc_reasons": ewc_result["reasons"],
         })
+        if mean_ic is not None and ewc_result["t"] not in (None, 0):
+            se = abs(mean_ic / ewc_result["t"])
+            critical = float(student_t.ppf(0.975, max(1, int(ewc_result["nu"]))))
+            metrics["ic_ci_95_ewc"] = [mean_ic - critical * se,
+                                        mean_ic + critical * se]
     # The significance flag reads the method-specific statistic, so it must be
     # set after that statistic is attached. Before this fix the flag was set
     # first and every declared test fell back to False.
     metrics["ic_inference_significant"] = _significance(metrics, spec)
+    rank_baselines = {kind: row["rank_ic"] for kind, row in baseline_rows.items()
+                      if row.get("rank_ic") is not None}
+    strongest = max(rank_baselines, key=lambda kind: (rank_baselines[kind], kind)) \
+        if rank_baselines else None
+    metrics["baseline_selection"] = {
+        "paired_comparator": best,
+        "selection_basis": "OUT_OF_SAMPLE_RMSE",
+        "selection_scope": "EVALUATION_ROWS",
+        "calibrated_for_paired_ic": False,
+        "strongest_rank_ic_baseline": strongest,
+        "strongest_rank_ic": rank_baselines.get(strongest) if strongest else None,
+        "simple_baseline_has_positive_rank_ic": bool(
+            strongest and rank_baselines[strongest] > 0),
+        "warning": "The comparator is chosen on the paired test rows; its p-value is "
+                   "not adjusted for comparator selection.",
+    }
+    metrics["claim_reading"] = {
+        "predictive_information": bool(metrics["ic_inference_significant"]),
+        "incremental_model_value": bool(
+            metrics.get("paired_ic_difference_significant")),
+        "simple_baseline_viability": "SUPPORTED" if (
+            strongest and rank_baselines[strongest] > 0) else "NOT_SUPPORTED",
+        "note": "Predictive information, incremental model value and simple-baseline "
+                "viability are separate claims.",
+    }
     classification = _classify(metrics)
     estimator = models[0][-1]
     return {

@@ -22,7 +22,7 @@ class SelectionAndConfirmationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.root = Path(cls.tmp.name)
-        cls.result = demo(cls.root / "demo")
+        cls.result = demo(cls.root / "demo", incremental=True)
         run = cls.root / "demo" / "run"
         cls.summary = json.loads((run / "summary.json").read_text(encoding="utf-8"))
         cls.confirmation = json.loads((run / "confirmation.json").read_text(encoding="utf-8"))

@@ -24,7 +24,7 @@ class AdaptiveTests(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         cls.demo = Path(cls.tmp.name) / "demo"
-        demo(cls.demo, experiments=3)
+        demo(cls.demo, experiments=3, incremental=True)
         cls.home, cls.programme = cls._parent(Path(cls.tmp.name) / "parent",
                                               authority={"kind": "BOUNDED_EXPLORATORY",
                                                          "dimensions": ["MODEL"],
@@ -60,9 +60,12 @@ class AdaptiveTests(unittest.TestCase):
             shutil.copytree(cls.demo / folder, home / folder)
         campaign = json.loads((cls.demo / "campaign.json").read_text(encoding="utf-8"))
         experiment = next(row for row in campaign["experiments"] if row["id"] == "EXP-C")
+        # A model failure at a declared skill threshold must still be compared
+        # with a baseline that has cross-sectional information. A constant
+        # baseline has no paired IC and would fail closed as insufficient
+        # periods, not as a model failure.
         whetstone = json.loads(
-            (cls.demo / "specs" / "whetstone_c.json").read_text(encoding="utf-8"))
-        whetstone["variables"]["features"] = ["x1"]
+            (cls.demo / "specs" / "whetstone_a.json").read_text(encoding="utf-8"))
         whetstone["model"] = {"primary": "RIDGE", "params": {"alpha": 1.0}}
         whetstone["metrics"]["minimum_skill"] = 0.9
         whetstone["evaluation_id"] = "WHT-ADAPTIVE"

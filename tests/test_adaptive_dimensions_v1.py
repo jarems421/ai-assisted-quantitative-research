@@ -23,7 +23,7 @@ class AdaptiveDimensions(unittest.TestCase):
     def setUpClass(cls):
         cls.base_tmp = tempfile.TemporaryDirectory()
         cls.base = Path(cls.base_tmp.name) / "fixture"
-        demo(cls.base, experiments=3, execute=False)
+        demo(cls.base, experiments=3, execute=False, incremental=True)
 
     @classmethod
     def tearDownClass(cls):
@@ -178,7 +178,8 @@ class AdaptiveDimensions(unittest.TestCase):
 
     def test_power_child_binds_a_larger_verified_sample(self):
         summary = self._run(feature="noise")
-        self.assertEqual(summary["experiments"][0]["stop_reason"], "ASSOCIATION_NOT_SUPPORTED")
+        self.assertEqual(summary["experiments"][0]["stop_reason"],
+                         "UNRESOLVED_INSUFFICIENT_PERIODS")
         child_data = self._dataset_slice(200)
         power = AD.compile(
             self.root / "programme", summary["campaign_id"], "EXP-A",
@@ -240,10 +241,11 @@ class AdaptiveDimensions(unittest.TestCase):
                                      "horizon_periods": 2, "target": "target",
                                      "dataset_sha256": facts["sha256"]},
                     "folds": self._horizon_folds()},
-            justification="The model failed at one day; test the same mechanism at two days "
-                          "with a rebuilt target and later folds.")
+            justification="The one-day test did not resolve; test the same mechanism at "
+                          "two days with a rebuilt target and later folds.")
         self.assertEqual(compiled["checked"]["status"], "READY")
-        self.assertEqual(compiled["card"]["failure_class"], "MODEL_FAILURE")
+        self.assertEqual(compiled["card"]["failure_class"],
+                         "INSUFFICIENT_STATISTICAL_EVIDENCE")
         self.assertEqual(self._execute(compiled)["status"], "EXECUTED")
         self.assertIn("HOR-001", PR.load(self.root / "programme")["children"])
 
@@ -468,19 +470,19 @@ class AdaptiveDimensions(unittest.TestCase):
                 self.root / "programme", summary["campaign_id"], "EXP-C",
                 child_id="RETRY-001", dimension="PORTFOLIO",
                 change={"field": "quantile", "from": 0.2, "to": 0.3},
-                justification="A portfolio change cannot answer a model failure.")
+                justification="A portfolio change cannot answer a statistical failure.")
         self.assertFalse((self.root / "adaptive" / "RETRY-001").exists())
         self.assertFalse((self.root / "adaptive-RETRY-001.json").exists())
-        campaign = json.loads((self.root / "campaign.json").read_text(encoding="utf-8"))
-        experiment = next(row for row in campaign["experiments"] if row["id"] == "EXP-C")
-        whetstone = json.loads((self.root / experiment["specs"]["whetstone"])
-                               .read_text(encoding="utf-8"))
-        primary = whetstone["model"]["primary"]
-        replacement = "OLS" if primary != "OLS" else "RIDGE"
+        child_data = self._horizon_dataset()
+        facts = D.verify(child_data)
         compiled = AD.compile(
             self.root / "programme", summary["campaign_id"], "EXP-C",
-            child_id="RETRY-001", dimension="MODEL",
-            change={"from": primary, "to": replacement, "params": {}},
+            child_id="RETRY-001", dimension="HORIZON",
+            change={"dataset": str(child_data), "from": 1, "to": 2,
+                    "target_built": {"builder": D.FORWARD_TARGET_BUILDER,
+                                     "horizon_periods": 2, "target": "target",
+                                     "dataset_sha256": facts["sha256"]},
+                    "folds": self._horizon_folds()},
             justification="Retry the same child id after the refused declaration.")
         self.assertEqual(compiled["checked"]["status"], "READY")
 

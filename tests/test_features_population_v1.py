@@ -128,6 +128,7 @@ class FeatureTests(Base):
         out = self.root / "features"
         manifest, path = F.build(self._write("spec.json", self.spec(base, table)), out)
         self.assertEqual(F.verify(path)["status"], "VERIFIED")
+        self.assertEqual(manifest["engine_version"], F.ENGINE_VERSION)
         self.assertEqual(manifest["rows"], 60)
         with (out / "panel.csv").open(encoding="utf-8", newline="") as handle:
             rows = {(row["entity"], row["date"]): row for row in csv.DictReader(handle)}
@@ -143,6 +144,20 @@ class FeatureTests(Base):
         self.assertGreater(manifest["coverage"]["fraction"], 0.9)
         self.assertEqual(manifest["sources"]["fund"]["matched"], 57)
         self.assertEqual(D.verify(path)["rows"], 60)
+
+    def test_a_legacy_manifest_is_not_replayed_under_new_semantics(self):
+        base = self.pit_base()
+        table = self.feature_table()
+        out = self.root / "legacy"
+        manifest, path = F.build(self._write("legacy.json", self.spec(base, table,
+                                                                     name="legacy")), out)
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        raw.pop("engine_version")
+        raw.pop("engine_contract")
+        path.write_text(json.dumps(raw, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        value = F.verify(path)
+        self.assertEqual(value["status"], "LEGACY_SEMANTICS_NOT_REPLAYED")
+        self.assertEqual(value["sha256"], manifest["sha256"])
 
     def period_table(self, rows, name="periods.csv"):
         path = self.root / name
@@ -219,11 +234,32 @@ class FeatureTests(Base):
                 period="published_at")), self.root / "no-history")
 
     def test_first_release_before_the_declared_complete_history_is_missing(self):
-        table = self.period_table([["A", "2020-12-31", "2021-01-05", "7"]])
+        table = self.period_table([["A", "2020-12-01", "2020-12-15", "7"]])
         rows = self.first_release_panel(table, decision="2021-01-20",
                                         revision="FIRST_AS_OF", history="2021-01-01",
                                         name="before-history", minimum_rows=0.0)
         self.assertEqual(rows[("A", "2021-01-20")]["fund_value"], "")
+
+    def test_a_stale_first_release_is_not_replaced_by_a_fresh_revision(self):
+        table = self.period_table([
+            ["A", "2021-02-28", "2021-03-10", "110"],
+            ["A", "2021-02-28", "2021-03-20", "115"],
+        ])
+        first = self.first_release_panel(table, decision="2021-03-25",
+                                         revision="FIRST_AS_OF", name="stale-first",
+                                         max_age=10, minimum_rows=0.0)
+        self.assertEqual(first[("A", "2021-03-25")]["fund_value"], "")
+        latest = self.first_release_panel(table, decision="2021-03-25",
+                                          revision="LATEST_AS_OF", name="fresh-latest",
+                                          max_age=10, minimum_rows=0.0)
+        self.assertEqual(latest[("A", "2021-03-25")]["fund_value"], "115")
+
+    def test_a_period_before_complete_history_can_still_have_a_later_first_release(self):
+        table = self.period_table([["A", "2020-12-31", "2021-01-05", "7"]])
+        rows = self.first_release_panel(table, decision="2021-01-20",
+                                        revision="FIRST_AS_OF", history="2021-01-01",
+                                        name="late-first", minimum_rows=0.0)
+        self.assertEqual(rows[("A", "2021-01-20")]["fund_value"], "7")
 
     def test_conflicting_vintages_at_the_same_timestamp_are_refused(self):
         table = self.period_table([

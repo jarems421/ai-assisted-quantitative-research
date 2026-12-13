@@ -853,6 +853,8 @@
   "declared_tests": [
    "EffectTests.test_a_small_effect_is_not_called_underpowered",
    "EffectTests.test_an_exploratory_pass_does_not_claim_the_declared_effect",
+   "EffectTests.test_confidence_interval_controls_the_confirmatory_magnitude_claim",
+   "EffectTests.test_joint_p_value_requires_both_components",
    "EffectTests.test_mde_assessment_separates_effect_size_from_design_power",
    "EffectTests.test_mde_formula_has_the_declared_power",
    "EffectTests.test_power_uses_the_programme_threshold",
@@ -1432,8 +1434,10 @@
   "declared_tests": [
    "ConfirmationGeometryTests.test_a_declared_effect_below_the_mde_is_labeled_underpowered_design",
    "ConfirmationGeometryTests.test_a_longer_panel_can_supply_36_spaced_periods",
+   "ConfirmationGeometryTests.test_actual_test_days_can_make_a_geometrically_capable_design_incapable",
+   "ConfirmationGeometryTests.test_paired_ewc_is_mandatory_when_primary_inference_is_hac",
    "ConfirmationGeometryTests.test_pbo_families_report_structural_shortfall",
-   "ConfirmationGeometryTests.test_the_250_day_panel_is_structurally_incapable_above_one_day",
+   "ConfirmationGeometryTests.test_the_250_day_panel_is_capable_through_two_days_only",
    "ConfirmationGeometryTests.test_the_250_day_panel_supplies_78_test_days",
    "ConfirmationGeometryTests.test_usable_periods_fall_with_the_horizon",
    "PboConventionTests.test_split_uncertainty_is_labeled_dependent",
@@ -1447,7 +1451,10 @@
   "declared_tests": [
    "FeatureTests.test_a_derived_panel_cannot_claim_a_different_fixture",
    "FeatureTests.test_a_late_revision_of_an_old_period_cannot_displace_a_newer_period",
+   "FeatureTests.test_a_legacy_manifest_is_not_replayed_under_new_semantics",
    "FeatureTests.test_a_malformed_row_is_not_silently_dropped",
+   "FeatureTests.test_a_period_before_complete_history_can_still_have_a_later_first_release",
+   "FeatureTests.test_a_stale_first_release_is_not_replaced_by_a_fresh_revision",
    "FeatureTests.test_as_of_vintage_and_availability",
    "FeatureTests.test_changed_source_is_refused_on_verify",
    "FeatureTests.test_conflicting_vintages_at_the_same_timestamp_are_refused",
@@ -2214,6 +2221,7 @@
  "tests/test_lab_v1.py": {
   "baseline_ci": false,
   "declared_tests": [
+   "CampaignTests.test_a_refused_plan_cannot_execute_with_its_plan_hash",
    "CampaignTests.test_budget_reservation_separates_the_counts",
    "CampaignTests.test_campaign_pbo_screen_is_not_any_pass",
    "CampaignTests.test_campaign_requires_declared_inference_and_hold_mode",
@@ -2225,6 +2233,7 @@
    "CampaignTests.test_confirmation_folds_apply_horizon_gap",
    "CampaignTests.test_declared_embargo_and_horizon_reach_the_v002_validation_block",
    "CampaignTests.test_demo_end_to_end_stops_without_incremental_skill",
+   "CampaignTests.test_design_refusal_covers_confirmation_and_pbo",
    "CampaignTests.test_full_family_floor_is_scoped_to_a_fresh_plan",
    "CampaignTests.test_grouped_pbo_computes_for_comparable_variants",
    "CampaignTests.test_hundred_experiment_plan_fits_a_declared_budget",
@@ -3754,6 +3763,7 @@
   "baseline_ci": false,
   "declared_tests": [
    "CampaignPolicyTests.test_a_v002_baseline_suite_is_accepted",
+   "WhetstoneV2Tests.test_baseline_selection_is_reported_as_uncalibrated_for_paired_ic",
    "WhetstoneV2Tests.test_baselines_include_persistence_and_report_a_best",
    "WhetstoneV2Tests.test_constant_prediction_cannot_produce_a_spread",
    "WhetstoneV2Tests.test_cross_sectional_rank_removes_a_common_date_scale",

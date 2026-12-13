@@ -41,6 +41,8 @@ from . import dataset as D
 
 SCHEMA = "LAB_FEATURE_DATASET_V001"
 SPEC_SCHEMA = "LAB_FEATURE_SPEC_V001"
+ENGINE_VERSION = "002"
+ENGINE_CONTRACT = "PERIOD_FIRST_VINTAGE_AND_COMPLETE_HISTORY_V002"
 SCOPE_PANEL = "FEATURE_PANEL"
 SCOPE_SLICE = "FEATURE_SLICE"
 KINDS = ("TABLE", "DERIVATION")
@@ -344,41 +346,50 @@ def _eligible(rows, cutoff, mode, observed_day, max_age, revision, name, *,
               period_column=None, history_complete_from=None):
     """Choose the one row that answers this decision. Refuse an ambiguous tie.
 
-    A source that names an economic period is selected period-first: the latest
-    eligible period, then the declared vintage of that period. ``FIRST_AS_OF``
-    takes that period's earliest retained publication and is refused unless a
-    complete-history date covers it. ``LATEST_AS_OF`` takes that period's latest
-    publication. A source without a period key keeps the historical
-    publication-time selection for ``LATEST_AS_OF``; ``FIRST_AS_OF`` is refused
-    at spec validation.
+    A source that names an economic period establishes each period's declared
+    vintage before applying age. ``FIRST_AS_OF`` takes the earliest retained
+    publication and is refused unless a complete-history date covers it. If that
+    first publication is stale, the period is stale; a later revision never
+    becomes the first release. ``LATEST_AS_OF`` takes the latest publication. The
+    latest eligible period is then selected. A source without a period key keeps
+    the historical publication-time selection for ``LATEST_AS_OF``;
+    ``FIRST_AS_OF`` is refused at spec validation.
     """
     if observed_day is None:
         return None
     if mode == "OBSERVATION" and max_age is None:
         return None
     if period_column:
-        eligible = [row for row in rows
-                    if row["time"] <= cutoff and row["observed"] <= observed_day]
-        if max_age is not None:
-            if mode == "OBSERVATION":
-                # Observation age: how old the economic period is at the decision.
-                eligible = [row for row in eligible
-                            if (observed_day - row["observed"]).days <= max_age]
-            else:
-                # Publication age: how old the retained publication is.
-                eligible = [row for row in eligible
-                            if (cutoff - row["time"]).days <= max_age]
-        if not eligible:
+        available = [row for row in rows
+                     if row["time"] <= cutoff and row["observed"] <= observed_day]
+        if not available:
             return None
-        latest = max(row["observed"] for row in eligible)
-        if revision == "FIRST_AS_OF":
-            if history_complete_from is None or latest < history_complete_from:
-                return None
-        pool = [row for row in eligible if row["observed"] == latest]
-        if revision == "FIRST_AS_OF":
-            best = min(pool, key=lambda row: (row["time"], row["entity"]))
-        else:
-            best = max(pool, key=lambda row: (row["time"], row["entity"]))
+        # First-vintage identity is established before any age filter. If the
+        # genuine first publication is stale, the period is stale under
+        # FIRST_AS_OF; a later revision must never become the first release.
+        if revision == "FIRST_AS_OF" and history_complete_from is None:
+            return None
+        by_period = {}
+        for row in available:
+            by_period.setdefault(row["observed"], []).append(row)
+        candidates = []
+        for period, pool in by_period.items():
+            if revision == "FIRST_AS_OF":
+                best = min(pool, key=lambda row: (row["time"], row["entity"]))
+                if best["time"] < history_complete_from:
+                    continue
+            else:
+                best = max(pool, key=lambda row: (row["time"], row["entity"]))
+            if max_age is not None:
+                age = (observed_day - best["observed"]).days \
+                    if mode == "OBSERVATION" else (cutoff - best["time"]).days
+                if age > max_age:
+                    continue
+            candidates.append((period, pool, best))
+        if not candidates:
+            return None
+        latest = max(period for period, _, _ in candidates)
+        _, pool, best = next(item for item in candidates if item[0] == latest)
         tied = [row for row in pool if row["time"] == best["time"]]
     else:
         eligible = [row for row in rows if row["time"] <= cutoff]
@@ -611,6 +622,7 @@ def _render(spec_path, spec):
                      "fraction": round(any_feature / total, 6),
                      "sources_supplied": supplied_sources},
         "feature_policy": spec["policy"],
+        "engine_version": ENGINE_VERSION, "engine_contract": ENGINE_CONTRACT,
         "builder": {"name": "lab_v1.features", "version": "002",
                     "rule": "AS_OF_JOIN_IDENTITY_ALIGN_AND_VERIFY_ONLY"},
         "revision_semantics": {
@@ -686,6 +698,27 @@ def verify(manifest_path):
     if manifest.get("scope") == SCOPE_SLICE:
         return _verify_slice(manifest_path, manifest)
     need(manifest.get("scope") == SCOPE_PANEL, "FEATURE_SCOPE")
+    # A historical manifest without an engine version was built under an
+    # earlier, ambiguous first-vintage rule. Re-rendering it under V002 could
+    # silently change the result, so verify the stored bytes and stop there.
+    if manifest.get("engine_version") is None:
+        spec_path = manifest_path.parent / manifest["spec"]
+        need(hash_file(spec_path) == manifest["spec_sha256"], "FEATURE_SPEC_CHANGED")
+        panel_path = manifest_path.parent / manifest["panel"]
+        need(hashlib.sha256(panel_path.read_bytes()).hexdigest()
+             == manifest["sha256"], "FEATURE_PANEL_HASH")
+        return {"status": "LEGACY_SEMANTICS_NOT_REPLAYED",
+                "dataset_id": manifest["dataset_id"], "sha256": manifest["sha256"],
+                "rows": manifest["rows"], "entities": manifest["entities"],
+                "range": manifest["range"], "fixture": manifest["fixture"],
+                "coverage": manifest.get("coverage"),
+                "source_count": len(manifest.get("sources") or {}),
+                "quality_status": manifest.get("quality_status"),
+                "gates": manifest.get("gates"), "authorises": []}
+    need(manifest.get("engine_version") == ENGINE_VERSION,
+         "FEATURE_ENGINE_VERSION_MISMATCH")
+    need(manifest.get("engine_contract") == ENGINE_CONTRACT,
+         "FEATURE_ENGINE_CONTRACT_MISMATCH")
     spec_path = manifest_path.parent / manifest["spec"]
     need(hash_file(spec_path) == manifest["spec_sha256"], "FEATURE_SPEC_CHANGED")
     spec = _spec(read_json(spec_path))
@@ -698,6 +731,7 @@ def verify(manifest_path):
          and fresh["entities"] == manifest["entities"], "FEATURE_PANEL_FACTS")
     need(fresh["sources"] == manifest["sources"], "FEATURE_SOURCE_FACTS")
     for key in ("base", "derived_base", "columns", "feature_policy", "fixture",
+                "engine_version", "engine_contract",
                 "source", "licence", "universe", "policy", "provenance",
                 "return_basis", "vintages", "restated_periods", "delisted_entities",
                 "quality_status", "gates"):

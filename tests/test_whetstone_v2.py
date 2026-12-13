@@ -196,6 +196,18 @@ class WhetstoneV2Tests(unittest.TestCase):
         with self.assertRaisesRegex(C.WhetstoneError, "ROW_AVAILABLE_AFTER_DECISION"):
             R.run_plan(self.root / "out" / "plan.json", self.root / "out")
 
+    def test_baseline_selection_is_reported_as_uncalibrated_for_paired_ic(self):
+        result = self.run_at("baseline-basis")
+        metrics = result["analysis"]["metrics"]
+        selection = metrics["baseline_selection"]
+        self.assertEqual(selection["selection_basis"], "OUT_OF_SAMPLE_RMSE")
+        self.assertEqual(selection["selection_scope"], "EVALUATION_ROWS")
+        self.assertFalse(selection["calibrated_for_paired_ic"])
+        self.assertIn("not adjusted", selection["warning"])
+        self.assertIn(metrics["claim_reading"]["predictive_information"], (True, False))
+        self.assertIn(metrics["claim_reading"]["simple_baseline_viability"],
+                      {"SUPPORTED", "NOT_SUPPORTED"})
+
     def test_constant_prediction_cannot_produce_a_spread(self):
         rows = [E2.Row(self.days[0], f"E{i:02d}", float(i), [0.0, 0.0],
                        None, datetime(2021, 1, 5, 21, 0, tzinfo=timezone.utc),

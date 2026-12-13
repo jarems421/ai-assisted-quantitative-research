@@ -1,4 +1,18 @@
-"""Paired synthetic Lab campaigns. Run with python -m tools.calibrate_campaign."""
+"""Paired synthetic Lab campaigns. Run with python -m tools.calibrate_campaign.
+
+The controls are deliberately separate worlds, not one scale sweep:
+
+* ``null`` has no predictive signal.
+* ``predictive_non_incremental`` has predictive information but no complex
+  model advantage over the declared simple baselines.
+* ``incremental_positive`` has a feature combination that needs the complex
+  model.
+* ``economically_viable`` keeps the incremental signal and lowers costs.
+* ``predictive_unprofitable`` keeps the incremental signal and raises costs
+  until the strategy should fail economic viability.
+
+A successful incremental fixture is a positive control, not a power estimate.
+"""
 import argparse
 import json
 import os
@@ -6,19 +20,30 @@ import tempfile
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+CONTROLS = (
+    ("null", {"signal_scale": 0.0, "incremental": False}),
+    ("predictive_non_incremental", {"signal_scale": 0.1, "incremental": False}),
+    ("incremental_positive", {"signal_scale": 0.1, "incremental": True}),
+    ("economically_viable", {"signal_scale": 0.5, "incremental": True,
+                             "cost_scale": 0.1}),
+    ("predictive_unprofitable", {"signal_scale": 0.1, "incremental": True,
+                                 "cost_scale": 100.0}),
+)
+
 
 def trial(job):
     from src.research.lab_v1.__main__ import demo
     from src.research.lab_v1 import campaign as C
-    seed, scale = job
+    seed, control, config = job
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp) / "EXP999"
-        demo(root, seed=seed, signal_scale=scale, entities=16)
+        demo(root, seed=seed, entities=16, **config)
         summary = json.loads((root / "run" / "summary.json").read_text())
         rows = summary["experiments"]
         candidates = summary["candidates"]
         confirmation = summary.get("confirmation") or {}
-        errors = [{"id": r["id"], "status": r["status"]} for r in rows if r["status"] != "COMPLETE"]
+        errors = [{"id": r["id"], "status": r["status"]}
+                  for r in rows if r["status"] != "COMPLETE"]
         for r in rows:
             for stage in [*r["stages"].values(), *r.get("temper_variants", [])]:
                 if stage.get("status") == "ERROR":
@@ -37,8 +62,10 @@ def trial(job):
                      pbo=any(c["pbo_pass"] for c in candidates),
                      sensitivity=any(c["sensitivity_gate"] for c in candidates),
                      eligible=any(c["eligible"] for c in candidates),
-                     confirmed=confirmation.get("status") in ("EXPLORATORY_CONFIRMED", "CONFIRMED"))
-        return {"errors": [str(e)[:500] for e in errors], "seed": seed, "scale": scale, "gates": gates}
+                     confirmed=confirmation.get("status") in
+                     ("EXPLORATORY_CONFIRMED", "CONFIRMED"))
+        return {"errors": [str(e)[:500] for e in errors], "seed": seed,
+                "control": control, "gates": gates}
 
 
 def overlap_probe():
@@ -87,12 +114,14 @@ def main():
         parser.error("pairs outside [1, 10000]")
     for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
         os.environ[name] = "1"
-    jobs = [(2026121200 + i, s) for i in range(args.pairs) for s in (0.0, 0.1)]
-    counts = {s: {} for _, s in jobs}
-    with args.output.open("x", encoding="utf-8") as log, ProcessPoolExecutor(args.workers) as pool:
+    jobs = [(2026121200 + i, name, config)
+            for i in range(args.pairs) for name, config in CONTROLS]
+    counts = {name: {} for name, _ in CONTROLS}
+    with args.output.open("x", encoding="utf-8") as log, \
+            ProcessPoolExecutor(args.workers) as pool:
         for row in pool.map(trial, jobs):
             print(json.dumps(row, sort_keys=True), file=log, flush=True)
-            totals = counts[row["scale"]]
+            totals = counts[row["control"]]
             totals["errors"] = totals.get("errors", 0) + int(bool(row["errors"]))
             for gate, passed in row["gates"].items():
                 totals[gate] = totals.get(gate, 0) + int(passed)
