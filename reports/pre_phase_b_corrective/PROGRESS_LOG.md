@@ -339,6 +339,10 @@ exclusive create. Tests: `test_a_failed_gate_does_not_consume_the_challenge`,
 - Remaining limit: the refit checks the declared fold alpha and the slope sign,
   not a full coefficient vector, because the frozen engine exposes alpha only.
 
-Commit: the review-follow-up commits, followed by a report-only record of the
-exact final SHA and hosted results. No later report commit changes the tested
-code.
+Commit: the review-follow-up commits end at `d9393d5` (F2 `5ff8f96`, F3
+`bdebe81`, F1 `75435e9`, audit fixups `d9393d5`). Hosted evidence on `d9393d5`:
+Offline verification run
+[49139983671](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49139983671)
+succeeded on ubuntu-latest and windows-latest; Public synthetic checks run
+[49139983569](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49139983569)
+succeeded. A later report-only commit records this and changes no tested code.

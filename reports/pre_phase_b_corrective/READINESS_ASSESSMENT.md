@@ -36,7 +36,7 @@ enforceable restriction is stated.
 | Reduced/full fidelity for any surrogate claim | **EXCLUDED.** No surrogate claim is made. Step 10 is not built. |
 | Valid method domains and known failure worlds | **PASS for identification, not certification.** AR(2) 0.85 is a known invalid world; EWC is diagnostic under unvalidated dependence. No formal EWC claim is permitted. |
 | Frozen alternatives, precision, runtime, independent challenge and stop criteria | **PASS as a proposal.** `PHASE_B_PROPOSAL_V002.md` freezes R0/C1/L1, the method and stage layers, partition rule, counts, decision bands, challenge seed hash and stop rules, and names `tools/calibrate_isolated.py`. No execution is authorised; full-tranche runtime is not yet measured. |
-| Exact source, clean diff, guarded checks and both hosted workflows | **PENDING AT WRITE TIME.** Section 6 records the exact commit and checks actually observed. A different SHA's green CI is not used. |
+| Exact source, clean diff, guarded checks and both hosted workflows | **PASS.** Section 6 records commit `d9393d5` and the checks actually observed on it. A different SHA's green CI is not used. |
 
 ## 3. Study readiness
 
@@ -101,21 +101,24 @@ python -m src.research.public_checks
 git diff --check
 ```
 
-Implementation commit `13045cc` passed both hosted workflows:
+Review-follow-up commit `d9393d5` passed both hosted workflows:
 
 | Check | Result |
 |---|---|
-| Offline verification, [run 49122816252](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49122816252) | ubuntu-latest success; windows-latest success |
-| Public synthetic checks, [run 49122816241](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49122816241) | success |
-| Focused local groups | 76, 98 and 124 tests, all OK |
-| GuardTests | 7 tests, OK |
-| Inventory | 176 reviewed modules |
-| Local public checks | 545 tests, OK (2 skips) |
+| Offline verification, [run 49139983671](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49139983671) | ubuntu-latest success; windows-latest success |
+| Public synthetic checks, [run 49139983569](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49139983569) | success |
+| F2 focused suite | 53 tests, OK |
+| F3 and integration acceptance | 66 tests, OK |
+| F1 runner and worlds | 16 + 7 tests, OK; programme regression 24 tests, OK |
+| Inventory | 178 reviewed modules |
+| Engineering stage dispatch | 20 P1 assignments, 60 rows, 0 fatal, exact reconciliation |
 | `git diff --check` | clean |
 
-The earlier `0251527` also passed both workflows. The second commit closes the
-independent review findings. No check was skipped or weakened, and no CI result
-from a different SHA is used as a substitute.
+The earlier `13045cc` passed its own workflows; `75435e9` passed public checks.
+The fixup commit closes the follow-up audit gaps, including the exact-panel
+identity path, the study-key throughput gate, the engineering cap and the
+method report shape. No check was skipped or weakened, and no CI result from a
+different SHA is used as a substitute.
 
 ## 7. Recommendation
 
