@@ -362,7 +362,7 @@ comparator. No production gate is relaxed before that evidence exists.
 - After the execution-guard repair, `test_feasibility_v1` passes 13 tests and
   `test_lab_v1` passes 59. `campaign.check` on the incremental demo reports 70
   actual confirmation test days and `READY`, not 0 and `STRUCTURALLY_INCAPABLE`.
-  CI runs the remaining shards on the corrective commit.
+  The subsequent hosted checks are recorded below.
 - The seven repaired downstream modules also pass under the guarded runner
   (`offline_checks`): 81 planned, 81 run, no forbidden operation.
 - The CI `Offline verification` job failed for `f07d142` and `4e99f85` on both
@@ -375,6 +375,21 @@ comparator. No production gate is relaxed before that evidence exists.
   (`glcontext-3.1.0.dist-info`) because that path is outside `sys.prefix`.
   Run it with `PYTHONNOUSERSITE=1`; the guarded run above then passes. This is
   a host environment difference, not a code defect.
+
+### Hosted verification closeout
+
+On 13 December 2026, I verified that both GitHub Actions push workflows passed on
+[`ec33ce8d84d9d6d205e091edb89cb2316b30e770`](https://github.com/jarems421/ai-assisted-quantitative-research/commit/ec33ce8d84d9d6d205e091edb89cb2316b30e770).
+[Offline verification](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49057207157)
+passed on Ubuntu and Windows.
+[Public synthetic checks](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49057207060)
+passed on Windows. The 2,583-test count above belongs to the earlier local run.
+
+This closes the outstanding CI check. The [independent audit](../independent_system_audit/FINAL_AUDIT.md)
+identified additional issues at this commit, including a paired EWC classification
+floor of 36 where feasibility still accepts 24. Use the
+[implementation handoff](../independent_system_audit/IMPLEMENTATION_PLAN.md)
+for the remaining scientific work. Phase B remains subject to separate approval.
 
 Not checked in this pass: live providers, real market data, Forge Hall live
 workflow, and a full calibration run. Synthetic acceptance is not market
