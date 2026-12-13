@@ -112,6 +112,52 @@ class ProgrammeTests(unittest.TestCase):
         self.register(home, "R-1", "a" * 64, observed, dataset_sha)
         self.register(home, "R-2", "b" * 64, other, "c" * 64)
 
+    def _large_panel(self, home, name, *, days, entities, prefix, sha):
+        path = home / f"{name}.csv"
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            handle.write("date,entity\n")
+            for day in range(days):
+                for number in range(entities):
+                    handle.write(f"2021-{1 + day // 28:02d}-{1 + day % 28:02d},{prefix}{number:05d}\n")
+        return PR.observation(path, sha, {"date": "date", "entity": "entity"})
+
+    def test_large_panels_are_adjudicated_exactly_or_fail_closed(self):
+        home = self.home("large-overlap")
+        # 250 x 201 = 50,250 keys, above the exact-key cap.
+        left = self._large_panel(home, "large-a", days=250, entities=201, prefix="A",
+                                 sha="a" * 64)
+        right = self._large_panel(home, "large-b", days=250, entities=201, prefix="B",
+                                  sha="b" * 64)
+        self.assertIsNone(left["keys"])
+        self.assertEqual(left["keys_status"], "SKETCH_ONLY")
+        same_span = PR.overlap(left, right)
+        self.assertEqual(same_span["containment"], 1.0)
+        self.assertFalse(same_span["resolved"])
+        self.assertEqual(same_span["basis"], "SIGNATURE_UNCERTAIN")
+        later = self._large_panel(home, "large-c", days=250, entities=201, prefix="C",
+                                  sha="c" * 64)
+        # A disjoint date range still proves zero containment.
+        later = {**later, "start": "2022-01-01", "end": "2022-12-31"}
+        disjoint = PR.overlap(left, later)
+        self.assertEqual(disjoint["containment"], 0.0)
+        self.assertTrue(disjoint["resolved"])
+
+    def test_a_large_panel_cannot_certify_containment(self):
+        home = self.home("large-subset")
+        large = self._large_panel(home, "large-d", days=250, entities=201, prefix="D",
+                                  sha="d" * 64)
+        path = home / "exact-subset.csv"
+        with path.open("w", encoding="utf-8", newline="") as handle:
+            handle.write("date,entity\n")
+            for day in range(250):
+                for number in range(200):
+                    handle.write(f"2021-{1 + day // 28:02d}-{1 + day % 28:02d},D{number:05d}\n")
+        small = PR.observation(path, "e" * 64, {"date": "date", "entity": "entity"})
+        found = PR.overlap(small, large)
+        self.assertEqual(found["containment"], 1.0)
+        self.assertFalse(found["resolved"])
+        self.assertEqual(found["basis"], "SIGNATURE_CANDIDATE_CONTAINS_EXACT")
+
     def test_consumption_survives_a_rejection(self):
         home = self.home("rejected")
         observed, dataset_sha = self.observation(home)

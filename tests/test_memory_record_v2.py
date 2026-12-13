@@ -7,6 +7,7 @@ import unittest
 from pathlib import Path
 
 from src.research.intelligence_v1 import knowledge as K
+from src.research.lab_v1 import LabError
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import contracts_v003 as CT
 from src.research.lab_v1 import memory as M
@@ -81,6 +82,28 @@ class OutcomeTests(unittest.TestCase):
         brief = K.Index([record]).brief({"fingerprint": record["fingerprint"]}, budget=5)
         self.assertEqual(brief["closed_mechanisms"], [])
         self.assertEqual(len(brief["prior_failures"]), 1)
+
+    def test_interval_outcomes_are_not_folded_into_operational_failure(self):
+        dataset = "d" * 64
+        cases = {
+            "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE": ("SUPPORTED", None),
+            "EVIDENCE_AGAINST_DECLARED_MAGNITUDE": ("UNINFORMATIVE",
+                                                     "DECLARED_MAGNITUDE_NOT_SUPPORTED"),
+            "MAGNITUDE_UNCERTAIN": ("UNRESOLVED", "MAGNITUDE_UNCERTAIN"),
+        }
+        for status, (outcome, failure) in cases.items():
+            with self.subTest(status=status):
+                record = M.confirmation_record(context(), experiment(), {
+                    "status": status, "confirmation_dataset_sha256": dataset,
+                    "result_sha256": RESULT, "handoff_rows": 60})
+                self.assertEqual(record["outcome_class"], outcome)
+                self.assertEqual(record["failure_class"], failure)
+
+    def test_an_unknown_confirmation_status_is_refused(self):
+        with self.assertRaisesRegex(LabError, "MEMORY_CONFIRMATION_STATUS"):
+            M.confirmation_record(context(), experiment(), {
+                "status": "PROBABLY_FINE", "confirmation_dataset_sha256": DATASET,
+                "result_sha256": RESULT, "handoff_rows": 60})
 
     def test_rejected_stays_a_failure(self):
         record = M.confirmation_record(context(), experiment(), {

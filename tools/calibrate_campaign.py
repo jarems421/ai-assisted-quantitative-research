@@ -8,17 +8,26 @@ The controls are deliberately separate worlds, not one scale sweep:
 * ``incremental_positive`` has a feature combination that needs the complex
   model.
 * ``economically_viable`` keeps the incremental signal and lowers costs.
-* ``predictive_unprofitable`` keeps the incremental signal and raises costs
-  until the strategy should fail economic viability.
+  Economic viability is excluded from the present proposal.
+* ``predictive_unprofitable`` keeps the incremental signal and raises costs.
+  Economic viability is excluded from the present proposal.
+* ``contaminated_measurement`` keeps the target mechanism but replaces the
+  observable proxy with noise.
 
-A successful incremental fixture is a positive control, not a power estimate.
+No run starts without an explicit ``--approve-jobs`` equal to the computed
+count. ``--dry-run`` prints the same plan and spends nothing. A successful
+fixture is a positive control, not a power estimate.
 """
 import argparse
 import json
 import os
 import tempfile
 from concurrent.futures import ProcessPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
+
+GENERATOR_VERSION = "LAB_DEMO_M1"
+PLAN_SCHEMA = "CALIBRATION_PLAN_V001"
 
 CONTROLS = (
     ("null", {"signal_scale": 0.0, "incremental": False}),
@@ -28,7 +37,75 @@ CONTROLS = (
                              "cost_scale": 0.1}),
     ("predictive_unprofitable", {"signal_scale": 0.1, "incremental": True,
                                  "cost_scale": 100.0}),
+    ("contaminated_measurement", {"signal_scale": 0.1, "incremental": True,
+                                  "contaminated": True}),
 )
+
+# Truth is declared outside the engine input. UNKNOWN, NOT_APPLICABLE and
+# NOT_TESTED are separate states; none is an engine result.
+TRUTH = {
+    "null": {"latent_mechanism": "NONE", "observable_proxy": "VALID",
+             "cross_sectional_truth": "NULL", "comparator_advantage": "NONE",
+             "executable_truth": "NOT_TESTED", "permitted_claim": "NO_PREDICTIVE_INFORMATION"},
+    "predictive_non_incremental": {
+        "latent_mechanism": "SIGNAL_X1", "observable_proxy": "VALID",
+        "cross_sectional_truth": "POSITIVE", "comparator_advantage": "NONE",
+        "executable_truth": "NOT_TESTED", "permitted_claim": "PREDICTIVE_DESCRIPTIVE_ONLY"},
+    "incremental_positive": {
+        "latent_mechanism": "SIGNAL_X1_AND_NOISE", "observable_proxy": "VALID",
+        "cross_sectional_truth": "POSITIVE", "comparator_advantage": "PRESENT",
+        "executable_truth": "NOT_TESTED", "permitted_claim": "INCREMENTAL_SYNTHETIC"},
+    "economically_viable": {
+        "latent_mechanism": "SIGNAL_X1_AND_NOISE", "observable_proxy": "VALID",
+        "cross_sectional_truth": "POSITIVE", "comparator_advantage": "PRESENT",
+        "executable_truth": "NOT_TESTED", "permitted_claim": "EXCLUDED_FROM_THIS_SCOPE"},
+    "predictive_unprofitable": {
+        "latent_mechanism": "SIGNAL_X1_AND_NOISE", "observable_proxy": "VALID",
+        "cross_sectional_truth": "POSITIVE", "comparator_advantage": "PRESENT",
+        "executable_truth": "NOT_TESTED", "permitted_claim": "EXCLUDED_FROM_THIS_SCOPE"},
+    "contaminated_measurement": {
+        "latent_mechanism": "SIGNAL_X1", "observable_proxy": "INVALID",
+        "cross_sectional_truth": "POSITIVE", "comparator_advantage": "NOT_APPLICABLE",
+        "executable_truth": "NOT_TESTED", "permitted_claim": "NO_MEASURED_ASSOCIATION"},
+}
+
+EXCLUDED_CONTROLS = ("economically_viable", "predictive_unprofitable")
+
+
+def plan(pairs, output=None):
+    """The no-execution job count and budget review."""
+    jobs = [(2026121200 + index, name, config)
+            for index in range(pairs) for name, config in CONTROLS]
+    return {
+        "schema": PLAN_SCHEMA, "generator_version": GENERATOR_VERSION,
+        "created_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "pairs_per_control": pairs, "controls": [name for name, _ in CONTROLS],
+        "jobs": len(jobs), "jobs_by_control": {name: pairs for name, _ in CONTROLS},
+        "output": str(output) if output else None,
+        "truth": TRUTH, "excluded_from_claim": list(EXCLUDED_CONTROLS),
+        "execution": "NOT_STARTED", "authorises": [],
+    }
+
+
+def _whetstone_record(record):
+    block = record.get("whetstone") or {}
+    metrics = block.get("metrics") or {}
+    return {
+        "classification": block.get("classification"),
+        "model": block.get("model"),
+        "mean_rank_ic": metrics.get("mean_rank_ic"),
+        "ic_periods": metrics.get("ic_periods"),
+        "ic_inference": metrics.get("ic_inference"),
+        "ic_p_value": metrics.get("ic_p_value_ewc") or metrics.get("ic_p_value_hac")
+        or metrics.get("ic_p_value_block"),
+        "paired_p": metrics.get("paired_ic_difference_p"),
+        "paired_periods": metrics.get("paired_ic_difference_periods"),
+        "effect_ci": metrics.get("ic_ci_95_ewc") or metrics.get("ic_ci_95_hac")
+        or metrics.get("ic_ci_95_block"),
+        "baseline": metrics.get("baseline"),
+        "baseline_selection": metrics.get("baseline_selection"),
+        "claim_reading": metrics.get("claim_reading"),
+    }
 
 
 def trial(job):
@@ -65,7 +142,16 @@ def trial(job):
                      confirmed=confirmation.get("status") in
                      ("EXPLORATORY_CONFIRMED", "CONFIRMED"))
         return {"errors": [str(e)[:500] for e in errors], "seed": seed,
-                "control": control, "gates": gates}
+                "control": control, "gates": gates,
+                "generator_version": GENERATOR_VERSION,
+                "truth": TRUTH[control],
+                "assigned": True, "attempted": True,
+                "whetstone": _whetstone_record(rows[0]) if rows else None,
+                "confirmation": {"status": confirmation.get("status"),
+                                 "reason": confirmation.get("reason"),
+                                 "joint_test": confirmation.get("joint_test"),
+                                 "error_control": confirmation.get("error_control")},
+                "missing_output_reason": None if rows else "NO_EXPERIMENT_RECORD"}
 
 
 def overlap_probe():
@@ -109,9 +195,19 @@ def main():
     parser.add_argument("--pairs", type=int, default=200)
     parser.add_argument("--workers", type=int, default=2)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--approve-jobs", type=int)
     args = parser.parse_args()
     if not 1 <= args.pairs <= 10000:
         parser.error("pairs outside [1, 10000]")
+    prepared = plan(args.pairs, args.output)
+    if args.dry_run:
+        print(json.dumps({**prepared, "execution": "NOT_STARTED_DRY_RUN"}, indent=2))
+        return
+    if args.approve_jobs != prepared["jobs"]:
+        parser.error(f"pass --approve-jobs {prepared['jobs']} to dispatch this plan")
+    if args.output.exists():
+        parser.error("output exists; refuse to overwrite a previous calibration log")
     for name in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS"):
         os.environ[name] = "1"
     jobs = [(2026121200 + i, name, config)
@@ -119,6 +215,7 @@ def main():
     counts = {name: {} for name, _ in CONTROLS}
     with args.output.open("x", encoding="utf-8") as log, \
             ProcessPoolExecutor(args.workers) as pool:
+        print(json.dumps(prepared, sort_keys=True), file=log, flush=True)
         for row in pool.map(trial, jobs):
             print(json.dumps(row, sort_keys=True), file=log, flush=True)
             totals = counts[row["control"]]

@@ -206,7 +206,66 @@ class WhetstoneV2Tests(unittest.TestCase):
         self.assertIn("not adjusted", selection["warning"])
         self.assertIn(metrics["claim_reading"]["predictive_information"], (True, False))
         self.assertIn(metrics["claim_reading"]["simple_baseline_viability"],
-                      {"SUPPORTED", "NOT_SUPPORTED"})
+                      {"POSITIVE_RANK_IC_DESCRIPTIVE", "NOT_SUPPORTED"})
+
+    def test_a_declared_comparator_is_fixed_before_evaluation(self):
+        self.spec["metrics"]["baseline_selection"] = "FIXED"
+        self.spec["metrics"]["primary_baseline"] = "PERSISTENCE"
+        self.write()
+        metrics = self.run_at("fixed-baseline")["analysis"]["metrics"]
+        selection = metrics["baseline_selection"]
+        self.assertEqual(selection["paired_comparator"], "PERSISTENCE")
+        self.assertEqual(selection["selection_basis"], "DECLARED_BEFORE_EVALUATION")
+        self.assertTrue(selection["calibrated_for_paired_ic"])
+        self.assertIn(selection["rmse_selected_comparator"], metrics["baselines"])
+        self.assertIn("declared before evaluation", selection["warning"])
+
+    def test_a_fixed_comparator_must_be_in_the_declared_suite(self):
+        self.spec["metrics"]["baseline_selection"] = "FIXED"
+        self.spec["metrics"]["primary_baseline"] = "NOT_DECLARED"
+        self.write()
+        with self.assertRaisesRegex(C.WhetstoneError, "BASELINE_PRIMARY"):
+            R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")
+
+    def test_a_per_fold_parameter_vector_is_used_verbatim(self):
+        # Finding 18: the V002 engine discarded the vector the outer tuner had
+        # recorded, so every fold silently used the global params. The recorded
+        # receipt and the fitted models must agree.
+        alphas = [0.001, 1.0, 100.0, 1000.0]
+        self.spec["model"]["per_fold"] = [{"alpha": value} for value in alphas]
+        self.write()
+        first = self.run_at("per-fold-a")
+        analysis = first["analysis"]
+        self.assertEqual(analysis["model"]["parameter_basis"], "DECLARED_PER_FOLD")
+        self.assertEqual([fold["parameters"]["alpha"] for fold in analysis["folds"]], alphas)
+        self.assertEqual([fold["parameter_basis"] for fold in analysis["folds"]],
+                         ["DECLARED_PER_FOLD"] * len(alphas))
+        # Changing fold 0 must change fold 0's predictions only.
+        self.spec["model"]["per_fold"][0] = {"alpha": 1000.0}
+        self.write()
+        second = self.run_at("per-fold-b")
+        first_predictions = {(row["date"], row["entity"]): row["prediction"]
+                             for row in analysis["predictions"]}
+        second_predictions = {(row["date"], row["entity"]): row["prediction"]
+                              for row in second["analysis"]["predictions"]}
+        first_fold = folds(self.days)[0]
+        changed = [key for key in first_predictions
+                   if first_fold["test_start"] <= key[0] <= first_fold["test_end"]]
+        unchanged = [key for key in first_predictions
+                     if key[0] > first_fold["test_end"]]
+        self.assertTrue(changed and unchanged)
+        self.assertTrue(any(abs(first_predictions[key] - second_predictions[key]) > 1e-12
+                            for key in changed))
+        self.assertTrue(all(first_predictions[key] == second_predictions[key]
+                            for key in unchanged))
+
+    def test_per_fold_and_internal_tuning_are_ambiguous(self):
+        self.spec["model"]["per_fold"] = [{"alpha": 1.0} for _ in folds(self.days)]
+        self.spec["model"]["tuning"] = {"grid": {"alpha": [0.1, 10.0]},
+                                        "minimum_inner_periods": 2}
+        self.write()
+        with self.assertRaisesRegex(C.WhetstoneError, "MODEL_SELECTION_AMBIGUOUS"):
+            R.plan(self.spec_path, self.root / "out", "SYNTHETIC_FIXTURE")
 
     def test_constant_prediction_cannot_produce_a_spread(self):
         rows = [E2.Row(self.days[0], f"E{i:02d}", float(i), [0.0, 0.0],

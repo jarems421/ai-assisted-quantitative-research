@@ -329,6 +329,16 @@ def confirmation_record(context, experiment, confirmation):
         # The predictive test passed, but the estimate is smaller than the
         # declared minimum effect. It is not a confirmed effect of that size.
         outcome, failure = "SUPPORTED", None
+    elif status == "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE":
+        # The point estimate reaches the declared effect but the interval does
+        # not. This is a supported association, never a confirmed magnitude.
+        outcome, failure = "SUPPORTED", None
+    elif status == "EVIDENCE_AGAINST_DECLARED_MAGNITUDE":
+        # The interval excludes the declared magnitude. This is not a failed
+        # predictive test and not economic falsification of the mechanism.
+        outcome, failure = "UNINFORMATIVE", "DECLARED_MAGNITUDE_NOT_SUPPORTED"
+    elif status == "MAGNITUDE_UNCERTAIN":
+        outcome, failure = "UNRESOLVED", "MAGNITUDE_UNCERTAIN"
     elif status == "UNDERPOWERED":
         outcome, failure = "UNRESOLVED", "INSUFFICIENT_STATISTICAL_EVIDENCE"
     elif status == "NOT_COMPUTED":
@@ -336,8 +346,12 @@ def confirmation_record(context, experiment, confirmation):
         outcome, failure = "UNRESOLVED", "NO_USABLE_ESTIMATE"
     elif status == "REJECTED":
         outcome, failure = "REJECTED", "INSUFFICIENT_STATISTICAL_EVIDENCE"
+    elif status in {"INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"}:
+        outcome, failure = "OPERATIONAL_FAILURE", status
     else:
-        outcome, failure = "OPERATIONAL_FAILURE", "OPERATIONAL_FAILURE"
+        # An unknown label must fail validation. It must never become a
+        # success, a rejection or an operational failure by default.
+        need(False, "MEMORY_CONFIRMATION_STATUS")
     dataset = confirmation.get("confirmation_dataset_sha256") or context.get("dataset_sha256")
     need(isinstance(dataset, str) and CT.HASH_PATTERN.fullmatch(dataset),
          "MEMORY_CONFIRMATION_DATASET")

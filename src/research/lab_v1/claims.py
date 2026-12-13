@@ -411,7 +411,15 @@ def p_value(result):
         key = {"EWC": "ic_p_value_ewc", "HAC": "ic_p_value_hac",
                "BLOCK_BOOTSTRAP": "ic_p_value_block"}[method]
         value = metrics.get(key)
-        return float(value) if type(value) in (float, int) and 0 <= value <= 1 else None
+        if type(value) not in (float, int) or not 0 <= value <= 1:
+            return None
+        if method == "BLOCK_BOOTSTRAP":
+            # With B draws the smallest positive two-sided bootstrap p is 2/B.
+            # A zero tail count is a resolution limit, not infinite precision.
+            draws = metrics.get("ic_bootstrap_draws")
+            if type(draws) is not int or draws < 2 or float(value) < 2.0 / draws:
+                return None
+        return float(value)
     for key in ("ic_p_value_hac", "ic_p_value_block"):
         value = metrics.get(key)
         if type(value) in (int, float) and math.isfinite(float(value)):

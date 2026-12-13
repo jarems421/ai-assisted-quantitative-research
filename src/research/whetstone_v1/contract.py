@@ -292,6 +292,7 @@ def _v002_model(model, fold_count):
         if "max_leaf_nodes" in params:
             integer(params["max_leaf_nodes"], "GB_LEAVES", low=2, high=255)
     tuning = model.get("tuning")
+    need(not (tuning is not None and "per_fold" in model), "MODEL_SELECTION_AMBIGUOUS")
     if tuning is not None:
         exact(tuning, {"grid", "minimum_inner_periods"}, "TUNING")
         grid = tuning["grid"]
@@ -367,7 +368,8 @@ def validate_spec_v002(spec):
     metrics = spec["metrics"]
     need(isinstance(metrics, dict), "METRICS: object required")
     need({"primary", "minimum_ic", "minimum_skill", "baselines"} <= set(metrics)
-         <= {"primary", "minimum_ic", "minimum_skill", "baselines", "ic_inference"},
+         <= {"primary", "minimum_ic", "minimum_skill", "baselines", "ic_inference",
+             "baseline_selection", "primary_baseline"},
          "METRICS")
     need(metrics["primary"] == "RANK_IC", "PRIMARY_METRIC")
     minimum_ic = number(metrics["minimum_ic"], "MINIMUM_IC", low=0, high=1)
@@ -380,6 +382,12 @@ def validate_spec_v002(spec):
     need(len(set(baselines)) == len(baselines), "BASELINES_DUPLICATE")
     need("TRAIN_MEAN" in baselines, "BASELINE_TRAIN_MEAN_REQUIRED")
     need({"PERSISTENCE", "ZERO"} & set(baselines), "BASELINE_NAIVE_REQUIRED")
+    selection = metrics.get("baseline_selection", "SAME_TEST_RMSE")
+    need(selection in {"SAME_TEST_RMSE", "FIXED"}, "BASELINE_SELECTION")
+    if selection == "FIXED":
+        need(metrics.get("primary_baseline") in baselines, "BASELINE_PRIMARY")
+    else:
+        need("primary_baseline" not in metrics, "BASELINE_PRIMARY_UNUSED")
     if "ic_inference" in metrics:
         inf = metrics["ic_inference"]
         need(isinstance(inf, dict) and "method" in inf, "IC_INFERENCE")

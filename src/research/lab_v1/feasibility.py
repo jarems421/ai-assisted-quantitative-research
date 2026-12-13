@@ -24,7 +24,11 @@ FRACTIONS = (0.35, 0.45, 0.55, 0.65, 0.75, 0.85)
 WIDTH = 8
 MINIMUM_CONFIRMATION_PERIODS = 36
 PAIRED_INFERENCE = "EWC"
-PAIRED_MINIMUM_PERIODS = 24
+# The paired incremental test carries the same classification floor as the
+# primary test. A design with 24-35 shared dates can describe a paired IC but
+# cannot support the confirmatory claim. Inference V002 keeps its separate
+# 24-period floor for a descriptive estimate.
+PAIRED_MINIMUM_PERIODS = MINIMUM_CONFIRMATION_PERIODS
 STATUSES = ("STRUCTURALLY_INCAPABLE", "STRUCTURALLY_FEASIBLE_UNDERPOWERED",
             "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED", "ADEQUATELY_POWERED",
             "UNRESOLVED")
@@ -91,10 +95,11 @@ def assess_confirmation(panel_days, horizon, *, inference="EWC",
 
     The mandatory paired test is always EWC over horizon-spaced dates, even
     when the primary inference is HAC or a block bootstrap. Both tests must be
-    capable before the design can run. The 36-period primary floor applies to
-    every admitted inference: EWC counts spacing-adjusted periods, while HAC and
-    block bootstrap count test days. ``test_days`` is the exact union of the
-    generated confirmation test windows; the theoretical geometry is a fallback.
+    capable before the design can run. The 36-period classification floor
+    applies to every admitted inference and to the paired EWC test: EWC counts
+    spacing-adjusted periods, while HAC and block bootstrap count test days.
+    ``test_days`` is the exact union of the generated confirmation test
+    windows; the theoretical geometry is a fallback.
     """
     need(inference in {"EWC", "HAC", "BLOCK_BOOTSTRAP", "IID"},
          "FEASIBILITY_INFERENCE")

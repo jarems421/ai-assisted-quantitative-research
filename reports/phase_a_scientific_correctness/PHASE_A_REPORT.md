@@ -470,7 +470,7 @@ No real campaign is authorised.
 |---|---|
 | A stale first release could be replaced by a fresh revision | Fixed. First-vintage identity is chosen per period before age filtering. The 25 March counterexample returns missing for `FIRST_AS_OF` and 115 for `LATEST_AS_OF`. |
 | Feasibility was checked at preflight but not execution | Fixed. `driver.run` recomputes the same design and calls `_design_refusal` before budget or any runner. An adversarial test supplies a plan hash under a mocked refusal. |
-| Paired EWC was omitted from feasibility when primary inference was HAC or bootstrap | Fixed. Feasibility reports primary and paired counts; the 36-period primary floor applies to every admitted inference and the paired EWC floor is 24 periods. HAC on a 250-day, 5-day design is refused. The execution guard counts the exact union of the generated confirmation test windows. |
+| Paired EWC was omitted from feasibility when primary inference was HAC or bootstrap | Fixed. Feasibility reports primary and paired counts; the 36-period primary floor applies to every admitted inference. The paired EWC floor was 24 periods in this pass; the 13 December implementation follow-up raised it to the same 36-period classification floor (section 17). HAC on a 250-day, 5-day design is refused. The execution guard counts the exact union of the generated confirmation test windows. |
 | RMSE-selected comparator was not distinguished from a calibrated ranking comparator | Reported, not hidden. `baseline_selection` states the evaluation-row RMSE basis, `calibrated_for_paired_ic: false`, the strongest ranking baseline and a simple-baseline viability reading. Phase B must test the four comparator policies; no production gate is relaxed. |
 | Programme error control used only the primary p-value | Fixed. `p_joint = max(p_primary, p_paired)` is used for the confirmation claim; a missing paired component fails closed. The alpha-spending threshold is unchanged. |
 | MDE, observed effect and confidence-supported effect were conflated | Fixed. Labels separate point-estimate, interval-supported and evidence-against readings. The confirmation driver uses an EWC, HAC or block interval matching the declared inference. Prospective power is a separate `power_status`. |
@@ -495,3 +495,31 @@ No real campaign is authorised.
 6. Name the data route or confirm that real-data work stays externally blocked.
 
 No Phase C or D calibration should start before these decisions.
+
+## 17. Post-checkpoint implementation note (2026-12-13)
+
+A bounded pre-Phase B corrective pass followed this checkpoint. It does not
+change the Phase A evidence above. Current records are
+`reports/pre_phase_b_corrective/`:
+
+- Paired EWC feasibility now uses the 36-period classification floor. A
+  250-day, 3-day design has 26 paired periods and is refused before execution.
+- The V002 engine uses a declared `per_fold` parameter vector verbatim. It
+  previously discarded the vector and used the global parameters on every fold.
+- A frozen comparator policy (`FIXED`) selects one declared baseline before
+  evaluation. The legacy same-test RMSE selection remains the production default
+  and is reported as an uncalibrated audit reference.
+- The three interval-controlled claim labels are accepted by the ledger,
+  contract, programme, status and memory paths. An unknown label is refused.
+- A block-bootstrap p-value below its 2/B resolution limit fails closed.
+- Large confirmation panels no longer use a saturated sketch to claim zero
+  overlap. Exact keys are used when available; a large panel without exact keys
+  is unresolved and blocks reuse. A disjoint date range still proves zero.
+- The calibration harness now declares six controls, keeps truth outside the
+  engine, preserves one output per assignment, and requires an explicit job
+  count before dispatch. No main calibration was run.
+
+The implementation register and readiness assessment in that directory list
+the remaining W3/W4 findings. Reduced, full, real and forward studies remain
+blocked. The predictive-only restriction is unchanged. Phase B still needs a
+separate owner decision.

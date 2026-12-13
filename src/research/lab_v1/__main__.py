@@ -79,13 +79,14 @@ def _demo_experiments(count):
 
 def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPTIVE_UCB1",
          execute=True, *, seed=20261209, signal_scale=1.0, entities=40, sparse=False,
-         incremental=False, cost_scale=1.0):
+         incremental=False, cost_scale=1.0, contaminated=False):
     """One synthetic campaign to its first scientific refusal or confirmation."""
     root = Path(out)
     need(not root.exists(), "DEMO_OUTPUT_EXISTS")
     need(type(cost_scale) in (int, float) and cost_scale > 0, "DEMO_COST_SCALE")
     need(isinstance(experiments, int) and 3 <= experiments <= 100, "DEMO_EXPERIMENTS")
     need(policy in {"FIXED", "ADAPTIVE_UCB1"}, "DEMO_POLICY")
+    need(isinstance(contaminated, bool), "DEMO_CONTAMINATED")
     if max_stage_runs is None:
         # Reserved runs for this plan, with headroom. A smaller declared budget
         # is refused by the campaign's own preflight, not by the demo.
@@ -220,6 +221,10 @@ def demo(out, max_stage_runs=None, maximum_pbo=0.5, experiments=3, policy="ADAPT
         whetstone_b["variables"]["features"] = ["x1_b", "noise"]
         whetstone_b["metrics"]["baselines"] = ["TRAIN_MEAN", "PERSISTENCE",
                                                  "ONE_FEATURE_SORT", "EQUAL_WEIGHT_COMPOSITE"]
+    if contaminated:
+        # The target still depends on x1, but the observable proxy is noise.
+        # This is an invalid-measurement arm, not a test of the mechanism.
+        whetstone_a["variables"]["features"] = ["noise"]
     whetstone_c = whetstone("WHT-LAB-C", "OLS", {}, "TRAIN_MEAN")
     whetstone_c["variables"]["features"] = ["x1_weak"]
     whetstone_c["question"] = "Does a weak synthetic feature predict the next-date target out of sample?"

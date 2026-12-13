@@ -114,7 +114,9 @@ def _software():
     import scipy
     import sklearn
     import statsmodels
-    return {"engine_version": "WHETSTONE_V003", "gate_version": "LAB_GATES_V005",
+    # V004 uses a declared per_fold vector verbatim and records the comparator
+    # basis. A V003 run with a per_fold vector silently used the global params.
+    return {"engine_version": "WHETSTONE_V004", "gate_version": "LAB_GATES_V005",
             "python": platform.python_version(), "numpy": numpy.__version__, "scipy": scipy.__version__,
             "statsmodels": statsmodels.__version__, "scikit_learn": sklearn.__version__,
             "platform": platform_label()}

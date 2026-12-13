@@ -905,6 +905,29 @@ class CampaignTests(unittest.TestCase):
             with self.assertRaisesRegex(Exception, "HAC_REQUIRES_TIME_SERIES"):
                 CC.validate_spec(spec)
 
+    def test_calibration_plan_is_counted_before_dispatch(self):
+        from tools import calibrate_campaign as CAL
+        prepared = CAL.plan(2, Path("unused.json"))
+        self.assertEqual(prepared["jobs"], 12)
+        self.assertEqual(set(prepared["jobs_by_control"]), set(prepared["controls"]))
+        self.assertEqual(prepared["execution"], "NOT_STARTED")
+        self.assertEqual(prepared["truth"]["contaminated_measurement"]["observable_proxy"],
+                         "INVALID")
+        self.assertEqual(prepared["truth"]["null"]["cross_sectional_truth"], "NULL")
+        self.assertEqual(set(prepared["excluded_from_claim"]),
+                         {"economically_viable", "predictive_unprofitable"})
+
+    def test_contaminated_measurement_reaches_no_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp) / "contaminated"
+            demo(out, seed=2026121205, entities=16, signal_scale=0.1,
+                 incremental=True, contaminated=True)
+            summary = json.loads((out / "run" / "summary.json").read_text(encoding="utf-8"))
+            self.assertEqual(summary["candidates"], [])
+            self.assertTrue(all(row["stop_reason"] == "NO_INCREMENTAL_SKILL"
+                                for row in summary["experiments"]))
+            self.assertIsNone(summary["confirmation"])
+
 
 if __name__ == "__main__":
     unittest.main()

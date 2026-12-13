@@ -89,7 +89,10 @@ _register(Schema(
            # meaning of an existing row; a reader that knows only the old values
            # still validates every old record.
            "outcome": {"PENDING", "CONFIRMED", "EXPLORATORY_CONFIRMED",
-                       "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED", "UNDERPOWERED",
+                       "SUPPORTED_BELOW_DECLARED_EFFECT",
+                       "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
+                       "EVIDENCE_AGAINST_DECLARED_MAGNITUDE", "MAGNITUDE_UNCERTAIN",
+                       "REJECTED", "UNDERPOWERED",
                        "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"}},
     purpose="One confirmation panel bound to one run. ACCESSED is permanent."))
 
@@ -171,6 +174,8 @@ _register(Schema(
               "mde_interpretation": DICT, "target_alignment": STR},
     enums={"status": {"CONFIRMED", "REJECTED", "NOT_RUN", "NOT_COMPUTED",
                       "EXPLORATORY_CONFIRMED", "SUPPORTED_BELOW_DECLARED_EFFECT",
+                      "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE",
+                      "EVIDENCE_AGAINST_DECLARED_MAGNITUDE", "MAGNITUDE_UNCERTAIN",
                       "UNDERPOWERED"},
            "claim_grade": {"EXPLORATORY", "CONFIRMATORY"}},
     purpose="One one-use confirmation whose basis is the selection record (WP-17)."))

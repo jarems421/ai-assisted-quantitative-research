@@ -127,9 +127,10 @@ def write_confirmation(path, value):
                     "confirmation_dataset_sha256", "claim_grade"):
             need(key in value, f"CONFIRMATION_{key.upper()}")
         need(value["one_use"] is True, "CONFIRMATION_ONE_USE")
-    need(value["status"] in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
-                             "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED",
-                             "UNDERPOWERED", "NOT_COMPUTED", "NOT_RUN"},
+    from . import claims as CL
+    # One versioned vocabulary. A claim label that the claim module can emit
+    # must be writable here, or the scientific result cannot be recorded.
+    need(value["status"] in set(CL.STATUSES) | {"NOT_RUN"},
          "CONFIRMATION_STATUS")
     raw = (json.dumps(value, indent=2, sort_keys=True, allow_nan=False) + "\n").encode()
     if path.exists():

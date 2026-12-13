@@ -42,6 +42,16 @@ def _ar1(rng, length, phi, draws, burn=100):
     return lfilter([1.0], [1.0, -phi], noise, axis=0)[burn:].T
 
 
+def _ar2(rng, length, phi2, draws, burn=100):
+    """X_t = phi2 * X_(t-2) + independent Gaussian noise.
+
+    The marginal lag-one correlation is zero, so the lag-one persistence gate
+    cannot see this dependence.
+    """
+    noise = rng.normal(size=(length + burn, draws)) * math.sqrt(1 - phi2 ** 2)
+    return lfilter([1.0], [1.0, 0.0, -phi2], noise, axis=0)[burn:].T
+
+
 def _ma4(rng, length, theta, draws, burn=50):
     noise = rng.normal(size=(length + burn, draws))
     return lfilter([1.0, theta, theta, theta, theta], [1.0], noise, axis=0)[burn:].T
@@ -145,6 +155,61 @@ class InferenceV2Tests(unittest.TestCase):
         size, nu = _rejection_rate(heavy)
         print(f"AR(0.6) t(5) T=250 nu={nu} size={size:.4f}")
         self.assertLessEqual(size, 0.10)
+
+    def test_lag_two_dependence_is_invisible_to_the_lag_one_gate(self):
+        # The audited Gaussian AR(2) world. It is a known failure world, kept
+        # exposed for diagnosis; it is never a target to tune away.
+        matrix = _ar2(np.random.default_rng(SEED + 850), 60, 0.85, 2000)
+        size, nu = _rejection_rate(matrix)
+        centered = matrix - matrix.mean(axis=1, keepdims=True)
+        lag1 = np.sum(centered[:, 1:] * centered[:, :-1], axis=1) \
+            / np.sum(centered ** 2, axis=1)
+        lag2 = np.sum(centered[:, 2:] * centered[:, :-2], axis=1) \
+            / np.sum(centered ** 2, axis=1)
+        print(f"\nAR(2) 0.85 T=60 raw size={size:.4f} "
+              f"mean lag1={float(np.mean(lag1)):.3f} lag2={float(np.mean(lag2)):.3f}")
+        # The sample lag-one estimate has a downward finite-sample bias at this
+        # persistence, but it stays far from the gate. The lag-two estimate is
+        # the dependence the gate never reads.
+        self.assertLess(abs(float(np.mean(lag1))), 0.25)
+        self.assertGreater(float(np.mean(lag2)), 0.70)
+        self.assertGreater(size, 0.15)
+        example = matrix[int(np.argmax(lag2))]
+        estimate = I.ewc_mean(example)
+        self.assertGreater(estimate["nu"], 0)
+        self.assertNotEqual(estimate["resolution"], I.UNRESOLVED_HIGH_PERSISTENCE)
+
+    def test_heterogeneous_loadings_create_rank_dependence(self):
+        # Finding 40: an equal additive shift cancels from ranks. Heterogeneous
+        # loadings and persistent entity residuals do not cancel.
+        rng = np.random.default_rng(SEED + 77)
+        dates, entities = 80, 30
+        betas = 0.2 + 0.8 * rng.random(entities)
+        gammas = 0.2 + 0.8 * rng.random(entities)
+        feature_factor = _ar1(rng, dates, 0.5, 1)[0]
+        target_factor = _ar1(rng, dates, 0.5, 1)[0]
+        feature_residual = _ar1(rng, dates, 0.5, entities).T
+        target_residual = _ar1(rng, dates, 0.5, entities).T
+        feature_residual = feature_residual / feature_residual.std(axis=0)
+        target_residual = target_residual / target_residual.std(axis=0)
+        feature = feature_factor[:, None] * betas[None, :] + \
+            feature_residual * np.sqrt(1 - betas ** 2)[None, :]
+        target = target_factor[:, None] * gammas[None, :] + \
+            target_residual * np.sqrt(1 - gammas ** 2)[None, :]
+        pairwise = np.corrcoef(feature.T)
+        upper = pairwise[np.triu_indices(entities, 1)]
+        self.assertGreater(float(np.mean(upper)), 0.10)
+        # A common date shift changes no rank, so it changes no IC.
+        shift = rng.normal(size=dates)
+        plain_ranks = np.argsort(np.argsort(feature, axis=1), axis=1)
+        shifted_ranks = np.argsort(np.argsort(feature + shift[:, None], axis=1), axis=1)
+        np.testing.assert_array_equal(plain_ranks, shifted_ranks)
+        # Independent feature and target factors give a null association.
+        ic = []
+        for row in range(dates):
+            ic.append(np.corrcoef(plain_ranks[row], np.argsort(
+                np.argsort(target[row])))[0, 1])
+        self.assertLess(abs(float(np.mean(ic))), 0.10)
 
     def test_cross_sectional_dependence(self):
         rng = np.random.default_rng(SEED + 77)

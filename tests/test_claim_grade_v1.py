@@ -10,6 +10,9 @@ from pathlib import Path
 from src.research.lab_v1 import LabError
 from src.research.lab_v1 import campaign as C
 from src.research.lab_v1 import claims as CL
+from src.research.lab_v1 import contracts_v003 as CT
+from src.research.lab_v1 import ledger as L
+from src.research.lab_v1 import memory as M
 from src.research.spec import digest
 
 HASH = "a" * 64
@@ -154,6 +157,70 @@ class EffectTests(unittest.TestCase):
                          "EXPLORATORY_CONFIRMED")
         self.assertEqual(CL.confirmation_status("EXPLORATORY", True, 0.05, 0.03, 60),
                          "EXPLORATORY_CONFIRMED")
+
+
+class ConfirmationVocabularyTests(unittest.TestCase):
+    """Every claim label can travel through the writer and the validator."""
+
+    def _confirmation(self, status):
+        return {
+            "schema": "LAB_CONFIRMATION_V003", "campaign_id": "C-1",
+            "experiment_id": "E-1", "candidate_configuration_id": "E-1/temper@1.0",
+            "status": status, "claim_grade": "CONFIRMATORY",
+            "confirmation_dataset_sha256": "d" * 64,
+            "deflation_basis": {"n": 5, "sigma": 0.1, "unit": "PER_PERIOD",
+                                "method": "DECLARED", "source": "SELECTION_ACCOUNTING_V002"},
+            "selection_accounting_sha256": "a" * 64, "dsr": 0.97, "gate": 0.95,
+            "mde": 0.03, "one_use": True,
+            "selection_range": {"start": "2021-01-04", "end": "2021-06-20"},
+            "confirmation_range": {"start": "2021-07-01", "end": "2022-01-01"},
+            "result_sha256": "b" * 64, "recorded_at_utc": "2026-12-13T00:00:00+00:00",
+            "temper_deflation_basis": "DECLARED_TRIAL_DISPERSION",
+            "authorises": [],
+        }
+
+    def test_every_claim_status_is_writable_and_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for index, status in enumerate(CL.STATUSES):
+                with self.subTest(status=status):
+                    value = self._confirmation(status)
+                    path = Path(tmp) / f"confirmation-{index}.json"
+                    L.write_confirmation(path, value)
+                    CT.validate("LAB_CONFIRMATION_V003", value)
+
+    def test_an_unknown_status_is_refused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(LabError, "CONFIRMATION_STATUS"):
+                L.write_confirmation(Path(tmp) / "confirmation.json",
+                                     self._confirmation("PROBABLY_FINE"))
+
+    def test_interval_statuses_keep_their_distinct_reading(self):
+        context = {"campaign_id": "C-1", "programme_id": "P-1",
+                   "dataset_sha256": "d" * 64, "fixture": "SYNTHETIC"}
+        experiment = {"id": "E-1", "hypothesis_id": "H-1"}
+        expected = {
+            "SUPPORTED_AT_POINT_ESTIMATE_NOT_CONFIDENCE": ("SUPPORTED", None),
+            "EVIDENCE_AGAINST_DECLARED_MAGNITUDE": ("UNINFORMATIVE",
+                                                     "DECLARED_MAGNITUDE_NOT_SUPPORTED"),
+            "MAGNITUDE_UNCERTAIN": ("UNRESOLVED", "MAGNITUDE_UNCERTAIN"),
+        }
+        for status, (outcome, failure) in expected.items():
+            with self.subTest(status=status):
+                record = M.confirmation_record(context, experiment, {
+                    "status": status, "confirmation_dataset_sha256": "d" * 64,
+                    "result_sha256": "b" * 64, "handoff_rows": 60})
+                self.assertEqual(record["outcome_class"], outcome)
+                self.assertEqual(record["failure_class"], failure)
+                self.assertNotEqual(record["outcome_class"], "CONFIRMED")
+
+    def test_block_bootstrap_zero_tail_is_not_unlimited_precision(self):
+        metrics = {"ic_inference": "BLOCK_BOOTSTRAP", "ic_p_value_block": 0.0,
+                   "ic_bootstrap_draws": 1000}
+        self.assertIsNone(CL.p_value({"analysis": {"metrics": metrics}}))
+        metrics["ic_p_value_block"] = 0.004
+        self.assertEqual(CL.p_value({"analysis": {"metrics": metrics}}), 0.004)
+        metrics["ic_p_value_block"] = 0.001
+        self.assertIsNone(CL.p_value({"analysis": {"metrics": metrics}}))
 
 
 class ErrorControlTests(unittest.TestCase):

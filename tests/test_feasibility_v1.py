@@ -62,6 +62,27 @@ class ConfirmationGeometryTests(unittest.TestCase):
                     F.assess_confirmation(250, 1, inference=method, test_days=36)["status"],
                     "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED")
 
+    def test_paired_ewc_needs_36_shared_dates_at_every_horizon(self):
+        # 24 is the descriptive inference floor. The confirmatory paired test
+        # shares the 36-period classification floor; a 24-35 date pair cannot
+        # supply the joint claim.
+        for days in (23, 24, 35):
+            with self.subTest(days=days):
+                value = F.assess_confirmation(250, 1, test_days=days)
+                self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
+                self.assertIn(f"PAIRED_EWC_PERIODS:{days}<36", value["reason"])
+        self.assertEqual(F.assess_confirmation(250, 1, test_days=36)["status"],
+                         "STRUCTURALLY_FEASIBLE_POWER_UNRESOLVED")
+
+    def test_a_three_day_hac_plan_with_26_pairs_is_refused(self):
+        for method in ("HAC", "BLOCK_BOOTSTRAP"):
+            with self.subTest(method=method):
+                value = F.assess_confirmation(250, 3, inference=method, test_days=78)
+                self.assertEqual(value["usable_ic_periods"], 78)
+                self.assertEqual(value["paired_usable_ic_periods"], 26)
+                self.assertEqual(value["status"], "STRUCTURALLY_INCAPABLE")
+                self.assertIn("PAIRED_EWC_PERIODS:26<36", value["reason"])
+
     def test_a_longer_panel_can_supply_36_spaced_periods(self):
         for horizon in (1, 5):
             days = F.minimum_panel_days(horizon)

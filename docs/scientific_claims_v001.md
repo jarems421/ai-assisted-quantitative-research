@@ -57,13 +57,19 @@ periods and a one-use confirmation panel. It produces one of:
 The declared MDE is a minimum detectable effect, not a minimum economically
 meaningful effect. The two must not be treated as the same quantity.
 
-The comparator for the paired test is currently selected by out-of-sample RMSE
-on the evaluation rows. Its p-value is therefore not adjusted for comparator
-selection and is not a calibrated incremental-skill p-value. A simple ranking
-baseline can carry predictive information even when the complex model adds no
-incremental value; the Whetstone result reports these as separate readings.
-Feature panels now declare `engine_version`; historical panels without it are
-reported as `LEGACY_SEMANTICS_NOT_REPLAYED`, not silently rebuilt.
+The paired test has two comparator modes. `SAME_TEST_RMSE` keeps the legacy
+rule and is reported as an identified audit reference: the comparator is chosen
+on the evaluation rows, so its p-value is not adjusted for comparator selection.
+`FIXED` names one declared comparator in the spec; it is selected before
+evaluation and needs no comparator-selection adjustment. The production default
+stays `SAME_TEST_RMSE`. A frozen calibration proposal may use `FIXED` with a
+deployable simple rule; it may not switch the production gate silently. A simple
+ranking baseline can carry predictive information even when the complex model
+adds no incremental value. A positive baseline rank IC is descriptive until the
+baseline has its own frozen test; Whetstone reports predictive information,
+incremental model value and simple-baseline viability separately. Feature panels
+now declare `engine_version`; historical panels without it are reported as
+`LEGACY_SEMANTICS_NOT_REPLAYED`, not silently rebuilt.
 
 ## Errors and families
 

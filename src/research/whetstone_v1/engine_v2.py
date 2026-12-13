@@ -188,6 +188,21 @@ def _tune(spec, train, fold_index):
     }
 
 
+def _fold_parameters(spec, train, fold_index):
+    """Use the one declared tuning route for this fold.
+
+    A supplied ``per_fold`` vector is an external, already selected parameter
+    set. It must be used verbatim; silently replacing it with the global
+    ``params`` would make the recorded tuning receipt false. Internal tuning is
+    used only when no vector is supplied.
+    """
+    model = spec["model"]
+    if "per_fold" in model:
+        return dict(model["per_fold"][fold_index]), None, "DECLARED_PER_FOLD"
+    params, tuning = _tune(spec, train, fold_index)
+    return params, tuning, ("INTERNAL_TRAINING_TUNING" if tuning is not None else "FIXED")
+
+
 def _demean(rows, values):
     """Remove the common return (or score) separately at each decision."""
     groups = {}
@@ -436,7 +451,7 @@ def evaluate(spec, dataset):
              f"FOLD_{index}_TRAIN_TOO_SMALL_AFTER_PURGE" if purged
              else f"FOLD_{index}_TRAIN_TOO_SMALL")
         need(len(test) >= spec["sample"]["min_test_rows"], f"FOLD_{index}_TEST_TOO_SMALL")
-        params, tuning = _tune(spec, train, index)
+        params, tuning, parameter_basis = _fold_parameters(spec, train, index)
         if tuning is not None:
             tuning_by_fold[str(index)] = tuning
         model = _fit(spec, params, train)
@@ -463,7 +478,9 @@ def evaluate(spec, dataset):
             "last_predictable_decision": decisions[-1].isoformat(),
             "train_start": fold["train_start"], "train_end": fold["train_end"],
             "test_start": fold["test_start"], "test_end": fold["test_end"],
-            "test_dates": len(decisions),
+            "test_dates": len(decisions), "parameters": dict(params),
+            "parameter_basis": parameter_basis,
+            "training_cutoff": fold["train_end"],
             "rmse": float(np.sqrt(np.mean((fold_targets[-1] - _demean(test, prediction)) ** 2))),
         })
         pooled_rows.extend(test)
@@ -482,7 +499,13 @@ def evaluate(spec, dataset):
             "rank_ic": float(np.mean([x["ic"] for x in ic_values])) if ic_values else None,
             "skill": (1 - mse / base_mse) if base_mse > 0 else None,
         }
-    best = min(baselines, key=lambda kind: (baseline_rows[kind]["rmse"], kind))
+    # A comparator chosen on the same rows as the paired test makes its p-value
+    # selection-dependent. The legacy default keeps that rule as an identified
+    # audit reference. A frozen proposal declares FIXED and names its comparator
+    # before evaluation. The same-test RMSE winner is always reported beside it.
+    mode = spec["metrics"].get("baseline_selection", "SAME_TEST_RMSE")
+    rmse_best = min(baselines, key=lambda kind: (baseline_rows[kind]["rmse"], kind))
+    best = spec["metrics"]["primary_baseline"] if mode == "FIXED" else rmse_best
     best_mse = baseline_rows[best]["rmse"] ** 2
     for fold, targets, preds in zip(fold_results, fold_targets, fold_baseline_preds):
         fold["baseline"] = best
@@ -607,26 +630,34 @@ def evaluate(spec, dataset):
                       if row.get("rank_ic") is not None}
     strongest = max(rank_baselines, key=lambda kind: (rank_baselines[kind], kind)) \
         if rank_baselines else None
+    declared = mode == "FIXED"
     metrics["baseline_selection"] = {
         "paired_comparator": best,
-        "selection_basis": "OUT_OF_SAMPLE_RMSE",
-        "selection_scope": "EVALUATION_ROWS",
-        "calibrated_for_paired_ic": False,
+        "selection_basis": ("DECLARED_BEFORE_EVALUATION" if declared
+                            else "OUT_OF_SAMPLE_RMSE"),
+        "selection_scope": ("DECLARED_SPEC" if declared else "EVALUATION_ROWS"),
+        "calibrated_for_paired_ic": declared,
+        "rmse_selected_comparator": rmse_best,
+        "same_test_rmse_reference": baseline_rows[rmse_best]["rmse"],
         "strongest_rank_ic_baseline": strongest,
         "strongest_rank_ic": rank_baselines.get(strongest) if strongest else None,
         "simple_baseline_has_positive_rank_ic": bool(
             strongest and rank_baselines[strongest] > 0),
-        "warning": "The comparator is chosen on the paired test rows; its p-value is "
-                   "not adjusted for comparator selection.",
+        "warning": ("The comparator was declared before evaluation; no comparator "
+                    "selection adjustment is needed." if declared else
+                    "The comparator is chosen on the paired test rows; its p-value is "
+                    "not adjusted for comparator selection."),
     }
     metrics["claim_reading"] = {
         "predictive_information": bool(metrics["ic_inference_significant"]),
         "incremental_model_value": bool(
             metrics.get("paired_ic_difference_significant")),
-        "simple_baseline_viability": "SUPPORTED" if (
-            strongest and rank_baselines[strongest] > 0) else "NOT_SUPPORTED",
+        "simple_baseline_viability": ("POSITIVE_RANK_IC_DESCRIPTIVE"
+                                       if strongest and rank_baselines[strongest] > 0
+                                       else "NOT_SUPPORTED"),
         "note": "Predictive information, incremental model value and simple-baseline "
-                "viability are separate claims.",
+                "viability are separate claims. A positive baseline IC is descriptive "
+                "until the baseline has its own frozen test.",
     }
     classification = _classify(metrics)
     estimator = models[0][-1]
@@ -635,6 +666,10 @@ def evaluate(spec, dataset):
             "name": spec["model"]["primary"], "params": spec["model"]["params"],
             "tuning": ({"outer_test_used": False, "by_fold": tuning_by_fold}
                        if tuning_by_fold else None),
+            "parameter_basis": ("DECLARED_PER_FOLD" if "per_fold" in spec["model"]
+                                else ("INTERNAL_TRAINING_TUNING" if tuning_by_fold
+                                      else "FIXED")),
+            "params_by_fold": [dict(row["parameters"]) for row in fold_results],
             "estimator_class": type(estimator).__name__,
             "decision_clock": spec["point_in_time"]["decision_clock"],
             "transform": spec["variables"]["transform"],

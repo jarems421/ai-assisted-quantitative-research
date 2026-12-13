@@ -18,6 +18,17 @@ authority. Read the programme register before a new research or engineering wave
 - The five-survivor PBO requirement remains. Do not pool, inflate or substitute a family to make it pass. Report an underfilled family as unassessable.
 - Two-family, five-survivor, 250-day pilot designs need revision before a real campaign: use a 1-day horizon, lengthen the confirmation panel to at least 901 days for a 5-day horizon, or do not proceed.
 
+## Pre-Phase B corrective pass: current status (2026-12-13)
+
+- `reports/pre_phase_b_corrective/` holds the current register, progress log, frozen proposal and readiness assessment. The audit directory stays immutable evidence. No Phase B calibration has run.
+- Steps 01–05, 11 and 12 are implemented for an isolated, synthetic, predictive-only study. Steps 06–10 are deferred because they are required only for reduced, full, real or selection/programme claims. Findings 03–07, 11, 16, 17, 24–28, 30–33, 36 and 41 still block those claims.
+- The paired EWC confirmation floor is 36 periods, the same as the primary classification floor. A 250-day, 3-day design has 26 pairs and must be refused before execution. The 24-period floor remains descriptive inference only.
+- A V002 Whetstone spec may declare `model.per_fold` or `model.tuning`, never both. The engine uses a declared vector verbatim and records it. Comparator mode `SAME_TEST_RMSE` is the unchanged production default and is uncalibrated; `FIXED` names a baseline before evaluation and is the proposal's comparator route.
+- All three interval claim labels are accepted through ledger, contract, programme, status and memory. An unknown label fails validation. A block-bootstrap p below `2/draws` fails closed.
+- Large confirmation panels above the key cap store `SKETCH_ONLY`. A sketch cannot prove zero overlap; an unresolved pair blocks reuse. Disjoint date ranges prove zero. Real independent evidence above the cap needs manual disjoint calendar reservation.
+- The calibration harness has six truth-labelled controls, including invalid measurement. `--dry-run` prints the job count; a real run needs `--approve-jobs` equal to it. Do not run the main calibration without a separate owner decision.
+- Proposed next step: 40,000 isolated replications, zero reduced and zero full campaigns, with a 1,000-assignment throughput gate. This is a proposal, not spend authority. EWC remains diagnostic under unvalidated dependence.
+
 ## V1 implementation programme, wave 3-4: connection, surface and acceptance (2026-12-11)
 
 - This section supersedes the status lines in the wave-1 and wave-2 sections below. Those sections remain as history; the current status is `reports/v1_implementation_final/PROGRAMME_STATE.md` and `MASTER_IMPLEMENTATION_REGISTER.md`.

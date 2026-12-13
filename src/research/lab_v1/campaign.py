@@ -1622,10 +1622,7 @@ def status(out):
             confirmation = read_json(out / "confirmation.json")
             need(confirmation.get("schema") in {"LAB_CONFIRMATION_V001", "LAB_CONFIRMATION_V003"},
                  "CONFIRMATION_SCHEMA_CHANGED")
-            need(confirmation.get("status") in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
-                                               "SUPPORTED_BELOW_DECLARED_EFFECT",
-                                               "REJECTED", "UNDERPOWERED",
-                                               "NOT_COMPUTED"},
+            need(confirmation.get("status") in set(CL.STATUSES),
                  "CONFIRMATION_STATUS_CHANGED")
             rule = plan["rules"].get("confirmation") or {}
             need(rule.get("selection") == CONFIRMATION_SELECTION, "CONFIRMATION_SELECTION_CHANGED")

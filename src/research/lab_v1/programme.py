@@ -222,9 +222,13 @@ def observation(panel_path, dataset_sha256, columns=None):
              "start": min(dates), "end": max(dates)}
     if len(keys) <= KEY_CAP:
         value["keys"] = sorted(keys)
+        value["keys_status"] = "EXACT"
     else:
+        # The sketch can accelerate a lookup. It cannot adjudicate an uncertain
+        # match, so no panel above the cap is called independent from it.
         value["keys"] = None
         value["signature"] = _signature(keys)
+        value["keys_status"] = "SKETCH_ONLY"
     return value
 
 
@@ -237,30 +241,55 @@ def _signature(keys, bits=16384):
     return bytes(out).hex()
 
 
+def _key_in_signature(key, signature, bits=16384):
+    value = int(hashlib.sha256(key.encode()).hexdigest()[:16], 16)
+    raw = bytes.fromhex(signature)
+    for shift in (0, 7, 13):
+        position = (value >> shift) % bits
+        if not raw[position // 8] & (1 << (position % 8)):
+            return False
+    return True
+
+
 def overlap(left, right):
-    """Containment of the smaller panel in the larger. Name and order do not matter."""
+    """Containment of the smaller panel in the larger. Name and order do not matter.
+
+    ``resolved`` is false when the stored identity cannot adjudicate the pair.
+    Callers must treat an unresolved pair as blocked. A sketch never proves that
+    two large panels are disjoint.
+    """
     if left.get("dataset_sha256") and left.get("dataset_sha256") == right.get("dataset_sha256"):
-        return {"containment": 1.0, "basis": "DATASET_SHA256"}
+        return {"containment": 1.0, "basis": "DATASET_SHA256", "resolved": True}
+    # A non-overlapping date range proves zero containment without any sketch.
+    left_start, left_end = left.get("start"), left.get("end")
+    right_start, right_end = right.get("start"), right.get("end")
+    if left_start and left_end and right_start and right_end \
+            and (left_end < right_start or right_end < left_start):
+        return {"containment": 0.0, "basis": "DISJOINT_DATE_RANGE", "resolved": True}
     a, b = left.get("keys"), right.get("keys")
     if a is not None and b is not None:
         first, second = set(a), set(b)
         if not first or not second:
-            return {"containment": 0.0, "basis": "EMPTY"}
+            return {"containment": 0.0, "basis": "EMPTY", "resolved": True}
         common = len(first & second)
-        return {"containment": common / min(len(first), len(second)), "basis": "KEYS"}
+        return {"containment": common / min(len(first), len(second)),
+                "basis": "KEYS", "resolved": True}
+    if a is not None and right.get("signature"):
+        missing = [key for key in a if not _key_in_signature(key, right["signature"])]
+        if missing:
+            return {"containment": 0.0, "basis": "SIGNATURE_EXCLUDES_EXACT",
+                    "resolved": True, "missing_keys": len(missing)}
+        return {"containment": 1.0, "basis": "SIGNATURE_CANDIDATE_CONTAINS_EXACT",
+                "resolved": False}
+    if b is not None and left.get("signature"):
+        return overlap(right, left)
     if left.get("signature") and right.get("signature"):
-        x, y = bytes.fromhex(left["signature"]), bytes.fromhex(right["signature"])
-        count = lambda value: sum(bin(byte).count("1") for byte in value)
-        small = min(count(x), count(y))
-        if small == 0:
-            return {"containment": 0.0, "basis": "SIGNATURE"}
-        common = sum(bin(x[i] & y[i]).count("1") for i in range(len(x)))
-        return {"containment": common / small, "basis": "SIGNATURE"}
-    # One exact set and one signature cannot be compared safely. Treat a shared
-    # dataset hash and a shared date span as overlap; anything else is unknown.
+        return {"containment": 1.0, "basis": "SIGNATURE_UNCERTAIN", "resolved": False}
+    # No exact identity is available. Fail closed rather than claim separation.
     same_span = (left.get("start") == right.get("start") and left.get("end") == right.get("end")
                  and left.get("entities") == right.get("entities"))
-    return {"containment": 1.0 if same_span else 0.0, "basis": "SPAN"}
+    return {"containment": 1.0, "basis": "UNMEASURED",
+            "resolved": False, "same_span": same_span}
 
 
 def _state(root):
@@ -447,9 +476,8 @@ def record_confirmation(root, run_id, status, basis=None):
     # WP-04 adds the exploratory pass and the underpowered outcome. They are
     # distinct outcomes: an exploratory pass is not a confirmatory result, and
     # an underpowered test is not a rejection. Old rows stay valid.
-    need(status in {"CONFIRMED", "EXPLORATORY_CONFIRMED",
-                    "SUPPORTED_BELOW_DECLARED_EFFECT", "REJECTED", "UNDERPOWERED",
-                    "INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"},
+    from . import claims as CL
+    need(status in set(CL.STATUSES) | {"INTERRUPTED", "ABANDONED", "OPERATIONAL_FAILURE"},
          "PROGRAMME_CONFIRMATION_STATUS")
     state = load(root)
     exposure = next((item for item in state["exposures"].values()
