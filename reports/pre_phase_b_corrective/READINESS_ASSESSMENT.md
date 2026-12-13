@@ -35,7 +35,7 @@ enforceable restriction is stated.
 | Relevant date, sample, estimator, comparator, accounting and exposure properties | **PARTIAL.** Feasibility geometry, paired floor, per-fold receipt and comparator policy are repaired. Real-date, executable-return, accounting and exact exposure properties are not. They block reduced, full and real studies. |
 | Reduced/full fidelity for any surrogate claim | **EXCLUDED.** No surrogate claim is made. Step 10 is not built. |
 | Valid method domains and known failure worlds | **PASS for identification, not certification.** AR(2) 0.85 is a known invalid world; EWC is diagnostic under unvalidated dependence. No formal EWC claim is permitted. |
-| Frozen alternatives, precision, runtime, independent challenge and stop criteria | **PASS as a proposal.** R0/C1/L1, six controls, partition rules, counts, decision bands and stop rules are frozen. No execution is authorised; runtime is not yet measured. |
+| Frozen alternatives, precision, runtime, independent challenge and stop criteria | **PASS as a proposal.** `PHASE_B_PROPOSAL_V002.md` freezes R0/C1/L1, the method and stage layers, partition rule, counts, decision bands, challenge seed hash and stop rules, and names `tools/calibrate_isolated.py`. No execution is authorised; full-tranche runtime is not yet measured. |
 | Exact source, clean diff, guarded checks and both hosted workflows | **PENDING AT WRITE TIME.** Section 6 records the exact commit and checks actually observed. A different SHA's green CI is not used. |
 
 ## 3. Study readiness
@@ -47,7 +47,7 @@ enforceable restriction is stated.
 | Confirmation geometry at 1 day | **READY as a design** | 250-day panel supplies 78 test days and 78 EWC periods; at least 36 paired dates. |
 | Confirmation geometry at 2 days | **THIN SENSITIVITY** | 39 periods against the 36 floor; any missingness removes the margin. |
 | Confirmation geometry at 3, 5, 20, 40 days on 250 dates | **BLOCKED** | 26, 16, 4 and 2 paired periods. Refused before execution. |
-| Isolated EWC size/power calibration | **CONDITIONALLY DEFENSIBLE** | The proposal is bounded and truth-labelled, but EWC formal use is restricted and the first tranche needs owner approval. |
+| Isolated EWC size/power calibration | **CONDITIONALLY DEFENSIBLE** | `tools/calibrate_isolated.py` executes the V002 layers with truth-labelled worlds, and the engineering smoke reconciled one stage assignment across three arms. EWC formal use remains restricted and the first tranche needs owner approval. |
 | Reduced or full comparative campaign | **BLOCKED** | W3/W4 and step 10 are open. |
 | Real historical study | **EXTERNALLY BLOCKED** | No licensed, representative, dated source denominator or PIT identity. |
 | Economic, forward or learning claim | **BLOCKED** | No executable target, no future outcomes, no Battle mapping. |
@@ -120,9 +120,10 @@ from a different SHA is used as a substitute.
 ## 7. Recommendation
 
 Approve, or reject, one bounded study: the isolated synthetic calibration in
-`PHASE_B_PROPOSAL_V001.md`, 40,000 replications, zero reduced and zero full
-campaigns. Make the first 1,000 assignments a throughput and reconciliation
-gate. Do not approve reduced, full, real or forward work in the same decision.
+`PHASE_B_PROPOSAL_V002.md`, 29,200 method assignments and 18,600 stage
+assignments, zero reduced and zero full campaigns. Make the first 1,000
+assignments a throughput and reconciliation gate. Do not approve reduced, full,
+real or forward work in the same decision.
 
 If that study is approved, its result can support or restrict a method inside a
 declared synthetic domain. It cannot support a market, economic, causal or

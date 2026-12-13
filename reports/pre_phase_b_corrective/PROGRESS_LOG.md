@@ -211,3 +211,108 @@ for sketch-only exposure, exact keys before a date shortcut, confirmation
 refusal for a selection-only `per_fold` vector, evidence and Jev acceptance of
 the three interval states, and per-experiment harness records. CI passed on
 `13045cc`. Any later report-only commit does not change the tested code.
+
+## Review follow-up
+
+Source reviewed: `76877db` (implementation `13045cc`). This section records the
+three findings F1–F3 in the owner's review plan. Rule followed: reproduce first,
+repair second, add an independent assertion third. No Phase B run, real data,
+provider, confirmation panel, Battle action or trading occurred.
+
+### F2 — overlap bounds (first)
+
+- Reproduction: an exact 50,000-key panel with one key absent from a
+  50,001-key sketch returned `containment 0.0, resolved true`. At that fill,
+  almost every passing key is a false positive, so one excluded key cannot
+  clear a panel.
+- Repair: `overlap` returns `containment_lower` and `containment_upper`;
+  `resolved` requires equality. Exact against sketch gives lower 0 and upper
+  `(n − m) / n` under `SIGNATURE_UPPER_BOUND`. `may_reuse` uses the upper bound;
+  `proven_disjoint` requires zero. Both adaptive sites migrated. A date proof
+  needs a gap of at least the declared horizon in calendar days.
+  `register_run` and `access_confirmation` carry the horizon; access also needs
+  `containment_lower >= 0.9` and identical panel bytes when keys are absent.
+- Probe: 200 constructions with 90% true containment cleared 0. The 50,001-key
+  one-excluded-key construction is blocked. An AST test refuses a direct
+  `containment` read in `src/` or `tools/`.
+- Audit check observation: `checks.py` printed `overlap 50001 50001` with
+  `containment 1.0`, `containment_upper 1.0`, `resolved False` and
+  `basis SIGNATURE_UNCERTAIN`, and `overlap 50000 0` with
+  `containment_upper 1.0`, `resolved False` and `missing_keys 0`. Large panels
+  stay unresolved.
+- Limit: a sketch is bound-only. Real independent panels above the cap still
+  need a manual disjoint calendar reservation or a future exact sorted-merge
+  store (audit step 09.2). That store is not built.
+- Tests: `test_programme_v1` overlap cases, `test_adaptive_dimensions_v1`
+  replication and confirmation overlap refusals.
+
+### F3 — contamination and positive control
+
+- Reproduction: contaminated mode replaced only experiment A with the
+  `noise` column, which is half the signal. The clean incremental twin found no
+  candidate on seeds 2026121200–05, so the old test had no contrast.
+- Repair: contaminated mode adds one independent proxy per experiment, drawn
+  from `random.Random(f"{seed}:invalid:{entity}:{name}")`. Crucible and all
+  Whetstone specs use those columns. Shared columns stay byte-identical. The
+  clean twin's second incremental weight is 0.2, the generator is
+  `LAB_DEMO_M2`, and the control uses 40 entities at signal scale 0.5. No gate,
+  threshold, floor or estimator changed.
+- Engineering diagnostic (seeds 2026121300–1307, clean incremental): candidates
+  1, 1, 1, 0, 1, 2, 2, 1. Reach is 7 of 8 (87.5%), above the predeclared 80%
+target. Contaminated seeds 2026121300–1303: 0, 0, 0, 0 candidates.
+- Per-experiment detail, seed 2026121300 (clean | contaminated): EXP-A
+  NO_INCREMENTAL_SKILL, mean IC 0.420, EWC p 2.7e-7, paired p 0.372 |
+  ASSOCIATION_NOT_SUPPORTED. EXP-B INCREMENTAL_SKILL_SUPPORTED, mean IC 0.419,
+  EWC p 9.3e-8, paired p 0.0030 | ASSOCIATION_NOT_SUPPORTED. EXP-C
+  UNRESOLVED_INSUFFICIENT_PERIODS, mean IC 0.108, EWC p 3.5e-4 |
+  ASSOCIATION_NOT_SUPPORTED. Seed 2026121301 has the same pattern (EXP-B mean IC
+  0.420, paired p 0.0106; contaminated all unsupported). The clean candidate is
+  EXP-B, not a cross-experiment join.
+- Paired test: seeds 2026121300 and 2026121301. The clean twin has a candidate;
+  the contaminated twin has none; every shared column is byte-identical.
+- Harness: `trial()` passes `policy="FIXED"` and records it. `_gates` is now a
+  per-experiment chain. `any_stage_reached` is diagnostic only. A hand-built
+  summary with A passing Crucible only and B passing Whetstone only has
+  `chain: false`.
+- Truth: `contaminated_measurement.observable_proxy` is
+  `INVALID_ALL_EXPERIMENTS`.
+- Dry run: `--pairs 2` produced 12 jobs, `policy FIXED`, six controls and
+  `generator_version LAB_DEMO_M2`. No assignment ran.
+- Limit: the positive control is an integration check, not a power estimate.
+  The reach rate uses engineering seeds only.
+
+### F1 — executable runner and proposal V002
+
+- Added `src/research/lab_v1/calibration_worlds.py`
+  (`CALIBRATION_WORLDS_V001`): N0, N1, N2, P1, P2, X1 panels, D1/D2 IC series,
+  the Moran expectation and a conditional P1 truth for coverage.
+- Added `tools/calibrate_isolated.py`: method and stage layers, R0/C1/L1 arms,
+  deterministic partition seeds, a frozen challenge seed file, one-open
+  challenge marker, a 1,000-assignment throughput gate, an independent refit
+  check, `FATAL_ERROR` rows and a reconciliation line.
+- Added `tools/calibration_report.py`: JSONL only, Clopper–Pearson intervals,
+  all-assignment and conditional coverage, fatal rows counted, and the
+  predeclared `SUPPORTED_FOR_FORMAL_USE` / `DIAGNOSTIC_ONLY` decision.
+- Engineering stage smoke: one P1 assignment, three arms, 13.75 s serial. EWC
+  primary p 2.96e-10; paired p 0.293; mean IC 0.514; conditional truth 0.512
+  inside the 95% interval [0.4906, 0.5384]. This is a mechanics check, not a
+  calibration result.
+- Acceptance dispatch: 20 P1 engineering assignments, 60 rows, 0 fatal, 10.73 s
+  per assignment serial, peak 53.8 MB, plan hash
+  `66782fc35c4770c2aebc56210c115d157d545073aa9c90b7b50e9bd98ea99b82`, exact
+  reconciliation. All-assignment coverage: R0 0.85, C1 0.85, L1 0.95 over 20
+  draws. The report labels every arm `DIAGNOSTIC_ONLY` because fewer than 4,000
+  draws and C1/R0 coverage is below .93. That is the intended fail-closed
+  reading, not a pass. No threshold moved.
+- Proposal: `PHASE_B_PROPOSAL_V002.md` supersedes V001. V001 is unchanged.
+  Counts are 29,200 method assignments and 18,600 stage assignments, zero
+  reduced and zero full campaigns. Challenge seed hash is
+  `ad673cd553878a7d3d1e640eb523fa6701e320f3abff660bbb2bc4993cb29acb`.
+- Limit: no development, validation or challenge partition ran. Runtime for the
+  full tranche is unknown until a gate report exists. EWC remains diagnostic
+  under unvalidated dependence.
+- Tests: `test_calibration_worlds_v1`, `test_calibrate_isolated_v1`.
+
+Commit: the review-follow-up implementation commit, followed by a report-only
+record of its exact SHA and hosted results. No later report commit changes the
+tested code.
