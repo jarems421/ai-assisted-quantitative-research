@@ -190,6 +190,24 @@ Local verification on the corrective tree:
 | `tools/guarded_shards.py --jobs 4` | delegated to the exact-SHA hosted workflow; local focused and guard runs above |
 
 The full offline suite was not repeated locally in this pass. The hosted
-`Offline verification` workflow runs the guarded shards on the exact commit. A
+`Offline verification` workflow ran the guarded shards on the exact commit. A
 CI result for a different SHA does not close this record. The earlier 2,583-test
 Phase A run stays a separate evidence set.
+
+Exact-SHA record:
+
+| Item | Value |
+|---|---|
+| First implementation commit | `0251527` |
+| Corrected implementation commit | `13045cc` |
+| Offline verification | [run 49122816252](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49122816252), ubuntu-latest success, windows-latest success |
+| Public synthetic checks | [run 49122816241](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49122816241), success |
+| Local public checks | 545 tests, OK (2 skips), 768 s |
+| Local focused checks | 76 + 98 + 124 tests, all OK; GuardTests 7, OK |
+| Inventory and diff | pass; `git diff --check` clean |
+
+The second commit closes the independent audit findings: exact panel identity
+for sketch-only exposure, exact keys before a date shortcut, confirmation
+refusal for a selection-only `per_fold` vector, evidence and Jev acceptance of
+the three interval states, and per-experiment harness records. CI passed on
+`13045cc`. Any later report-only commit does not change the tested code.

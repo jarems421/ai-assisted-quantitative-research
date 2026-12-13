@@ -101,9 +101,21 @@ python -m src.research.public_checks
 git diff --check
 ```
 
-Local results and GitHub Actions conclusions are appended in the progress log
-and in this section for the exact commit. If a check fails, the failure is
-reported, not hidden.
+Implementation commit `13045cc` passed both hosted workflows:
+
+| Check | Result |
+|---|---|
+| Offline verification, [run 49122816252](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49122816252) | ubuntu-latest success; windows-latest success |
+| Public synthetic checks, [run 49122816241](https://github.com/jarems421/ai-assisted-quantitative-research/actions/runs/49122816241) | success |
+| Focused local groups | 76, 98 and 124 tests, all OK |
+| GuardTests | 7 tests, OK |
+| Inventory | 176 reviewed modules |
+| Local public checks | 545 tests, OK (2 skips) |
+| `git diff --check` | clean |
+
+The earlier `0251527` also passed both workflows. The second commit closes the
+independent review findings. No check was skipped or weakened, and no CI result
+from a different SHA is used as a substitute.
 
 ## 7. Recommendation
 
