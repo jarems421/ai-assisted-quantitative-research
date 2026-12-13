@@ -71,6 +71,15 @@ def books(root):
 
 
 def probes(root):
+    from src.research.lab_v1 import init
+    from src.research.battle_v1 import contract as battle
+    for check, default in [(battle._validate_portfolio,init.DEFAULT_PORTFOLIO),
+                           (battle._validate_costs,init.DEFAULT_COSTS)]:
+        try:
+            check(dict(default))
+            print(check.__name__, "accepted")
+        except battle.BattleError as error:
+            print(check.__name__, error)
     from src.research.crucible_v1 import data as cd, estimators as ce
     from tests import test_crucible_v1 as cr
     from src.research.lab_v1 import feasibility as F
@@ -106,6 +115,11 @@ def probes(root):
 
 
 def stats():
+    from tests.test_inference_v2 import _panel_ic_series
+    for n in (60,250):
+        base = _panel_ic_series(np.random.default_rng(600), n, loading=0)
+        factor = _panel_ic_series(np.random.default_rng(600), n, loading=.7)
+        print("same rank IC with / without common factor", n, np.array_equal(base, factor))
     # Equal-weighted cosine variance test, independent Gaussian paths vs lag-2 AR.
     rng = np.random.default_rng(600)
     for a in [0., .85]:
