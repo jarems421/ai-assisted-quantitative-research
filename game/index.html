@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#04030f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='5' y='5' width='54' height='54' rx='14' fill='%232fe8ff'/%3E%3Crect x='17' y='17' width='30' height='30' rx='8' fill='%23070518'/%3E%3Ccircle cx='26' cy='30' r='3.2' fill='%23fff'/%3E%3Ccircle cx='38' cy='30' r='3.2' fill='%23fff'/%3E%3C/svg%3E">
+<title>NEON DASH — a rhythm runner</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <canvas id="game" aria-label="Game canvas"></canvas>
+
+  <div id="hud" class="hidden">
+    <div class="hud-left">
+      <span class="hud-name" id="hudName">NEON ASCENT</span>
+      <span class="tag hidden" id="practiceTag">TRAINING</span>
+    </div>
+    <div class="hud-mid">
+      <div class="bar"><div class="bar-fill" id="barFill"></div><span id="barPct">0%</span></div>
+    </div>
+    <div class="hud-right">
+      <span class="hud-stat" id="hudCoins">◆ 0/3</span>
+      <span class="hud-stat" id="hudAttempts">TRY 1</span>
+      <span class="hud-stat mono" id="hudTime">0.0s</span>
+      <button id="pauseBtn" title="Pause (Esc)" aria-label="Pause">❚❚</button>
+    </div>
+  </div>
+
+  <section id="menu" class="screen">
+    <div class="menu-side">
+      <header class="brand">
+        <div class="kicker">A RHYTHM RUNNER</div>
+        <h1>NEON<span>DASH</span></h1>
+        <p class="sub">Three movements. One button. Hold the beat.</p>
+      </header>
+
+      <div id="cards" class="cards"></div>
+
+      <footer class="menu-foot">
+        <div class="legend">
+          <span>SPACE / CLICK <em>jump</em></span>
+          <span>R <em>restart</em></span>
+          <span>P <em>train</em></span>
+          <span>ESC <em>pause</em></span>
+        </div>
+        <div class="meta">
+          <span id="starTotal">★ 0/6</span>
+          <span id="clearTotal">0 clears</span>
+          <span id="coinTotal">◆ 0/9</span>
+        </div>
+        <div class="toggles">
+          <button id="soundBtn" class="btn tiny">SOUND: ON</button>
+          <button id="shakeBtn" class="btn tiny">SHAKE: ON</button>
+        </div>
+      </footer>
+    </div>
+    <div class="menu-stage" aria-hidden="true">
+      <div class="stage-label"><i></i> AUTO DEMO — NEON ASCENT</div>
+      <div class="stage-note">No audio until you start.</div>
+    </div>
+  </section>
+
+  <section id="rotate" class="screen hidden">
+    <div class="panel rotate-panel">
+      <div class="rotate-icon">↻</div>
+      <div class="kicker">BIGGER VIEW</div>
+      <h2>ROTATE YOUR PHONE</h2>
+      <p class="note">NEON DASH reads best in landscape. Portrait still works, with less view ahead.</p>
+      <button id="portraitBtn" class="btn primary">PLAY ANYWAY</button>
+    </div>
+  </section>
+
+  <section id="pause" class="screen hidden">
+    <div class="panel">
+      <div class="kicker">PAUSED</div>
+      <h2 id="pauseTitle">NEON ASCENT</h2>
+      <div class="panel-row">
+        <div class="cell"><span>PROGRESS</span><b id="pProgress">0%</b></div>
+        <div class="cell"><span>ATTEMPTS</span><b id="pAttempts">1</b></div>
+        <div class="cell"><span>COINS</span><b id="pCoins">0/3</b></div>
+      </div>
+      <p class="note" id="pauseNote">Training mode marks checkpoints and does not save records.</p>
+      <div class="row">
+        <button id="resumeBtn" class="btn primary">RESUME</button>
+        <button id="practiceBtn" class="btn">TRAIN: OFF</button>
+      </div>
+      <div class="row">
+        <button id="restartBtn" class="btn ghost">RESTART</button>
+        <button id="pauseMenuBtn" class="btn ghost">MENU</button>
+      </div>
+      <div class="hint">Esc to resume · R to restart</div>
+    </div>
+  </section>
+
+  <section id="result" class="screen hidden">
+    <div class="panel">
+      <div class="kicker" id="resultKicker">RUN ENDED</div>
+      <h2 id="resultTitle">NEON ASCENT</h2>
+      <div class="big" id="resultPct">0%</div>
+      <div class="badge hidden" id="resultBadge">NEW BEST</div>
+      <div class="panel-row">
+        <div class="cell"><span>ATTEMPTS</span><b id="rAttempts">1</b></div>
+        <div class="cell"><span>TIME</span><b id="rTime">0.00s</b></div>
+        <div class="cell"><span>COINS</span><b id="rCoins">0/3</b></div>
+        <div class="cell"><span>BEST</span><b id="rBest">0%</b></div>
+      </div>
+      <div class="row">
+        <button id="retryBtn" class="btn primary">RETRY</button>
+        <button id="nextBtn" class="btn">NEXT LEVEL</button>
+        <button id="menuBtn" class="btn ghost">MENU</button>
+      </div>
+      <div class="hint" id="resultHint">SPACE or tap to retry</div>
+    </div>
+  </section>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="js/levels.js"></script>
+<script src="js/demos.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/render.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
