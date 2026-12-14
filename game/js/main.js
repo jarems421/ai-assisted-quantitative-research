@@ -8,7 +8,8 @@
   var LEVELS = (window.NEON_LEVELS && window.NEON_LEVELS.LEVELS) || [];
   var DEMOS = window.NEON_DEMOS || {};
   var STEP = E.STEP;
-  var DEMO_RATE = 1 / 30;
+  var DEMO_RATE = 1 / (window.NEON_DEMO_HZ || 30);
+  var DEMO_STEPS = Math.max(1, Math.round(DEMO_RATE / STEP));
   var STORE_KEY = 'neondash.v1';
   var hex = R.hexRgb;
 
@@ -95,10 +96,6 @@
       jump: ev.jump, land: ev.land, pad: ev.pad, orb: ev.orb,
       coin: ev.coin, portal: ev.portal, die: ev.die, win: ev.win, flip: ev.flip
     };
-  }
-
-  function fallbackSnap() {
-    return { jump: 0, land: 0, pad: 0, orb: 0, coin: 0, portal: 0, die: 0, win: 0, flip: 0 };
   }
 
   function show(el, yes) {
@@ -267,7 +264,7 @@
         demo.fi++;
       }
       demo.decisions++;
-      s.run(4, demo.held);
+      s.run(DEMO_STEPS, demo.held);
       if (s.dead || s.won) break;
     }
     var ev = s.ev;
@@ -514,7 +511,27 @@
 
   window.addEventListener('keydown', function (e) {
     var k = e.code;
+    // The rotate overlay owns these keys until it is dismissed.
+    if (rotateBlocked() && (k === 'Escape' || k === 'KeyR' || k === 'KeyP' || k === 'KeyM')) {
+      e.preventDefault();
+      return;
+    }
     if (k === 'Space' || k === 'ArrowUp' || k === 'KeyW' || k === 'ArrowDown') {
+      var focus = document.activeElement;
+      var onCard = focus && focus.classList && focus.classList.contains('card');
+      var onButton = focus && focus.tagName === 'BUTTON';
+      // In the menu, a focused control keeps its own key. Cards need a nudge.
+      if (state === 'menu' && (onCard || onButton)) {
+        if (onCard && k === 'Space') {
+          e.preventDefault();
+          if (!e.repeat) focus.click();
+        }
+        return;
+      }
+      if (rotateBlocked()) {
+        if (!e.target || e.target.id !== 'portraitBtn') e.preventDefault();
+        return;
+      }
       e.preventDefault();
       if (e.repeat) return;
       unlockAudio();
@@ -663,7 +680,7 @@
     seen = snap(ev);
   }
 
-  function trail(dt, s, dim) {
+  function trail(dt, s) {
     if (!s || s.dead) return;
     trailAcc += dt;
     if (trailAcc < 0.021) return;
@@ -746,6 +763,7 @@
   /* ------------------------------------------------------------- main loop */
 
   var last = performance.now();
+  var manualFrame = false;
 
   function frame(now) {
     var dt = Math.max(0, Math.min(0.05, (now - last) / 1000));
@@ -763,7 +781,7 @@
         if (sim.dead || sim.won) break;
       }
       if (steps >= 16) acc = 0;
-      trail(dt, sim, false);
+      trail(dt, sim);
       practiceCheck();
       consume();
       if (sim.dead) onDeath();
@@ -771,7 +789,7 @@
       updateHud(false);
     } else if (state === 'dead') {
       stateT += dt;
-      trail(dt, sim, true);
+      trail(dt, sim);
       if (practice && checkpoint) {
         if (stateT > 0.55) respawn();
       } else if (stateT > 0.5 && !resultShown) {
@@ -782,12 +800,12 @@
       if (stateT > 0.75 && !resultShown) showResult(true);
     } else if (state === 'menu') {
       tickDemo(dt);
-      if (demo && demo.sim) trail(dt, demo.sim, true);
+      if (demo && demo.sim) trail(dt, demo.sim);
     }
 
     if (state !== 'pause') renderer.fx.update(dt);
     draw(dt);
-    requestAnimationFrame(frame);
+    if (!manualFrame) requestAnimationFrame(frame);
   }
 
   /* --------------------------------------------------------------- startup */
@@ -799,14 +817,50 @@
   });
 
   var portraitOk = false;
-  function checkOrientation() {
-    var portrait = window.innerHeight > window.innerWidth && window.innerWidth < 820;
-    show($('rotate'), portrait && !portraitOk);
+  var pausedForRotate = false;
+  var pendingStart = null;
+
+  function rotateBlocked() {
+    return !$('rotate').classList.contains('hidden');
   }
-  $('portraitBtn').addEventListener('click', function () {
+
+  function dismissRotate() {
     portraitOk = true;
     show($('rotate'), false);
+    if (pendingStart) {
+      var p = pendingStart;
+      pendingStart = null;
+      pausedForRotate = false;
+      startLevel(p.idx, p.train);
+      return;
+    }
+    if (pausedForRotate && state === 'pause') resumeGame();
+    pausedForRotate = false;
+  }
+
+  function checkOrientation() {
+    var portrait = window.innerHeight > window.innerWidth && window.innerWidth < 820;
+    var block = portrait && !portraitOk;
+    if (block && !rotateBlocked() && state === 'play') {
+      // Never leave a run going behind the overlay: the player cannot jump.
+      pausedForRotate = true;
+      pauseGame();
+    }
+    show($('rotate'), block);
+    if (!block) {
+      if (pausedForRotate && state === 'pause') resumeGame();
+      pausedForRotate = false;
+      if (pendingStart) {
+        var p = pendingStart;
+        pendingStart = null;
+        startLevel(p.idx, p.train);
+      }
+    }
+  }
+
+  $('portraitBtn').addEventListener('click', function () {
     clickSound();
+    dismissRotate();
   });
   window.addEventListener('resize', checkOrientation);
 
@@ -824,28 +878,34 @@
     var idx = -1;
     for (var i = 0; i < LEVELS.length; i++) if (LEVELS[i].id === jumpTo) idx = i;
     if (idx < 0) idx = 0;
-    startLevel(idx, params.get('train') === '1');
+    var trainFirst = params.get('train') === '1';
+    // Do not start a run hidden behind the rotate overlay.
+    if (rotateBlocked()) pendingStart = { idx: idx, train: trainFirst };
+    else startLevel(idx, trainFirst);
   }
 
-  // Small read-only surface for testing and tooling.
-  window.NEON_DASH = {
-    get state() { return state; },
-    get level() { return levelDef ? levelDef.id : null; },
-    get sim() { return sim; },
-    get demo() { return demo; },
-    get audio() { return audio; },
-    start: startLevel,
-    resume: resumeGame,
-    renderer: renderer,
-    setAutoPause: function (v) { autoPause = !!v; },
-    // Deterministic frame driver for automated visual checks while the tab is
-    // backgrounded. It runs the same loop as requestAnimationFrame.
-    advance: function (ms, input) {
-      if (input !== undefined) held = !!input;
-      last = performance.now() - Math.max(1, Math.min(48, ms || 16.7));
-      frame(performance.now());
-    }
-  };
+  // Test surface for automated checks only. Enable with ?debug=1.
+  if (params.get('debug') === '1') {
+    window.NEON_DASH = {
+      get state() { return state; },
+      get level() { return levelDef ? levelDef.id : null; },
+      get sim() { return sim; },
+      get demo() { return demo; },
+      get audio() { return audio; },
+      start: startLevel,
+      resume: resumeGame,
+      renderer: renderer,
+      setAutoPause: function (v) { autoPause = !!v; },
+      // Deterministic frame driver while the tab is backgrounded. It runs the
+      // same loop as requestAnimationFrame and does not queue another frame.
+      advance: function (ms, input) {
+        if (input !== undefined) held = !!input;
+        manualFrame = true;
+        last = performance.now() - Math.max(1, Math.min(48, ms || 16.7));
+        try { frame(performance.now()); } finally { manualFrame = false; }
+      }
+    };
+  }
 
   requestAnimationFrame(frame);
 })();

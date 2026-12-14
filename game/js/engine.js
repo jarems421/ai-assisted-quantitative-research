@@ -56,7 +56,6 @@
     var x = 0;
     var t = 0;
     var prevB = 0;
-    var maxSpeed = speed;
 
     for (var i = 0; i < src.length; i++) {
       var o = src[i];
@@ -107,7 +106,6 @@
 
       if (o.type === 'speed') {
         speed = o.value;
-        if (speed > maxSpeed) maxSpeed = speed;
       }
       objects.push(obj);
     }
@@ -139,7 +137,6 @@
       coins: coins,
       coinCount: coins.length,
       buckets: buckets,
-      maxSpeed: maxSpeed,
       finishX: finishX,
       endTime: t,
       theme: def.theme
@@ -177,7 +174,6 @@
     this.prevHeld = false;
     this.progress = 0;
     this.lastCoin = null;
-    this.forEachState(function () {});
   };
 
   Sim.prototype.snapshot = function () {
@@ -197,7 +193,18 @@
     this.buf = 0;
   };
 
-  Sim.prototype.forEachState = function () {};
+  /* Independent copy for solvers and rewind. Keeps every field in sync. */
+  Sim.prototype.clone = function () {
+    var c = Object.create(Sim.prototype);
+    for (var k in this) {
+      if (Object.prototype.hasOwnProperty.call(this, k) && k !== 'ev') c[k] = this[k];
+    }
+    c.ev = { jump: 0, land: 0, pad: 0, orb: 0, coin: 0, portal: 0, die: 0, win: 0, flip: 0 };
+    c.dead = false;
+    c.won = false;
+    c.cause = null;
+    return c;
+  };
 
   Sim.prototype.die = function (cause) {
     if (this.dead || this.won) return;

@@ -30,10 +30,10 @@ save best percentages or coins.
 ## What is in it
 
 - **Three levels.** `NEON ASCENT` (cube), `VOLTAGE` (cube + ball + speed gate), `HYPERDRIVE`
-  (cube + ship + ball + gravity flip). 38–42 seconds each.
+  (cube + ship + ball + gravity flip). 37–42 seconds each.
 - **Three movement modes.** Cube, ship and ball, with gravity portals and speed gates.
-- **Hazards and toys.** Spikes (floor and ceiling), lava, saws, blocks, jump pads, orbs and
-  three hidden coins per level.
+- **Hazards and toys.** Spikes (floor and ceiling), lava, blocks, jump pads, orbs and three
+  hidden coins per level.
 - **Procedural music.** A WebAudio synthwave engine generates a kick, clap, hats, bass, arp and
   pad at each level's BPM. No audio files, no samples, no licensing.
 - **Attract mode.** The menu plays a verified bot run of `NEON ASCENT` behind the cards.
@@ -45,7 +45,7 @@ save best percentages or coins.
 
 The physics is deterministic and runs unchanged in Node. `tools/verify_levels.js` is a beam
 search over press/hold decisions at a chosen decision rate. It fails if no route reaches the
-finish.
+finish, and a second mask-aware pass fails if any coin cannot be collected.
 
 ```bash
 node game/tools/verify_levels.js                 # 30 Hz decisions, 700-state beam
@@ -54,11 +54,13 @@ node game/tools/verify_levels.js --emit          # regenerate js/demos.js (attra
 ```
 
 Current status: all three levels reach the finish at a **5 Hz** decision rate (one input
-decision every 200 ms), so none of them needs frame-perfect timing to survive.
+decision every 200 ms), and every coin is reachable at 30 Hz, so no level needs frame-perfect
+timing and every star is attainable.
 
-`--emit` writes `js/demos.js`: the verified input script that drives the menu demo. The demo
-runs the same engine, so it stays honest if the physics changes. Regenerate it after any level
-or physics edit and re-run the check.
+`--emit` writes `js/demos.js`: the verified input script that drives the menu demo. The file
+records the decision rate it was built for (`window.NEON_DEMO_HZ`), and the menu replays it at
+exactly that rate. The demo runs the same engine, so it stays honest if the physics changes.
+Regenerate it after any level or physics edit and re-run the check.
 
 ## Layout
 
@@ -92,7 +94,8 @@ node --check game/js/engine.js
 node game/tools/verify_levels.js
 ```
 
-There is no test runner and no build. The verifier is the gate.
+There is no test runner and no build. The verifier is the gate. For automated browser checks,
+append `?debug=1` to the page URL to expose the read-only `window.NEON_DASH` test surface.
 
 ## Limits
 

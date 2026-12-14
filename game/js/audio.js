@@ -147,20 +147,6 @@
   AudioEngine.prototype.play = function (level, fromSeconds) {
     var ctx = this.ensure();
     if (!ctx) return;
-    // Short bus fade so a retry does not cut live voices with a click.
-    if (this.musicBus) {
-      var now = ctx.currentTime;
-      var g = this.musicBus.gain;
-      g.cancelScheduledValues(now);
-      g.setValueAtTime(this.musicVol, now);
-      g.linearRampToValueAtTime(0.0001, now + 0.025);
-      var self = this;
-      setTimeout(function () {
-        if (!self.musicBus) return;
-        self.musicBus.gain.cancelScheduledValues(self.ctx.currentTime);
-        self.musicBus.gain.setValueAtTime(self.musicVol, self.ctx.currentTime);
-      }, 45);
-    }
     this.stopVoices();
     this.track = this.trackFor(level.track);
     this.stepDur = 60 / level.bpm / 4;
